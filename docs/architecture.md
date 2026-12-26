@@ -29,6 +29,19 @@ flowchart TD
 4. [Runtime](../src-tauri/src/runtime.rs) applies Preview deltas to its in-memory meters. In Live, [delivery](../src-tauri/src/runtime/delivery.rs) combines adjustments within a swipe and preserves reversals near 0 and 100. A worker reads the starting level and rechecks the ticket before writing.
 5. [Windows output](../src-tauri/src/output.rs) adjusts the default audio endpoint or the built-in panel. [The level monitor](../src-tauri/src/runtime/levels.rs) rejects readings superseded by a newer request or write. [React](../frontend/main.tsx) receives the latest snapshot.
 
+## Desktop updates
+
+While visible, the desktop waits 40 ms between polls. It sends the revision of the
+last snapshot it displayed. [Rust](../src-tauri/src/snapshots.rs) compares the complete
+JSON after releasing the input lock. It returns `null` only when the content and
+revision both match. Otherwise the reply contains a revision and the full snapshot.
+The cache holds one snapshot in memory.
+
+An unchanged reply skips the React update and still counts as a newer read.
+The first poll after opening the window, a failed read or a mode change requests
+the full snapshot. Settings and calibration commands keep their full replies.
+Hidden windows skip polling while native input continues.
+
 ## Media and shortcuts
 
 The [command worker](../src-tauri/src/runtime/commands.rs) handles discrete actions separately from level adjustments. It preserves the order of up to 16 pending commands. Each expires after 500 ms, including time already spent in the Windows message queue.

@@ -7,6 +7,7 @@ mod output;
 mod runtime;
 
 mod config;
+mod snapshots;
 
 use config::Config;
 use gesture::{zones::Zones, Edge, Settings};
@@ -143,6 +144,16 @@ fn change_mode(
 }
 
 #[test]
+fn live_receipt_and_tray_pause_are_ordered_even_when_the_mode_switches_back() {
+    let state = Shared::default();
+    let initial = state.lock().unwrap().view.preview_epoch;
+    let live = change_mode(&state, true, |_, _| Ok(())).unwrap();
+    let paused = change_mode(&state, false, |_, _| Ok(())).unwrap();
+    assert!(live.live && !paused.live);
+    assert!(initial < live.preview_epoch && live.preview_epoch < paused.preview_epoch);
+}
+
+#[test]
 fn zone_preview_blocks_live_and_survives_tray_pause_retries() {
     let state = Shared::default();
     let settings = Settings { remember_live: true, ..Settings::default() };
@@ -199,6 +210,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .manage(snapshots::Cache::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(focused) = event {
@@ -257,7 +269,9 @@ fn main() {
             runtime::start(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, calibrate, preview_zones, preview_settings, save_settings, set_live])
+        .invoke_handler(tauri::generate_handler![
+            snapshot, snapshots::poll_snapshot, calibrate, preview_zones, preview_settings, save_settings, set_live,
+        ])
         .run(tauri::generate_context!())
         .expect("Gliscor could not start");
 }
