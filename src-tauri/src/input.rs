@@ -238,7 +238,8 @@ fn event(message: u32, code: u32) -> Option<Event> {
         (WM_WTSSESSION_CHANGE, WTS_CONSOLE_DISCONNECT | WTS_REMOTE_DISCONNECT) => Event::Disconnect,
         (WM_WTSSESSION_CHANGE, WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT) => Event::Connect,
         (WM_DISPLAYCHANGE, _) => Event::Display,
-        (WM_DEVICECHANGE, DBT_DEVNODES_CHANGED) | (WM_INPUT_DEVICE_CHANGE, _) => Event::Device,
+        (WM_DEVICECHANGE, DBT_DEVNODES_CHANGED | DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE)
+        | (WM_INPUT_DEVICE_CHANGE, _) => Event::Device,
         _ => return None,
     })
 }
@@ -317,6 +318,7 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
         let mut keys = false;
         let mut checked = None;
         let mut isolated = false;
+        let mut monitoring_contact = false;
         let mut device: Option<Device> = None;
         let mut epoch = signals.epoch();
         let mut msg = MSG::default();
@@ -337,6 +339,7 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                 device = None;
                 checked = None;
                 isolated = false;
+                monitoring_contact = false;
                 hook = None;
                 state.lock().unwrap().pointer_state(false, false);
             }
@@ -346,11 +349,12 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                     device = None;
                     state.lock().unwrap().receive(Err("Unreadable touchpad report"), Instant::now());
                 }
-                // The first contact after enabling Live can beat the next timer.
-                // Install on that report, but keep failed retries on the timer.
                 let runtime = state.lock().unwrap();
+                let candidate = runtime.pointer_candidate();
                 refresh = device.as_ref().map(|d| d.handle) != checked
+                    || (hold_requested && candidate && !monitoring_contact)
                     || (runtime.view.live && runtime.view.settings.needs_pointer_hook()) != hold_requested;
+                monitoring_contact = candidate;
             }
             if refresh {
                 let (settings, live, indicator) = {
@@ -359,11 +363,24 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                     if msg.message == WM_TIMER {
                         runtime.input_context(0);
                         runtime.input_tick(now, msg.time);
+                        monitoring_contact = runtime.pointer_candidate();
                     }
                     (runtime.gesture_settings(), runtime.view.live, runtime.indicator(now))
                 };
-                if let Some(hud) = &mut hud { hud.update(indicator); }
                 hold_requested = live && settings.needs_pointer_hook();
+                // Plugging in a mouse need not change the touchpad handle.
+                // Recheck on contact and every 50 ms during a possible hold,
+                // outside the runtime lock and the low-level mouse hook.
+                let handle = device.as_ref().map(|d| d.handle);
+                if handle != checked || (hold_requested && monitoring_contact) {
+                    checked = handle;
+                    isolated = handle.is_some_and(pointer::isolated);
+                    if !isolated {
+                        state.lock().unwrap().pointer_state(false, false);
+                        hook = None;
+                    }
+                }
+                if let Some(hud) = &mut hud { hud.update(indicator); }
                 let need_keys = !Signals::paused(epoch) &&
                     (settings.typing_ms > 0 || hold_requested || (live && !settings.zones.is_empty()));
                 if need_keys != keys {
@@ -373,19 +390,13 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                         state.lock().unwrap().view.error = Some("Keyboard activity unavailable.");
                     }
                 }
-                let handle = device.as_ref().map(|d| d.handle);
-                if handle != checked {
-                    checked = handle;
-                    isolated = handle.is_some_and(pointer::isolated);
-                }
                 let want_hook = hold_requested && isolated && keys && handle.is_some();
                 if !want_hook {
                     hook = None;
                 } else if hook.is_none() {
                     hook = pointer::Hook::install(instance);
                 }
-                let available = isolated && handle.is_some() && (!hold_requested || hook.is_some());
-                state.lock().unwrap().pointer_state(available, hook.is_some());
+                state.lock().unwrap().pointer_state(isolated, hook.is_some());
             }
             DispatchMessageW(&msg);
         }
@@ -461,6 +472,10 @@ mod tests {
         assert!(matches!(event(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK), Some(Event::Lock)));
         assert!(matches!(event(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK), Some(Event::Unlock)));
         assert!(matches!(event(WM_DISPLAYCHANGE, 32), Some(Event::Display)));
+        for code in [DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE, DBT_DEVNODES_CHANGED] {
+            assert!(matches!(event(WM_DEVICECHANGE, code), Some(Event::Device)));
+            assert!(event(WM_INPUT, code).is_none());
+        }
         assert!(event(WM_INPUT, WTS_SESSION_LOCK).is_none());
     }
 }

@@ -86,6 +86,7 @@ pub struct Runtime {
     pub signals: Arc<Signals>,
     epoch: u64,
     last_report: Option<(Instant, u32)>,
+    hold_report: Option<Instant>,
     hold_deadline: Option<Instant>,
     pointer_hook_installed: bool,
     last_key: Option<u32>,
@@ -110,6 +111,7 @@ impl Runtime {
         self.view.edge = None;
         self.indicator = None;
         self.last_report = None;
+        self.hold_report = None;
         self.hold_deadline = None;
     }
 
@@ -141,12 +143,15 @@ impl Runtime {
     fn expire_stale_input(&mut self, timestamp: u32) {
         // A stalled message loop can deliver a whole queue in a few milliseconds.
         // Check gaps on the same clock as corner holds, ignoring older timers.
-        if self.view.layout.is_none() && self.view.zones.is_none() && !self.gesture_settings().hold { return; }
         let Some((_, last)) = self.last_report else { return };
         let gap = timestamp.wrapping_sub(last);
         if gap <= i32::MAX as u32 && Duration::from_millis(u64::from(gap)) >= INPUT_TIMEOUT {
-            self.cancel(true);
-            self.view.status = "Lift to resume";
+            self.hold_report = None;
+            // Zone gestures also use report time for taps and corner holds.
+            if self.view.layout.is_some() || self.view.zones.is_some() {
+                self.cancel(true);
+                self.view.status = "Lift to resume";
+            }
         }
     }
 
@@ -161,16 +166,27 @@ impl Runtime {
         }
     }
 
+    pub fn pointer_candidate(&self) -> bool {
+        self.hold_deadline.is_some() && self.hold_report.is_some()
+            && matches!(self.gesture, Gesture::Tracking { .. })
+    }
+
     fn hold_ready(&self, now: Instant) -> bool {
         self.hold_deadline.is_some_and(|deadline| now >= deadline)
+            && self.hold_report.is_some_and(|reported| now.duration_since(reported) < INPUT_TIMEOUT)
             && matches!(self.gesture, Gesture::Tracking { .. })
-            && self.epoch == self.signals.epoch() && !self.timed_out(now)
+            && self.epoch == self.signals.epoch()
     }
 
     // An isolated pad can be configured in Preview without installing a hook.
     // Only the input thread can confirm that movement is actually intercepted.
-    pub fn pointer_state(&mut self, available: bool, installed: bool) {
-        self.view.hold_available = available;
+    pub fn pointer_state(&mut self, isolated: bool, installed: bool) {
+        let requested = self.view.live && self.view.settings.needs_pointer_hook();
+        if requested && !isolated && self.pointer_candidate() {
+            // Losing isolation releases this contact even if the mouse leaves again.
+            self.hold_report = None;
+        }
+        self.view.hold_available = isolated && (!requested || installed);
         self.pointer_hook_installed = installed;
     }
 
@@ -371,18 +387,13 @@ impl Runtime {
         };
         self.expire_stale_input(timestamp);
         let settings = self.gesture_settings();
-        // Queue time counts toward both the release timeout and the chosen
-        // delay. Always consume a clean lift so a fresh contact can start.
-        let reported = if settings.hold && !frame.touches.is_empty() {
-            if age >= INPUT_TIMEOUT {
-                self.cancel(true);
-                self.view.status = "Lift to resume";
-                return false;
-            }
-            now - age
-        } else { now };
+        // Compare receipt times for the runtime watchdog. Only pointer hold
+        // counts queue age. Once stale, it stays off until the next contact.
+        let fresh = self.last_report.is_none() || self.hold_report.is_some();
+        self.hold_report = (fresh && !frame.touches.is_empty() && age < INPUT_TIMEOUT)
+            .then(|| now - age);
         self.view.status = "Touchpad connected";
-        self.last_report = (!frame.touches.is_empty()).then_some((reported, timestamp));
+        self.last_report = (!frame.touches.is_empty()).then_some((now, timestamp));
         // Both the report and the last key use MSG.time.
         let typing = self.last_key.is_some_and(|t| timestamp.wrapping_sub(t) < u32::from(settings.typing_ms));
         if let Some(session) = &mut self.view.calibration {
@@ -416,12 +427,14 @@ impl Runtime {
         }
         // Latch the first threshold crossing until lift, even across reversals.
         // The hook only compares timestamps and never waits for a timer or a write.
-        if !matches!(self.gesture, Gesture::Tracking { .. }) {
+        if let (Gesture::Tracking { .. }, Some(reported)) = (&self.gesture, self.hold_report) {
+            if self.hold_deadline.is_none() {
+                self.hold_deadline = frame.touches.first()
+                    .and_then(|&touch| self.gesture.cursor_delay(touch, settings.cursor))
+                    .map(|ms| reported + Duration::from_millis(u64::from(ms)));
+            }
+        } else {
             self.hold_deadline = None;
-        } else if self.hold_deadline.is_none() {
-            self.hold_deadline = frame.touches.first()
-                .and_then(|&touch| self.gesture.cursor_delay(touch, settings.cursor))
-                .map(|ms| reported + Duration::from_millis(u64::from(ms)));
         }
         self.view.touches = frame.touches;
         self.view.edge = self.gesture.edge();

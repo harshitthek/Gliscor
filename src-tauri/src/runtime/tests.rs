@@ -997,8 +997,8 @@ fn immediate_hold_waits_for_a_real_hook_even_on_an_isolated_pad() {
     assert!(state.view.hold_available);
     assert!(!state.receive(Ok(touch(0.02, 0.75)), now));
     assert!(!state.holding(now) && !state.snapshot(now).hold_ready);
-    state.pointer_state(false, false); // Installation failed.
-    assert!(!state.snapshot(now).hold_ready);
+    state.pointer_state(true, false); // Isolated, but installation failed.
+    assert!(!state.view.hold_available && !state.snapshot(now).hold_ready);
     state.pointer_state(true, true); // The next retry succeeded.
     assert!(state.holding(now) && state.snapshot(now).hold_ready);
     state.pointer_state(true, false);
@@ -1007,6 +1007,86 @@ fn immediate_hold_waits_for_a_real_hook_even_on_an_isolated_pad() {
     state.receive(Ok(Frame::default()), now);
     state.receive(Ok(touch(0.02, 0.75)), now);
     assert!(state.snapshot(now).hold_ready && !state.holding(now));
+}
+
+#[test]
+fn losing_pointer_isolation_requires_lift_even_if_the_mouse_is_removed() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    let finger = || Some(touch(0.02, 0.75));
+    state.receive_touchpad(1, finger(), 0, 0, 0, now);
+    assert!(state.pointer_candidate() && state.holding(now));
+    state.pointer_state(false, false);
+    assert!(!state.view.hold_available && !state.holding(now));
+    state.pointer_state(true, true);
+    state.receive_touchpad(1, finger(), 0, 10, 10, now + at(10));
+    assert!(!state.pointer_candidate() && !state.holding(now + at(10)));
+    state.receive_touchpad(1, Some(Frame::default()), 0, 20, 20, now + at(20));
+    state.receive_touchpad(1, finger(), 0, 30, 30, now + at(30));
+    assert!(state.holding(now + at(30)));
+}
+
+#[test]
+fn queued_reports_ten_ms_apart_keep_the_hold_until_real_silence() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    // Both reports spent 245 ms queued. The second arrives 255 ms after
+    // the first was generated, but only 10 ms after it was received.
+    state.receive_touchpad(1, Some(touch(0.02, 0.75)), 0, 100, 345, now);
+    assert!(state.holding(now));
+    assert!(state.receive_touchpad(1, Some(touch(0.02, 0.65)), 0, 110, 355, now + at(10)));
+    assert!(state.holding(now + at(14)));
+    state.input_tick(now + at(15), 360);
+    assert!(!state.holding(now + at(15)));
+    state.input_tick(now + at(260), 605);
+    assert!(state.view.touches.is_empty());
+    assert!(!state.receive_touchpad(1, Some(touch(0.02, 0.55)), 0, 606, 606, now + at(261)));
+}
+
+#[test]
+fn stale_pointer_input_does_not_cancel_an_edge_with_hold_disabled() {
+    let now = Instant::now();
+    for (x, action) in [(0.02, Action::Volume), (0.98, Action::Brightness)] {
+        let mut settings = Settings { hold: true, ..Settings::default() };
+        settings.cursor.left.enabled = action != Action::Volume;
+        settings.cursor.right.enabled = action != Action::Brightness;
+        let mut state = Runtime::default();
+        state.configure(settings, true);
+        state.pointer_state(true, true);
+        state.receive_touchpad(1, Some(touch(x, 0.75)), 0, 100, 349, now);
+        let later = now + at(11);
+        assert!(state.receive_touchpad(1, Some(touch(x, 0.65)), 0, 110, 360, later));
+        assert!(!state.holding(later));
+        let ticket = state.delivery.next(later).unwrap();
+        assert_eq!(ticket.action, action);
+        assert_eq!(state.target(ticket, 50, false, later), Some(56));
+    }
+}
+
+#[test]
+fn stale_new_contact_preserves_a_pending_write_from_a_clean_lift() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.right.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    state.receive_touchpad(1, Some(touch(0.02, 0.75)), 0, 100, 340, now);
+    assert!(state.receive_touchpad(1, Some(touch(0.02, 0.65)), 0, 110, 350, now + at(10)));
+    state.receive_touchpad(1, Some(Frame::default()), 0, 111, 351, now + at(11));
+    let ticket = state.delivery.next(now + at(12)).unwrap();
+    assert_eq!(state.target(ticket, 50, false, now + at(12)), Some(56));
+    state.receive_touchpad(1, Some(touch(0.98, 0.75)), 0, 120, 370, now + at(30));
+    assert!(!state.holding(now + at(30)));
+    assert!(state.can_write(ticket, now + at(30)));
 }
 
 #[test]
