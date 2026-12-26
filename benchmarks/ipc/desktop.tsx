@@ -1,4 +1,3 @@
-import React from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { invoke } from '@tauri-apps/api/core'
@@ -14,12 +13,23 @@ const record = (row: object) => invoke('record', { row })
 const noop = () => {}
 
 function render(view: Snapshot) {
-  const props = { view, settings: view.settings, selected: 'left' as const, select: noop, update: noop, locked: true }
-  flushSync(() => root.render(<div className="instrument">
-    <Channel edge="left" {...props} />
-    <Surface {...props} change={noop} demo={false} resize={noop} resizing={null} />
-    <Channel edge="right" {...props} />
-  </div>))
+  const props = {
+    view,
+    settings: view.settings,
+    selected: 'left' as const,
+    select: noop,
+    update: noop,
+    locked: true,
+  }
+  flushSync(() =>
+    root.render(
+      <div className="instrument">
+        <Channel edge="left" {...props} />
+        <Surface {...props} change={noop} demo={false} resize={noop} resizing={null} />
+        <Channel edge="right" {...props} />
+      </div>
+    )
+  )
 }
 
 async function run() {
@@ -46,8 +56,11 @@ async function run() {
         if (metrics.length !== samples.length) throw Error('Missing native measurements')
         verify(codec, frames, samples)
         if (round >= 0) {
-          const rows = samples.map(({ frame, ...s }, i) =>
-            ({ ...s, bytes: metrics[i][0], encode: metrics[i][1] / 1e6 }))
+          const rows = samples.map(({ frame: _frame, ...s }, i) => ({
+            ...s,
+            bytes: metrics[i][0],
+            encode: metrics[i][1] / 1e6,
+          }))
           await record({ ...id, event: 'samples', rows })
         }
       }
@@ -55,8 +68,10 @@ async function run() {
   }
 }
 
-run().then(() => invoke('finish', { success: true })).catch(async error => {
-  progress.textContent = String(error)
-  await record({ event: 'error', error: String(error) })
-  await invoke('finish', { success: false })
-})
+run()
+  .then(() => invoke('finish', { success: true }))
+  .catch(async error => {
+    progress.textContent = String(error)
+    await record({ event: 'error', error: String(error) })
+    await invoke('finish', { success: false })
+  })

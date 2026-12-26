@@ -84,7 +84,10 @@ jobs:
       - name: Build Gliscor
         run: npm run tauri -- build --no-bundle -- --locked
       - name: Lint the Windows backend and tests
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets --features tauri/custom-protocol -- -D clippy::correctness
+        run: >-
+          cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets
+          --features tauri/custom-protocol --
+          -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
       - name: Test the Windows backend
         run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol
       - name: Install Playwright for the runner's Microsoft Edge

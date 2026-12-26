@@ -1,19 +1,19 @@
 export type Action = 'volume' | 'brightness' | 'off'
 export type Edge = 'left' | 'right'
-export type Point = { id: number; x: number; y: number }
+type Point = { id: number; x: number; y: number }
 export type Calibration = {
   side: Edge
   samples: { x: number; y: number; travel: number; min_width: number }[]
   message: string | null
 }
-export type Tuning = {
+type Tuning = {
   width: number
   sensitivity: number
   reverse: boolean
 }
-export type EdgeSettings = Tuning & { action: Action }
+type EdgeSettings = Tuning & { action: Action }
 export type Shortcut = { ctrl: boolean; alt: boolean; shift: boolean; key: number }
-export type Chord = { shortcut: Shortcut }
+type Chord = { shortcut: Shortcut }
 export type ZoneAction = Action | 'tracks' | 'play_pause' | 'mute' | 'seek' | Chord
 export type Zones = Record<'top' | 'bottom', ZoneAction> &
   Record<'lower_left' | 'lower_right', Action> & { corners: boolean }
@@ -21,7 +21,10 @@ export type Region = {
   strip: Edge | 'top' | 'bottom'
   segment: 'whole' | 'upper' | 'lower'
   axis: 'horizontal' | 'vertical'
-  x: number; y: number; width: number; height: number
+  x: number
+  y: number
+  width: number
+  height: number
   tuning: Tuning & { action: ZoneAction }
 }
 export type ZonePreview = {
@@ -29,13 +32,20 @@ export type ZonePreview = {
   regions: Region[]
   active: number | null
   corner: { side: Edge; end: 'top' | 'bottom'; kind: 'tap' | 'hold' } | null
-  media: { command: 'next' | 'previous' | 'play_pause' | 'mute' | 'seek_back' | 'seek_forward' | Chord; count: number } | null
+  media: {
+    command: 'next' | 'previous' | 'play_pause' | 'mute' | 'seek_back' | 'seek_forward' | Chord
+    count: number
+  } | null
 }
 export const emptyZones: Zones = {
-  top: 'off', bottom: 'off', lower_left: 'off', lower_right: 'off', corners: false,
+  top: 'off',
+  bottom: 'off',
+  lower_left: 'off',
+  lower_right: 'off',
+  corners: false,
 }
 export type HoldRule = { enabled: boolean; travel: number; delay_ms: number }
-export type CursorOptions = Record<Edge, HoldRule> & { horizontal: boolean }
+type CursorOptions = Record<Edge, HoldRule> & { horizontal: boolean }
 export const defaultCursor: CursorOptions = {
   left: { enabled: true, travel: 4, delay_ms: 0 },
   right: { enabled: true, travel: 4, delay_ms: 0 },
@@ -78,13 +88,31 @@ export const defaults: Settings = {
   left: { action: 'volume', width: 12, sensitivity: 3, reverse: false },
   right: { action: 'brightness', width: 12, sensitivity: 3, reverse: false },
   linked: false,
-  startup: false, remember_live: false, indicator: true, hold: false, typing_ms: 0,
+  startup: false,
+  remember_live: false,
+  indicator: true,
+  hold: false,
+  typing_ms: 0,
 }
 export const initial: Snapshot = {
-  settings: defaults, preview: null, calibration: null, zones: null, preview_epoch: 0, feedback: null,
-  live: false, status: 'Waiting for touch',
-  volume: 50, brightness: 50, edge: null, touches: [], error: null,
-  muted: false, hold_available: false, hold_ready: false, recovery: false, reading: false,
+  settings: defaults,
+  preview: null,
+  calibration: null,
+  zones: null,
+  preview_epoch: 0,
+  feedback: null,
+  live: false,
+  status: 'Waiting for touch',
+  volume: 50,
+  brightness: 50,
+  edge: null,
+  touches: [],
+  error: null,
+  muted: false,
+  hold_available: false,
+  hold_ready: false,
+  recovery: false,
+  reading: false,
 }
 
 export function swap(settings: Settings): Settings {
@@ -121,8 +149,9 @@ export function resetEdge(settings: Settings, side: Edge): Settings {
 }
 
 function sameEdge(a: EdgeSettings, b: EdgeSettings) {
-  return a.action === b.action && a.width === b.width &&
-    a.sensitivity === b.sensitivity && a.reverse === b.reverse
+  return (
+    a.action === b.action && a.width === b.width && a.sensitivity === b.sensitivity && a.reverse === b.reverse
+  )
 }
 
 function sameBinding(a: ZoneAction, b: ZoneAction): boolean {
@@ -133,8 +162,13 @@ function sameBinding(a: ZoneAction, b: ZoneAction): boolean {
 }
 
 export function sameZones(a = emptyZones, b = emptyZones): boolean {
-  return sameBinding(a.top, b.top) && sameBinding(a.bottom, b.bottom) &&
-    a.lower_left === b.lower_left && a.lower_right === b.lower_right && a.corners === b.corners
+  return (
+    sameBinding(a.top, b.top) &&
+    sameBinding(a.bottom, b.bottom) &&
+    a.lower_left === b.lower_left &&
+    a.lower_right === b.lower_right &&
+    a.corners === b.corners
+  )
 }
 
 export function sameCursor(a = defaultCursor, b = defaultCursor) {
@@ -145,17 +179,25 @@ export function sameCursor(a = defaultCursor, b = defaultCursor) {
 }
 
 export function sameSettings(a: Settings, b: Settings): boolean {
-  return sameZones(a.zones, b.zones) && sameEdge(a.left, b.left) && sameEdge(a.right, b.right) &&
-    a.linked === b.linked && a.startup === b.startup &&
-    a.remember_live === b.remember_live && a.indicator === b.indicator &&
-    a.hold === b.hold && sameCursor(a.cursor, b.cursor) && a.typing_ms === b.typing_ms
+  return (
+    sameZones(a.zones, b.zones) &&
+    sameEdge(a.left, b.left) &&
+    sameEdge(a.right, b.right) &&
+    a.linked === b.linked &&
+    a.startup === b.startup &&
+    a.remember_live === b.remember_live &&
+    a.indicator === b.indicator &&
+    a.hold === b.hold &&
+    sameCursor(a.cursor, b.cursor) &&
+    a.typing_ms === b.typing_ms
+  )
 }
 
 // The standalone browser demo has no IPC access. Desktop gestures run entirely in Rust.
 export function demoEdge(x: number, settings: Settings): Edge | null {
   if (!(x >= 0 && x <= 1)) return null
-  const edge = x <= settings.left.width / 100 ? 'left' :
-    x >= (100 - settings.right.width) / 100 ? 'right' : null
+  const edge =
+    x <= settings.left.width / 100 ? 'left' : x >= (100 - settings.right.width) / 100 ? 'right' : null
   return edge && settings[edge].action !== 'off' ? edge : null
 }
 
@@ -164,14 +206,27 @@ const units = [60000, 45000, 32000, 24000, 18000]
 
 export function calibrationWidth(session: Calibration) {
   const { side, samples } = session
-  if (samples.length !== 3 || samples.some(s => !s || !Number.isFinite(s.x) || s.x < 0 || s.x > 1 ||
-    !Number.isInteger(s.min_width) || s.min_width < 6 || s.min_width > 22)) return null
+  if (
+    samples.length !== 3 ||
+    samples.some(
+      s =>
+        !s ||
+        !Number.isFinite(s.x) ||
+        s.x < 0 ||
+        s.x > 1 ||
+        !Number.isInteger(s.min_width) ||
+        s.min_width < 6 ||
+        s.min_width > 22
+    )
+  )
+    return null
   // Rust checks the deepest point against its drift allowance. Starts must
   // also fit the strip itself, where there is no allowance.
   const minimum = Math.max(...samples.map(s => s.min_width))
   for (let width = minimum; width <= 22; width++) {
     const limit = Math.fround((side === 'left' ? width : 100 - width) / 100)
-    if (samples.every(({ x }) => side === 'left' ? Math.fround(x) <= limit : Math.fround(x) >= limit)) return width
+    if (samples.every(({ x }) => (side === 'left' ? Math.fround(x) <= limit : Math.fround(x) >= limit)))
+      return width
   }
   return null
 }
@@ -180,8 +235,12 @@ export function proposeCalibration(settings: Settings, session: Calibration, poi
   const width = calibrationWidth(session)
   if (!width || !Number.isInteger(points) || points < 1 || points > 50) return null
   const { side, samples } = session
-  if (samples.some(({ y, travel }) => !Number.isFinite(y) || y < 0 || y > 1 ||
-    !Number.isFinite(travel) || travel > 1)) return null
+  if (
+    samples.some(
+      ({ y, travel }) => !Number.isFinite(y) || y < 0 || y > 1 || !Number.isFinite(travel) || travel > 1
+    )
+  )
+    return null
   // Reconstruct Rust's f32 travel and f32 product before rounding to whole units.
   const distances = samples.map(s => Math.round(Math.fround(Math.fround(s.travel) * 1_000_000)))
   if (distances.some(d => d < 100000)) return null
@@ -193,7 +252,8 @@ export function proposeCalibration(settings: Settings, session: Calibration, poi
   }
   return {
     settings: tuneOne(settings, side, { width, sensitivity }),
-    travel: median / 1_000_000, achievable: change(sensitivity),
+    travel: median / 1_000_000,
+    achievable: change(sensitivity),
   }
 }
 

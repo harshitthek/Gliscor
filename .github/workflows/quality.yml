@@ -1,0 +1,121 @@
+name: Code quality
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: TypeScript, React, CSS and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/quality/package-lock.json
+      - name: Prepare the application and isolated lint tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix tools/quality ci --ignore-scripts --no-audit --no-fund
+      - name: Type-check the app and IPC benchmark
+        run: npm run typecheck
+      - name: Check formatting with Prettier
+        if: ${{ !cancelled() }}
+        run: npm run format:check
+      - name: Check TypeScript, JavaScript and React hooks
+        if: ${{ !cancelled() }}
+        run: npm --prefix tools/quality run eslint
+      - name: Check CSS with Stylelint
+        if: ${{ !cancelled() }}
+        run: npm --prefix tools/quality run css
+      - name: Check Markdown
+        if: ${{ !cancelled() }}
+        run: npm --prefix tools/quality run markdown
+      - name: Check unused files, exports and dependencies with Knip
+        if: ${{ !cancelled() }}
+        run: npm --prefix tools/quality run dead-code
+
+  python:
+    name: Python and spelling
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare Python tools without downloading browsers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/quality"
+          echo "$RUNNER_TEMP/quality/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/quality/bin/pip" install --only-binary=:all: \
+            ruff==0.15.22 mypy==2.3.1 playwright==1.62.0 typos==1.53.0
+      - run: ruff check .github tests-web benchmarks/ipc
+      - if: ${{ !cancelled() }}
+        run: ruff format --check .github tests-web benchmarks/ipc
+      - if: ${{ !cancelled() }}
+        run: mypy .github tests-web benchmarks/ipc
+      - name: Check spelling in tracked sources and documentation
+        if: ${{ !cancelled() }}
+        run: typos --hidden --exclude .git
+
+  rust:
+    name: Rust formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check rustfmt and prepare a patch for any differences
+        run: |
+          rustup component add rustfmt
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all
+          # The benchmark entry point resolves its modules only in the disposable build tree.
+          for source in benchmarks/ipc/native/*.rs; do
+            rustfmt --edition 2021 < "$source" > "$RUNNER_TEMP/formatted.rs"
+            cp "$RUNNER_TEMP/formatted.rs" "$source"
+          done
+          git diff --exit-code --output="$RUNNER_TEMP/rustfmt.patch" -- '*.rs'
+      - name: Save the proposed formatting changes
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustfmt-patch
+          path: ${{ runner.temp }}/rustfmt.patch
+          if-no-files-found: ignore
+          retention-days: 7
+
+  nix:
+    name: Nix formatting and static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run nixfmt and statix when Nix files are present
+        if: hashFiles('**/*.nix') != ''
+        env:
+          NIXPKGS_REV: 90465a9eff07498f9617c2a97f2a048a421ea0e7
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nix-bin
+          nix-shell -I "nixpkgs=https://github.com/NixOS/nixpkgs/archive/$NIXPKGS_REV.tar.gz" \
+            -p nixfmt statix --run 'git ls-files -z "*.nix" | xargs -0 -r nixfmt --check && statix check .'
