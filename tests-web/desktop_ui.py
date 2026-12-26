@@ -139,6 +139,36 @@ class DesktopUI(unittest.TestCase):
         expect(self.button("Try zones")).to_be_enabled()
         self.assertEqual(self.page.evaluate("writes"), [["set_live", {"live": False}]])
 
+    def test_hidden_window_skips_snapshot_reads_then_resumes(self):
+        self.page.add_init_script(BRIDGE + """
+        window.concealed = true;
+        window.reads = 0;
+        window.hiddenPolls = 0;
+        Object.defineProperties(document, {
+          hidden: {get: () => concealed},
+          visibilityState: {get: () => concealed ? 'hidden' : 'visible'}
+        });
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = (cmd, args) => {
+          if (cmd === 'snapshot') reads++;
+          return invoke(cmd, args);
+        };
+        const schedule = window.setTimeout;
+        window.setTimeout = (fn, ms, ...args) => {
+          if (concealed && ms === 500) {
+            hiddenPolls++;
+            return schedule(fn, 10, ...args);
+          }
+          return schedule(fn, ms, ...args);
+        };
+        """)
+        self.page.goto(ORIGIN)
+        self.page.wait_for_function("hiddenPolls >= 2")
+        self.assertEqual(self.page.evaluate("reads"), 0)
+        self.page.evaluate("window.concealed = false")
+        expect(self.page.locator(".channel output")).to_have_text(["70%", "40%"])
+        self.assertGreater(self.page.evaluate("reads"), 0)
+
     def test_zone_map_draws_native_bounds_and_preserves_the_unsaved_edge_draft(self):
         self.in_preview(1.5)
         self.boundary("Right").press("End")

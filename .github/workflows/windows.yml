@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ipc_benchmark:
+        description: Replay synthetic snapshots in an isolated WebView2 window
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,10 +24,19 @@ jobs:
     name: Workflow, versions and frontend
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      ipc: ${{ steps.changes.outputs.ipc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Check for IPC benchmark changes
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: |
+          paths=$(git diff --name-only HEAD^1 HEAD -- benchmarks/ipc)
+          if [[ -n "$paths" ]]; then echo 'ipc=true' >> "$GITHUB_OUTPUT"; fi
       - name: Lint workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Check release versions
@@ -35,6 +49,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Test the frontend model with coverage
         run: npm run test:coverage
+      - name: Test snapshot decoding and benchmark reports
+        run: |
+          node --test benchmarks/ipc/replay.test.mjs
+          python3 -B -m unittest discover -s benchmarks/ipc
       - run: npm run build
 
   build:
@@ -74,6 +92,21 @@ jobs:
           python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0
       - name: Test the desktop UI in headless Edge
         run: python -B tests-web/desktop_ui.py
+      - name: Measure snapshot delivery in WebView2
+        id: bench
+        if: inputs.ipc_benchmark || needs.checks.outputs.ipc == 'true'
+        shell: pwsh
+        run: ./benchmarks/ipc/windows.ps1
+      - name: Save IPC samples and per-round results
+        if: steps.bench.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Gliscor-IPC
+          path: |
+            ${{ steps.bench.outputs.ipc_results }}/samples.jsonl
+            ${{ steps.bench.outputs.ipc_results }}/samples.csv
+          if-no-files-found: error
+          retention-days: 14
       - name: Assemble the portable app
         shell: pwsh
         run: |
