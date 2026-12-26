@@ -8,6 +8,10 @@ Run commands from the repository root after [setting up the project](development
 
 | Command | What it checks |
 | --- | --- |
+| `npm run typecheck` | Strict TypeScript and unused names in the app and the IPC benchmark |
+| `npm run lint` | ESLint, React hooks, Stylelint, Markdownlint and Knip |
+| `npm run format:check` | Prettier for TypeScript, TSX, CSS and JavaScript |
+| `npm run check` | Type checking, lint, formatting, Node tests and IPC replay tests |
 | `npm test` | Node tests for the browser model, settings and shared swipe fixtures |
 | `npm run test:coverage` | The same suite with coverage for loaded `.ts` files under `frontend/`. CI requires 95% of lines and 90% of branches. A report with no measured lines fails. |
 | `npm run build` | TypeScript and the production frontend bundle |
@@ -16,10 +20,26 @@ Run commands from the repository root after [setting up the project](development
 | `python -B tests-web/desktop_ui.py` | Desktop interactions with simulated Tauri replies in headless Edge. Requires a current `dist/`, Python Playwright and Microsoft Edge. |
 | `git diff --check` | Whitespace errors in unstaged changes |
 
+The [quality workflow](../.github/workflows/quality.yml) uses a [separate lockfile](../tools/quality/package-lock.json) for lint tools. A normal build only needs the root dependencies. To run the lint and formatting commands on a development machine, prepare the tools once with `npm --prefix tools/quality ci --ignore-scripts`. Use `npm run format` to apply Prettier.
+
+The app and the benchmark use the root TypeScript compiler. The ESLint parser has its own compatible TypeScript dependency. Both compilers stay out of the shipped executable.
+
+For the packaging scripts, benchmark reports and desktop tests, run the following with the Python dependencies from the quality workflow.
+
+```sh
+ruff check .github tests-web benchmarks/ipc
+ruff format --check .github tests-web benchmarks/ipc
+mypy .github tests-web benchmarks/ipc
+typos --hidden --exclude .git
+```
+
+CI also checks Rust formatting, including the standalone benchmark modules. On a formatting mismatch, the failed job provides a `rustfmt-patch` artifact. Inspect its diff before applying it. The workflow never pushes changes. The Nix job runs `nixfmt --check` and `statix check` when the checkout contains Nix files.
+
 After generating the icon and building the frontend, these are the Windows runner’s native checks.
 
 ```powershell
-cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets --features tauri/custom-protocol -- -D clippy::correctness
+cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets --features tauri/custom-protocol -- -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
 cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol
 ```
 

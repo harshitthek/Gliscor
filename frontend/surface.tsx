@@ -12,7 +12,16 @@ type Editor = {
   resize: (side: Edge | null) => void
 }
 
-function Boundary({ side, selected, select, settings, update, locked, resizing, resize }: Editor & { side: Edge }) {
+function Boundary({
+  side,
+  selected,
+  select,
+  settings,
+  update,
+  locked,
+  resizing,
+  resize,
+}: Editor & { side: Edge }) {
   const start = useRef<{ id: number; settings: Settings; offset: number } | null>(null)
   const width = settings[side].width
   const left = side === 'left'
@@ -22,7 +31,7 @@ function Boundary({ side, selected, select, settings, update, locked, resizing, 
   }
   function position(e: PointerEvent<HTMLButtonElement>) {
     const box = e.currentTarget.parentElement!.getBoundingClientRect()
-    return (left ? e.clientX - box.left : box.right - e.clientX) * 100 / box.width
+    return ((left ? e.clientX - box.left : box.right - e.clientX) * 100) / box.width
   }
   function finish(cancel: boolean) {
     if (!start.current) return
@@ -30,38 +39,56 @@ function Boundary({ side, selected, select, settings, update, locked, resizing, 
     start.current = null
     resize(null)
   }
-  return <button className={'boundary ' + side + (selected === side ? ' selected' : '')}
-    role="slider" aria-label={(left ? 'Left' : 'Right') + ' boundary'} aria-valuemin={6}
-    aria-valuemax={22} aria-valuenow={width} aria-valuetext={width + '%'}
-    disabled={locked || (resizing !== null && resizing !== side)}
-    style={{ left: (left ? width : 100 - width) + '%' }}
-    onFocus={() => select(side)} onBlur={() => finish(true)}
-    onKeyDown={e => {
-      if (e.key === 'Escape') { finish(true); return }
-      if (start.current) return
-      const keys: Record<string, number> = {
-        Home: 6, End: 22, ArrowUp: width + 1, ArrowDown: width - 1,
-        ArrowLeft: width + (left ? -1 : 1), ArrowRight: width + (left ? 1 : -1),
-      }
-      if (Object.hasOwn(keys, e.key)) {
-        e.preventDefault()
-        setWidth(keys[e.key])
-      }
-    }}
-    onPointerDown={e => {
-      e.stopPropagation()
-      if (e.button !== 0 || !e.isPrimary || resizing) return
-      select(side)
-      start.current = { id: e.pointerId, settings, offset: position(e) - width }
-      e.currentTarget.setPointerCapture(e.pointerId)
-      resize(side)
-    }}
-    onPointerMove={e => {
-      if (start.current?.id === e.pointerId) setWidth(position(e) - start.current.offset)
-    }}
-    onPointerUp={e => { if (start.current?.id === e.pointerId) finish(false) }}
-    onPointerCancel={() => finish(true)} onLostPointerCapture={() => finish(true)}
-  />
+  return (
+    <button
+      className={'boundary ' + side + (selected === side ? ' selected' : '')}
+      role="slider"
+      aria-label={(left ? 'Left' : 'Right') + ' boundary'}
+      aria-valuemin={6}
+      aria-valuemax={22}
+      aria-valuenow={width}
+      aria-valuetext={width + '%'}
+      disabled={locked || (resizing !== null && resizing !== side)}
+      style={{ left: (left ? width : 100 - width) + '%' }}
+      onFocus={() => select(side)}
+      onBlur={() => finish(true)}
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          finish(true)
+          return
+        }
+        if (start.current) return
+        const keys: Record<string, number> = {
+          Home: 6,
+          End: 22,
+          ArrowUp: width + 1,
+          ArrowDown: width - 1,
+          ArrowLeft: width + (left ? -1 : 1),
+          ArrowRight: width + (left ? 1 : -1),
+        }
+        if (Object.hasOwn(keys, e.key)) {
+          e.preventDefault()
+          setWidth(keys[e.key])
+        }
+      }}
+      onPointerDown={e => {
+        e.stopPropagation()
+        if (e.button !== 0 || !e.isPrimary || resizing) return
+        select(side)
+        start.current = { id: e.pointerId, settings, offset: position(e) - width }
+        e.currentTarget.setPointerCapture(e.pointerId)
+        resize(side)
+      }}
+      onPointerMove={e => {
+        if (start.current?.id === e.pointerId) setWidth(position(e) - start.current.offset)
+      }}
+      onPointerUp={e => {
+        if (start.current?.id === e.pointerId) finish(false)
+      }}
+      onPointerCancel={() => finish(true)}
+      onLostPointerCapture={() => finish(true)}
+    />
+  )
 }
 
 // The two ends of the illustration respond independently to the adjacent levels.
@@ -82,24 +109,41 @@ function Rail({ view, side }: { view: Snapshot; side: Edge }) {
   const { settings } = view
   const { action, reverse } = settings[side]
   const level = action === 'off' ? null : view[action]
-  return <div aria-hidden className={'rail ' + side + (view.edge === side ? ' engaged' : '') +
-    (action === 'off' ? ' off' : '')}>
-    <span>{reverse ? '−' : '+'}</span>
-    <div className="segments">
-      {Array.from({ length: 29 }, (_, n) => <i key={n} className={
-        level !== null && Math.round(level * 29 / 100) > n ? 'lit' : ''
-      } />)}
+  return (
+    <div
+      aria-hidden
+      className={'rail ' + side + (view.edge === side ? ' engaged' : '') + (action === 'off' ? ' off' : '')}
+    >
+      <span>{reverse ? '−' : '+'}</span>
+      <div className="segments">
+        {Array.from({ length: 29 }, (_, n) => (
+          <i key={n} className={level !== null && Math.round((level * 29) / 100) > n ? 'lit' : ''} />
+        ))}
+      </div>
+      <span>{reverse ? '+' : '−'}</span>
     </div>
-    <span>{reverse ? '+' : '−'}</span>
-  </div>
+  )
 }
 
-export function Surface({ view, demo, change, ...editor }: Editor & {
-  view: Snapshot; demo: boolean; change: (view: Snapshot) => void
+export function Surface({
+  view,
+  demo,
+  change,
+  ...editor
+}: Editor & {
+  view: Snapshot
+  demo: boolean
+  change: (view: Snapshot) => void
 }) {
   const { touches, edge, calibration } = view
   const settings = view.live ? view.settings : editor.settings
-  const drag = useRef<{ id: number; y: number; move: ReturnType<typeof demoSwipe>; edge: Edge | null; settings: Settings } | null>(null)
+  const drag = useRef<{
+    id: number
+    y: number
+    move: ReturnType<typeof demoSwipe>
+    edge: Edge | null
+    settings: Settings
+  } | null>(null)
   function pointer(e: PointerEvent<HTMLDivElement>) {
     if (!demo || !e.isPrimary) return
     const el = e.currentTarget
@@ -111,7 +155,7 @@ export function Surface({ view, demo, change, ...editor }: Editor & {
       el.setPointerCapture(e.pointerId)
       const edge = demoEdge(x, settings)
       const action = edge && settings[edge].action
-      const origin = action && action !== 'off' ? view[action] ?? 50 : 50
+      const origin = action && action !== 'off' ? (view[action] ?? 50) : 50
       if (edge) editor.select(edge)
       drag.current = { id: e.pointerId, y, move: demoSwipe(origin, settings[edge ?? 'left']), edge, settings }
     }
@@ -139,47 +183,96 @@ export function Surface({ view, demo, change, ...editor }: Editor & {
   const tilt = (r - l) * 0.09
   const origin = touches.length === 1 ? touches[0] : null
   const percent = (v: number) => (v * 100).toFixed(1) + '%'
-  return <div className="bezel">
-    <div className={'pad' + (demo ? ' demo' : '') + (touches.length ? ' tracking' : '')}
-      role="group" aria-label="Touchpad boundaries"
-      style={{ '--left': settings.left.width + '%', '--right': settings.right.width + '%' } as CSSProperties}
-      onPointerDown={pointer} onPointerMove={pointer} onPointerUp={pointer}
-      onPointerCancel={pointer} onLostPointerCapture={pointer}>
-      {calibration ? <div className="sample-map" aria-hidden>
-        <div className={'sample-strip ' + calibration.side}
-          style={{ width: (calibrationWidth(calibration) ?? 22) + '%' }}>
-          {calibration.samples.length < 3 && '↕'}
-        </div>
-        <div className="sample-count">
-          <strong>{calibration.samples.length}<span> / 3</span></strong>
-          <span>{calibration.samples.length === 3 ? 'Swipes recorded' : 'One finger'}</span>
-        </div>
-        {calibration.samples.map((sample, i) =>
-          <i className="sample-start" key={i} style={{
-            left: 'clamp(15px, ' + percent(sample.x) + ', 100% - 15px)',
-            top: 'clamp(15px, ' + percent(sample.y) + ', 100% - 15px)',
-          }}>{i + 1}</i>)}
-      </div> : <>
-      <div className="glass" aria-hidden>
-        <div className="fiducials"><i /><i /><i /><i /></div>
-        <svg className="wave" viewBox="0 0 400 220" preserveAspectRatio="none" fill="none"
-          stroke="currentColor" strokeWidth=".95">
-          <g style={{ transform: 'translateY(' + shift + 'px) rotate(' + tilt + 'deg)' }}>{contours}</g>
-        </svg>
+  return (
+    <div className="bezel">
+      <div
+        className={'pad' + (demo ? ' demo' : '') + (touches.length ? ' tracking' : '')}
+        role="group"
+        aria-label="Touchpad boundaries"
+        style={
+          { '--left': settings.left.width + '%', '--right': settings.right.width + '%' } as CSSProperties
+        }
+        onPointerDown={pointer}
+        onPointerMove={pointer}
+        onPointerUp={pointer}
+        onPointerCancel={pointer}
+        onLostPointerCapture={pointer}
+      >
+        {calibration ? (
+          <div className="sample-map" aria-hidden>
+            <div
+              className={'sample-strip ' + calibration.side}
+              style={{ width: (calibrationWidth(calibration) ?? 22) + '%' }}
+            >
+              {calibration.samples.length < 3 && '↕'}
+            </div>
+            <div className="sample-count">
+              <strong>
+                {calibration.samples.length}
+                <span> / 3</span>
+              </strong>
+              <span>{calibration.samples.length === 3 ? 'Swipes recorded' : 'One finger'}</span>
+            </div>
+            {calibration.samples.map((sample, i) => (
+              <i
+                className="sample-start"
+                key={i}
+                style={{
+                  left: 'clamp(15px, ' + percent(sample.x) + ', 100% - 15px)',
+                  top: 'clamp(15px, ' + percent(sample.y) + ', 100% - 15px)',
+                }}
+              >
+                {i + 1}
+              </i>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="glass" aria-hidden>
+              <div className="fiducials">
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
+              <svg
+                className="wave"
+                viewBox="0 0 400 220"
+                preserveAspectRatio="none"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth=".95"
+              >
+                <g style={{ transform: 'translateY(' + shift + 'px) rotate(' + tilt + 'deg)' }}>{contours}</g>
+              </svg>
+            </div>
+            <Rail view={{ ...view, settings }} side="left" />
+            <Rail view={{ ...view, settings }} side="right" />
+            <Boundary side="left" {...editor} />
+            <Boundary side="right" {...editor} />
+            {view.layout && <LayoutFeedback layout={view.layout} />}
+          </>
+        )}
+        {origin && <div className="scan" style={{ left: percent(origin.x), top: percent(origin.y) }} />}
+        {touches.length > 0 && (
+          <div className="coords">
+            {view.hold_ready
+              ? view.live
+                ? 'Pointer held'
+                : 'Would hold pointer'
+              : origin
+                ? 'X ' + percent(origin.x) + '    Y ' + percent(origin.y)
+                : 'Lift all fingers'}
+          </div>
+        )}
+        {touches.map(p => (
+          <div
+            key={p.id}
+            className={'contact' + (edge ? ' on-edge' : '')}
+            style={{ left: percent(p.x), top: percent(p.y) }}
+          />
+        ))}
       </div>
-      <Rail view={{ ...view, settings }} side="left" />
-      <Rail view={{ ...view, settings }} side="right" />
-      <Boundary side="left" {...editor} />
-      <Boundary side="right" {...editor} />
-      {view.layout && <LayoutFeedback layout={view.layout} />}
-      </>}
-      {origin && <div className="scan" style={{ left: percent(origin.x), top: percent(origin.y) }} />}
-      {touches.length > 0 && <div className="coords">{view.hold_ready
-        ? view.live ? 'Pointer held' : 'Would hold pointer'
-        : origin
-        ? 'X ' + percent(origin.x) + '    Y ' + percent(origin.y) : 'Lift all fingers'}</div>}
-      {touches.map(p => <div key={p.id} className={'contact' + (edge ? ' on-edge' : '')}
-        style={{ left: percent(p.x), top: percent(p.y) }} />)}
     </div>
-  </div>
+  )
 }

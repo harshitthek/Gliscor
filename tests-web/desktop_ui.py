@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Browser, Locator, expect, sync_playwright
 
 
 DIST = Path(__file__).resolve().parents[1] / "dist"
@@ -108,6 +108,8 @@ def serve(route):
 
 
 class DesktopUI(unittest.TestCase):
+    browser: Browser
+
     @classmethod
     def setUpClass(cls):
         if not (DIST / "index.html").exists():
@@ -142,7 +144,7 @@ class DesktopUI(unittest.TestCase):
         self.page.goto(ORIGIN)
         expect(self.button("Preview")).to_have_attribute("aria-pressed", "true")
 
-    def boundary(self, side):
+    def boundary(self, side: str) -> Locator:
         return self.page.get_by_role("slider", name=side + " boundary")
 
     def test_extra_zones_stay_out_of_live_and_calibration(self):
@@ -156,7 +158,9 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("writes"), [["set_live", {"live": False}]])
 
     def test_hidden_window_skips_snapshot_reads_then_resumes(self):
-        self.page.add_init_script(BRIDGE + """
+        self.page.add_init_script(
+            BRIDGE
+            + """
         window.concealed = true;
         window.reads = 0;
         window.hiddenPolls = 0;
@@ -177,7 +181,8 @@ class DesktopUI(unittest.TestCase):
           }
           return schedule(fn, ms, ...args);
         };
-        """)
+        """
+        )
         self.page.goto(ORIGIN)
         self.page.wait_for_function("hiddenPolls >= 2")
         self.assertEqual(self.page.evaluate("reads"), 0)
@@ -253,7 +258,8 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("state.settings.left.width"), 22)
 
     def check_late_receipt(self, command, button, expected_mode):
-        self.page.evaluate("""command => {
+        self.page.evaluate(
+            """command => {
           const bridge = window.__TAURI_INTERNALS__;
           const invoke = bridge.invoke;
           bridge.invoke = async (cmd, args) => {
@@ -271,7 +277,9 @@ class DesktopUI(unittest.TestCase):
             if (cmd === 'poll_snapshot' && window.releaseReceipt) window.sawNewer = true;
             return result;
           };
-        }""", command)
+        }""",
+            command,
+        )
         self.button(button).click()
         level = self.page.locator(".channel.left output")
         expect(level).to_have_text("31%")
@@ -318,9 +326,16 @@ class DesktopUI(unittest.TestCase):
         expect(self.button("Windows settings")).to_be_disabled()
         expect(self.button("Apply changes")).to_have_count(0)
         expect(self.button("Calibrate")).to_have_count(0)
-        self.assertEqual(self.page.evaluate("state.zones.options"), {
-            "top": "off", "bottom": "off", "lower_left": "off", "lower_right": "off", "corners": False,
-        })
+        self.assertEqual(
+            self.page.evaluate("state.zones.options"),
+            {
+                "top": "off",
+                "bottom": "off",
+                "lower_left": "off",
+                "lower_right": "off",
+                "corners": False,
+            },
+        )
         corners = self.page.get_by_role("switch", name="Corner play/pause and mute")
         expect(corners).to_be_disabled()
         expect(self.page.locator(".zone-overlap")).to_have_count(0)
@@ -330,18 +345,33 @@ class DesktopUI(unittest.TestCase):
         top.select_option("volume")
         expect(corners).to_be_enabled()
         expect(self.page.locator(".zone-overlap")).to_have_count(1)
-        self.assertEqual(self.page.locator(".zone-overlap").evaluate(
-            "el => [el.style.left, el.style.top, el.style.width, el.style.height]"), ["78%", "0%", "22%", "13%"])
+        self.assertEqual(
+            self.page.locator(".zone-overlap").evaluate(
+                "el => [el.style.left, el.style.top, el.style.width, el.style.height]"
+            ),
+            ["78%", "0%", "22%", "13%"],
+        )
         expect(self.button("Top · Volume. Swipe right to increase. Edit top")).to_be_visible()
         self.page.get_by_role("combobox", name="Lower right", exact=True).select_option("brightness")
         corners.click()
         expect(self.button("Done")).to_be_enabled()
-        self.assertEqual(self.page.evaluate("state.zones.options"), {
-            "top": "volume", "bottom": "off", "lower_left": "off", "lower_right": "brightness", "corners": True,
-        })
+        self.assertEqual(
+            self.page.evaluate("state.zones.options"),
+            {
+                "top": "volume",
+                "bottom": "off",
+                "lower_left": "off",
+                "lower_right": "brightness",
+                "corners": True,
+            },
+        )
         self.assertEqual(self.page.locator(".zone.horizontal").evaluate("el => el.style.height"), "13%")
-        self.assertEqual(self.page.locator("button.zone.vertical").evaluate(
-            "el => [el.style.left, el.style.top, el.style.width, el.style.height]"), ["78%", "50%", "22%", "50%"])
+        self.assertEqual(
+            self.page.locator("button.zone.vertical").evaluate(
+                "el => [el.style.left, el.style.top, el.style.width, el.style.height]"
+            ),
+            ["78%", "50%", "22%", "50%"],
+        )
         self.page.evaluate("state.zones.active = 1")
         expect(self.page.locator(".zone.active")).to_have_count(1)
         expect(self.page.locator(".zone-readout")).to_contain_text("Lower right")
@@ -358,11 +388,17 @@ class DesktopUI(unittest.TestCase):
         self.page.evaluate("state.zones.corner.kind = 'hold'; state.zones.media.command = 'mute'")
         expect(self.page.locator(".zone-readout b")).to_have_text("Toggle mute")
         expect(self.page.locator(".zone-readout span")).to_have_text("Top right · Hold")
-        self.assertEqual(self.page.evaluate("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"),
-                         [640, 490])
+        self.assertEqual(
+            self.page.evaluate(
+                "[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"
+            ),
+            [640, 490],
+        )
         self.button("Done").click()
         expect(self.boundary("Right")).to_have_attribute("aria-valuenow", "22")
-        self.assertEqual(self.page.evaluate("[state.zones, state.preview.right.width, writes]"), [None, 22, []])
+        self.assertEqual(
+            self.page.evaluate("[state.zones, state.preview.right.width, writes]"), [None, 22, []]
+        )
         self.button("Try zones").click()
         expect(self.button("Done")).to_be_enabled()
         expect(top).to_have_value("off")
@@ -388,7 +424,9 @@ class DesktopUI(unittest.TestCase):
         for command, count, label in [("next", 2, "Next track"), ("previous", 1, "Previous track")]:
             self.page.evaluate("media => { state.zones.media = media }", {"command": command, "count": count})
             expect(self.page.locator(".zone-readout b")).to_have_text(label)
-            expect(self.page.locator(".zone-readout span")).to_have_text("2 steps" if count == 2 else "1 step")
+            expect(self.page.locator(".zone-readout span")).to_have_text(
+                "2 steps" if count == 2 else "1 step"
+            )
             expect(self.page.get_by_label("Volume preview", exact=True)).to_have_text("40%")
             expect(self.page.get_by_label("Brightness preview", exact=True)).to_have_text("70%")
         self.button("Done").click()
@@ -487,8 +525,10 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("closeEpochs"), [])
         self.page.evaluate("window.releaseEdit()")
         expect(self.button("Try zones")).to_be_enabled()
-        self.assertEqual(self.page.evaluate("[closeEpochs, state.zones, state.preview.right.width, writes]"),
-                         [[epoch + 1], None, 22, []])
+        self.assertEqual(
+            self.page.evaluate("[closeEpochs, state.zones, state.preview.right.width, writes]"),
+            [[epoch + 1], None, 22, []],
+        )
 
     def test_deferred_escape_preserves_failed_media_edit_message(self):
         self.in_preview()
@@ -586,7 +626,9 @@ class DesktopUI(unittest.TestCase):
           window.releaseStart();
         }""")
         expect(self.button("Calibrate")).to_be_enabled()
-        self.assertEqual(self.page.evaluate("[window.reopened, state.calibration, writes]"), [False, None, []])
+        self.assertEqual(
+            self.page.evaluate("[window.reopened, state.calibration, writes]"), [False, None, []]
+        )
 
     def test_calibration_retry_and_cancel_keep_the_prior_draft(self):
         self.in_preview()
@@ -607,7 +649,9 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("state.calibration.side"), "right")
         self.button("Cancel").click()
         expect(self.boundary("Right")).to_have_attribute("aria-valuenow", "22")
-        self.assertEqual(self.page.evaluate("[state.calibration, state.preview.right.width, writes]"), [None, 22, []])
+        self.assertEqual(
+            self.page.evaluate("[state.calibration, state.preview.right.width, writes]"), [None, 22, []]
+        )
 
     def test_calibration_receipt_keeps_the_proposal_when_the_next_read_fails_or_stalls(self):
         for stall in (False, True):
@@ -615,7 +659,8 @@ class DesktopUI(unittest.TestCase):
                 self.in_preview()
                 self.button("Calibrate").click()
                 self.page.wait_for_function("!!state.calibration")
-                self.page.evaluate("""stall => {
+                self.page.evaluate(
+                    """stall => {
                   state.calibration.samples = [.32, .36, .4].map(travel =>
                     ({x:.13, y:.7, travel, min_width:13}));
                   const bridge = window.__TAURI_INTERNALS__;
@@ -630,12 +675,16 @@ class DesktopUI(unittest.TestCase):
                     if (cmd === 'calibrate' && args.side === null) closed = true;
                     return result;
                   };
-                }""", stall)
+                }""",
+                    stall,
+                )
                 self.button("Try in Preview").click()
                 expect(self.button("Skip right edge")).to_be_visible()
                 self.page.wait_for_function("state.preview?.left.width === 13")
-                self.assertEqual(self.page.evaluate("[state.calibration, state.settings.left.width, writes]"),
-                                 [None, 12, []])
+                self.assertEqual(
+                    self.page.evaluate("[state.calibration, state.settings.left.width, writes]"),
+                    [None, 12, []],
+                )
 
     def test_delayed_try_receipt_cannot_replace_a_newer_session(self):
         self.in_preview()
@@ -677,7 +726,9 @@ class DesktopUI(unittest.TestCase):
         points.fill("30")
         self.button("Try in Preview").click()
         self.page.wait_for_function("state.preview?.left.sensitivity === 4")
-        self.assertEqual(self.page.evaluate("[state.calibration, state.settings.left.width, writes]"), [None, 12, []])
+        self.assertEqual(
+            self.page.evaluate("[state.calibration, state.settings.left.width, writes]"), [None, 12, []]
+        )
         self.page.evaluate("state.feedback = 'Started outside the strip'")
         expect(self.page.locator(".guide")).to_contain_text("Started outside the strip")
         self.page.evaluate("state.feedback = null")
@@ -692,22 +743,30 @@ class DesktopUI(unittest.TestCase):
         self.button("Apply changes").click()
         expect(self.button("Live")).to_be_enabled()
         self.assertEqual(self.page.evaluate("writes.map(w => w[0])"), ["save_settings"])
-        self.assertEqual(self.page.evaluate("[state.settings.left.width, state.settings.right.width, state.live]"),
-                         [13, 12, False])
+        self.assertEqual(
+            self.page.evaluate("[state.settings.left.width, state.settings.right.width, state.live]"),
+            [13, 12, False],
+        )
 
     def test_review_both_calibrated_edges_and_discard_without_writing(self):
         self.in_preview()
         self.button("Link from left").click()
-        for start, x in [("Calibrate", .13), ("Calibrate right", .78)]:
+        for start, x in [("Calibrate", 0.13), ("Calibrate right", 0.78)]:
             self.button(start).click()
             expect(self.page.locator(".sample-strip")).to_be_visible()
-            self.page.evaluate("""x => {
+            self.page.evaluate(
+                """x => {
               state.calibration.samples = [.31, .36, .4].map(travel => ({x, y:.7, travel, min_width:10}));
-            }""", x)
+            }""",
+                x,
+            )
             self.button("Try in Preview").click()
-        expect(self.page.locator(".comparison span")).to_have_text([
-            "Left 12% Normal → 13% Slowest", "Right 12% Normal → 22% Slowest",
-        ])
+        expect(self.page.locator(".comparison span")).to_have_text(
+            [
+                "Left 12% Normal → 13% Slowest",
+                "Right 12% Normal → 22% Slowest",
+            ]
+        )
         expect(self.button("Apply changes")).to_be_enabled()
         self.assertFalse(self.page.evaluate("state.preview.linked"))
         self.button("Discard").click()
@@ -750,7 +809,9 @@ class DesktopUI(unittest.TestCase):
         self.page.evaluate("window.rejectDraft('old draft')")
         expect(self.button("Apply changes")).to_be_enabled()
         expect(self.button("Retry")).to_have_count(0)
-        self.assertEqual(self.page.evaluate("[state.preview.left.width, state.preview.right.width, writes]"), [6, 22, []])
+        self.assertEqual(
+            self.page.evaluate("[state.preview.left.width, state.preview.right.width, writes]"), [6, 22, []]
+        )
 
     def test_late_preview_reply_does_not_restore_a_pre_pause_snapshot(self):
         for delayed in ("preview_settings", "snapshot"):
@@ -759,7 +820,8 @@ class DesktopUI(unittest.TestCase):
                 self.check_delayed_pause(delayed)
 
     def check_delayed_pause(self, delayed):
-        self.page.evaluate("""delayed => {
+        self.page.evaluate(
+            """delayed => {
           const bridge = window.__TAURI_INTERNALS__;
           const invoke = bridge.invoke;
           bridge.invoke = async (cmd, args) => {
@@ -771,7 +833,9 @@ class DesktopUI(unittest.TestCase):
             }
             return result;
           };
-        }""", delayed)
+        }""",
+            delayed,
+        )
         self.boundary("Left").press("Home")
         self.page.wait_for_function("!!window.releaseAck")
         expect(self.page.locator(".channel.left output")).to_have_text("41%")
@@ -785,13 +849,17 @@ class DesktopUI(unittest.TestCase):
         }""")
         self.page.wait_for_function("drafts.length === 2")
         expect(self.button("Apply changes")).to_be_enabled()
-        self.assertEqual(self.page.evaluate("[window.staleLevel, state.preview.left.width, writes]"), [False, 6, []])
+        self.assertEqual(
+            self.page.evaluate("[window.staleLevel, state.preview.left.width, writes]"), [False, 6, []]
+        )
 
     def test_independent_draft_discard_and_failed_apply(self):
         self.in_preview()
         self.boundary("Left").press("Home")
         self.page.wait_for_function("state.preview?.left.width === 6")
-        self.assertEqual(self.page.evaluate("state.preview.right"), self.page.evaluate("state.settings.right"))
+        self.assertEqual(
+            self.page.evaluate("state.preview.right"), self.page.evaluate("state.settings.right")
+        )
         self.assertEqual(self.page.evaluate("state.settings.left.width"), 12)
         expect(self.button("Live")).to_be_disabled()
         self.button("Discard").click()
@@ -907,6 +975,7 @@ class DesktopUI(unittest.TestCase):
         for scale in [1, 1.5]:
             with self.subTest(scale=scale):
                 self.in_preview(scale)
+
                 # Navigate from the start without pointing at a control.
                 def tab_to(target):
                     for _ in range(28):
@@ -933,29 +1002,39 @@ class DesktopUI(unittest.TestCase):
                     value = self.page.evaluate("s => state.settings[s]", side)
                     self.assertEqual((value["width"], value["sensitivity"], value["reverse"]), (13, 5, True))
                 self.assertEqual(self.page.evaluate("writes.length"), 1)
-                self.assertEqual(self.page.evaluate("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"),
-                                 [640, 490])
+                self.assertEqual(
+                    self.page.evaluate(
+                        "[document.documentElement.scrollWidth, document.documentElement.scrollHeight]"
+                    ),
+                    [640, 490],
+                )
 
     def test_drag_both_boundaries_and_cancel_with_escape(self):
         self.in_preview()
         pad = self.page.locator(".pad").bounding_box()
+        if pad is None:
+            self.fail("Touchpad is hidden before the boundary drag")
         mouse = self.page.mouse
         for side, target in [("Left", 6), ("Right", 22)]:
             handle = self.boundary(side)
             start = handle.bounding_box()
+            if start is None:
+                self.fail(f"{side} boundary is hidden")
             pos = target if side == "Left" else 100 - target
             x = pad["x"] + pad["width"] * pos / 100
             y = pad["y"] + pad["height"] / 2
-            mouse.move(start["x"] + start["width"]/2, y)
+            mouse.move(start["x"] + start["width"] / 2, y)
             mouse.down()
             mouse.move(x, y)
             mouse.up()
             expect(handle).to_have_attribute("aria-valuenow", str(target))
             rail = self.page.locator(".rail." + side.lower()).bounding_box()
-            self.assertAlmostEqual(rail["width"] / pad["width"], target / 100, delta=.001)
+            if rail is None:
+                self.fail(f"{side} rail is hidden after the drag")
+            self.assertAlmostEqual(rail["width"] / pad["width"], target / 100, delta=0.001)
         expect(self.button("Apply changes")).to_be_enabled()
         mouse.down()
-        mouse.move(x + pad["width"] * .1, y)
+        mouse.move(x + pad["width"] * 0.1, y)
         expect(self.boundary("Right")).to_have_attribute("aria-valuenow", "12")
         self.page.keyboard.press("Escape")
         mouse.up()
@@ -982,8 +1061,7 @@ class DesktopUI(unittest.TestCase):
         self.page.keyboard.press("Tab")
         pause = dialog.get_by_role("slider", name="Pause after typing")
         expect(pause).to_be_focused()
-        for key, value in [("ArrowRight", "50 milliseconds"), ("End", "1500 milliseconds"),
-                           ("Home", "Off")]:
+        for key, value in [("ArrowRight", "50 milliseconds"), ("End", "1500 milliseconds"), ("Home", "Off")]:
             self.page.keyboard.press(key)
             expect(pause).to_have_attribute("aria-valuetext", value)
         self.page.keyboard.press("Escape")
@@ -1000,12 +1078,17 @@ class DesktopUI(unittest.TestCase):
         expect(status).to_have_attribute("aria-live", "polite")
         expect(self.levels.first).to_have_attribute("aria-live", "off")
         for level, reading, message in [
-            (None, True, "Checking brightness."), (None, False, "Brightness reading unavailable."),
-            (0, False, "Brightness reading ready."), (73, True, "Brightness reading ready."),
+            (None, True, "Checking brightness."),
+            (None, False, "Brightness reading unavailable."),
+            (0, False, "Brightness reading ready."),
+            (73, True, "Brightness reading ready."),
         ]:
-            self.page.evaluate("sample => Object.assign(state, sample)",
-                               {"brightness": level, "reading": reading})
-            expect(self.levels.first).to_have_text(f"{level}%" if level is not None else "…" if reading else "—")
+            self.page.evaluate(
+                "sample => Object.assign(state, sample)", {"brightness": level, "reading": reading}
+            )
+            expect(self.levels.first).to_have_text(
+                f"{level}%" if level is not None else "…" if reading else "—"
+            )
             expect(status).to_have_text(message)
         self.assertEqual(self.page.evaluate("writes"), [])
 
@@ -1133,7 +1216,9 @@ class DesktopUI(unittest.TestCase):
         expect(dialog.get_by_role("slider", name="Right hold travel")).to_be_disabled()
         expect(dialog.get_by_role("slider", name="Right hold delay")).to_be_disabled()
         self.page.wait_for_function("state.preview?.cursor?.right.enabled === false")
-        self.assertEqual(self.page.evaluate("state.preview.cursor.left"), {"enabled": True, "travel": 0, "delay_ms": 25})
+        self.assertEqual(
+            self.page.evaluate("state.preview.cursor.left"), {"enabled": True, "travel": 0, "delay_ms": 25}
+        )
         self.assertTrue(dialog.evaluate("el => el.scrollWidth <= el.clientWidth"))
         self.page.evaluate("state.hold_ready = true; state.touches = [{id:1,x:0.02,y:0.6}]")
         status = dialog.get_by_role("region", name="Pointer hold settings").get_by_role("status")
@@ -1304,6 +1389,8 @@ class DesktopUI(unittest.TestCase):
         self.page.goto(ORIGIN)
         pad = self.page.locator(".pad.demo")
         box = pad.bounding_box()
+        if box is None:
+            self.fail("Touchpad is hidden before the simulated swipe")
         levels = self.page.locator(".channel output")
         for start, expected in [(0.5, "50%"), (0.02, "80%")]:
             x = box["x"] + box["width"] * 0.02

@@ -24,12 +24,15 @@ def verify(root: Path) -> str:
         raise ValueError("Missing productName in tauri.conf.json")
     if desktop["app"]["windows"][0]["title"] != name:
         raise ValueError("The main window title must match productName")
-    for source, record in (("package.json", frontend), ("package-lock.json", npm),
-                           ("npm root package", npm["packages"][""]), ("Cargo.toml", package)):
+    for source, record in (
+        ("package.json", frontend),
+        ("package-lock.json", npm),
+        ("npm root package", npm["packages"][""]),
+        ("Cargo.toml", package),
+    ):
         if record["name"] != name.lower():
             raise ValueError(f"{source} must use the package name {name.lower()!r}")
-    locked = [p for p in cargo("Cargo.lock")["package"]
-              if p["name"] == package["name"] and "source" not in p]
+    locked = [p for p in cargo("Cargo.lock")["package"] if p["name"] == package["name"] and "source" not in p]
     if len(locked) != 1:
         raise ValueError("Expected one local application entry in Cargo.lock")
     versions = {

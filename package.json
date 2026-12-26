@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "vite frontend --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build frontend --outDir ../dist --emptyOutDir",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p benchmarks/ipc/tsconfig.json",
+    "lint": "npm --prefix tools/quality run lint",
+    "format:check": "npm --prefix tools/quality run format:check",
+    "format": "npm --prefix tools/quality run format",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test && node --test benchmarks/ipc/replay.test.mjs",
     "tauri": "tauri",
     "test": "node --test tests-web/*.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"frontend/**/*.ts\" --test-coverage-lines=95 --test-coverage-branches=90 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests-web/require-coverage.mjs --test-reporter-destination=stderr tests-web/*.test.mjs"

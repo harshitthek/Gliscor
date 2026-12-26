@@ -11,18 +11,39 @@ const zero = { ...missing, volume: 0, brightness: 0, muted: true, reading: false
 const cases = {
   idle: [idle],
   swipe: Array.from({ length: 15 }, (_, i) => ({
-    ...idle, edge: 'left', volume: Math.min(100, 50 + i * 5),
+    ...idle,
+    edge: 'left',
+    volume: Math.min(100, 50 + i * 5),
     touches: [{ id: 3, x: 0.0625, y: (15 - i) / 16 }],
   })).concat([{ ...idle, volume: 100 }]),
-  multi: [{ ...idle, feedback: 'Second finger detected',
-    touches: Array.from({ length: 5 }, (_, id) => ({ id, x: id / 8, y: 0.5 })) }],
-  calibration: [{ ...idle, calibration: { side: 'left', message: null, samples:
-    [0.875, 0.75].map(y => ({ x: 0.0625, y, travel: y - 0.125, min_width: 6 })) } }],
+  multi: [
+    {
+      ...idle,
+      feedback: 'Second finger detected',
+      touches: Array.from({ length: 5 }, (_, id) => ({ id, x: id / 8, y: 0.5 })),
+    },
+  ],
+  calibration: [
+    {
+      ...idle,
+      calibration: {
+        side: 'left',
+        message: null,
+        samples: [0.875, 0.75].map(y => ({ x: 0.0625, y, travel: y - 0.125, min_width: 6 })),
+      },
+    },
+  ],
   levels: [missing, zero, zero],
 }
 
 // Compare independent Python encoders with the TypeScript readers before timing.
-const encoded = JSON.parse(execFileSync('python', ['-B', '-c', `
+const encoded = JSON.parse(
+  execFileSync(
+    'python',
+    [
+      '-B',
+      '-c',
+      `
 import json, msgpack, sys
 from google.protobuf.struct_pb2 import Struct
 def pack(frame):
@@ -31,10 +52,14 @@ def pack(frame):
     return dict(protobuf=proto.SerializeToString().hex(),
                 msgpack=msgpack.packb(frame, use_bin_type=True).hex())
 print(json.dumps({k: [pack(s) for s in v] for k, v in json.load(sys.stdin).items()}))
-`], { input: JSON.stringify(cases), encoding: 'utf8' }))
+`,
+    ],
+    { input: JSON.stringify(cases), encoding: 'utf8' }
+  )
+)
 const binary = hex => Uint8Array.from(Buffer.from(hex, 'hex')).buffer
-const read = (codec, value) => typeof value === 'string' ? JSON.parse(value) : decode(codec, value)
-const bytes = value => typeof value === 'string' ? Buffer.byteLength(value) : value.byteLength
+const read = (codec, value) => (typeof value === 'string' ? JSON.parse(value) : decode(codec, value))
+const bytes = value => (typeof value === 'string' ? Buffer.byteLength(value) : value.byteLength)
 
 console.log('case,codec,bytes_per_poll,p50_batch_us_per_poll,p95_batch_us_per_poll')
 for (const [name, frames] of Object.entries(cases)) {
@@ -59,7 +84,7 @@ for (const [name, frames] of Object.entries(cases)) {
       let last
       const start = performance.now()
       for (const row of batch) last = read(codec, row[codec]) ?? last
-      const perPoll = (performance.now() - start) * 1000 / batch.length
+      const perPoll = ((performance.now() - start) * 1000) / batch.length
       assert.ok(equal(last, frames[47 % frames.length]))
       if (round >= 8) times.get(codec).push(perPoll)
     }

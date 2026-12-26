@@ -1,0 +1,14 @@
+{
+  "entry": [
+    "frontend/main.tsx",
+    "tests-web/*.test.mjs",
+    "tests-web/require-coverage.mjs",
+    "benchmarks/ipc/desktop.tsx",
+    "benchmarks/ipc/*.mjs"
+  ],
+  "project": [
+    "frontend/**/*.{ts,tsx}",
+    "tests-web/**/*.mjs",
+    "benchmarks/ipc/**/*.{ts,tsx,mjs}"
+  ]
+}
