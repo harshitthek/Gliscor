@@ -143,6 +143,16 @@ fn change_mode(
 }
 
 #[test]
+fn live_receipt_and_tray_pause_are_ordered_even_when_the_mode_switches_back() {
+    let state = Shared::default();
+    let initial = state.lock().unwrap().view.preview_epoch;
+    let live = change_mode(&state, true, |_, _| Ok(())).unwrap();
+    let paused = change_mode(&state, false, |_, _| Ok(())).unwrap();
+    assert!(live.live && !paused.live);
+    assert!(initial < live.preview_epoch && live.preview_epoch < paused.preview_epoch);
+}
+
+#[test]
 fn zone_preview_blocks_live_and_survives_tray_pause_retries() {
     let state = Shared::default();
     let settings = Settings { remember_live: true, ..Settings::default() };

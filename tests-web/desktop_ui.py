@@ -92,6 +92,8 @@ window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
     state.preview = null;
     if (args.recover) state.recovery = false;
   } else throw Error('Unexpected command ' + cmd);
+  // Both commands call Runtime::configure before returning a snapshot.
+  state.preview_epoch++;
   return structuredClone(state);
 }};
 """
@@ -224,14 +226,60 @@ class DesktopUI(unittest.TestCase):
           const invoke = bridge.invoke;
           bridge.invoke = async (cmd, args) => {
             const receipt = await invoke(cmd, args);
-            if (cmd === 'set_live') state.live = true;
+            if (cmd === 'set_live') {
+              state.live = true;
+              state.preview_epoch++;
+            }
+            if (cmd === 'poll_snapshot' && writes.length && !('afterMode' in window)) {
+              window.afterMode = args.known;
+            }
             return receipt;
           };
         }""")
         self.button("Preview").click()
         self.page.wait_for_function("polls.full >= 2")
         expect(self.button("Live")).to_have_attribute("aria-pressed", "true")
+        self.assertTrue(self.page.evaluate("window.afterMode === null"))
         self.assertEqual(self.page.evaluate("writes"), [["set_live", {"live": False}]])
+
+    def test_delayed_live_receipt_cannot_undo_a_polled_tray_pause(self):
+        self.in_preview()
+        self.check_late_receipt("set_live", "Live", "Preview")
+
+    def test_delayed_save_receipt_keeps_newer_levels_from_the_same_epoch(self):
+        self.open_desktop()
+        self.boundary("Left").press("End")
+        self.check_late_receipt("save_settings", "Apply changes", "Live")
+        self.assertEqual(self.page.evaluate("state.settings.left.width"), 22)
+
+    def check_late_receipt(self, command, button, expected_mode):
+        self.page.evaluate("""command => {
+          const bridge = window.__TAURI_INTERNALS__;
+          const invoke = bridge.invoke;
+          bridge.invoke = async (cmd, args) => {
+            // Freeze after one newer poll so no retry can hide a stale render.
+            if (cmd === 'poll_snapshot' && window.sawNewer) return new Promise(() => {});
+            const result = await invoke(cmd, args);
+            if (cmd === command) {
+              if (cmd === 'set_live') {
+                state.live = false;
+                state.preview_epoch++;
+              }
+              state.brightness = 31;
+              return new Promise(resolve => { window.releaseReceipt = () => resolve(result); });
+            }
+            if (cmd === 'poll_snapshot' && window.releaseReceipt) window.sawNewer = true;
+            return result;
+          };
+        }""", command)
+        self.button(button).click()
+        level = self.page.locator(".channel.left output")
+        expect(level).to_have_text("31%")
+        self.page.evaluate("window.releaseReceipt()")
+        expect(self.button("Live")).to_be_enabled()
+        expect(self.button(expected_mode)).to_have_attribute("aria-pressed", "true")
+        expect(level).to_have_text("31%")
+        self.assertEqual(self.page.evaluate("writes.map(w => w[0])"), [command])
 
     def test_unchanged_poll_supersedes_an_older_preview_read(self):
         self.in_preview()
@@ -1030,7 +1078,7 @@ class DesktopUI(unittest.TestCase):
             }
             if (cmd !== 'poll_snapshot' || !window.finishPause) return invoke(cmd, args);
             if (!window.finishRead) {
-              const live = [polls.revision, structuredClone(state)];
+              const live = [polls.revision, {...structuredClone(state), brightness: 32}];
               return new Promise((resolve, reject) => {
                 window.finishRead = fail => fail ? reject(Error('Read failed')) : resolve(live);
               });
@@ -1042,6 +1090,14 @@ class DesktopUI(unittest.TestCase):
         }""")
         self.button("Preview").click()
         self.page.wait_for_function("!!window.finishRead")
+
+    def test_poll_before_mode_change_does_not_hide_the_newer_receipt(self):
+        self.start_pause_with_overlapping_read()
+        self.page.evaluate("window.finishRead(false)")
+        expect(self.levels.first).to_have_text("32%")
+        self.page.evaluate("window.finishPause(false)")
+        expect(self.button("Preview")).to_have_attribute("aria-pressed", "true")
+        expect(self.levels.first).to_have_text("70%")
 
     def test_pause_failure_refreshes_before_the_old_live_read_returns(self):
         self.start_pause_with_overlapping_read()

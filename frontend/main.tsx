@@ -68,6 +68,14 @@ function App() {
     return displayedRead.current.data
   }
 
+  // Rust advances preview_epoch when it applies a mode, settings or guide
+  // change. A poll during the command can see either side of that change.
+  function latestReceipt(receipt: Snapshot): DisplayedRead {
+    const shown = displayedRead.current
+    return shown.data.preview_epoch >= receipt.preview_epoch
+      ? shown : { sequence: ++issuedRead.current, data: receipt }
+  }
+
   useEffect(() => {
     if (!desktop) return
     let closed = false
@@ -140,7 +148,7 @@ function App() {
         ? await invoke<Snapshot>('save_settings', { settings: pending ?? view.settings, recover })
         : await invoke<Snapshot>('set_live', { live: !view.live })
       setOffline(false)
-      displaySnapshot({ sequence: ++issuedRead.current, data: next })
+      displaySnapshot(latestReceipt(next))
       setTrial(null)
       if (save) setPending(null)
       preferences.current?.close()
@@ -179,9 +187,7 @@ function App() {
         if (!suggestion) return readSnapshot()
         // Try closes the native session. Adopt its receipt without requiring a
         // second read, while honoring a newer session already seen by polling.
-        const shown = displayedRead.current
-        return shown.data.preview_epoch >= receipt.preview_epoch
-          ? shown : { sequence: ++issuedRead.current, data: receipt }
+        return latestReceipt(receipt)
       }))
       const next = displaySnapshot(result)
       setOffline(false)
