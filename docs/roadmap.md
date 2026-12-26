@@ -15,7 +15,7 @@ The version in the development manifests identifies a build. It does not tell yo
 ## Next priorities
 
 - **Test coverage.** Replay more device reports and interruptions, add accessibility and visual checks, and measure how long the Windows checks take.
-- **Cursor control.** Tune pointer hold independently by edge. Verify that another mouse stays usable and the cursor always releases after an interruption.
+- **Cursor control.** Verify [per-edge hold settings](configuration.md#pointer-hold) on physical touchpads. Check that another mouse stays usable and the cursor releases after an interruption.
 - **Windows installation.** Add a per-user installer while keeping the portable ZIP. Preserve preferences and update the startup path on upgrades.
 - **macOS and Linux.** Share gesture recognition and build a Preview on each platform. Validate input permissions and device support before offering Live controls.
 

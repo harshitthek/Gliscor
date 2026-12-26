@@ -246,20 +246,20 @@ mod tests {
             touches: vec![Touch { id: 1, x, y: 0.95 }], blocked: false,
         };
         for (ms, x) in [(0, 0.30), (10, 0.50)] {
-            assert!(!state.receive_touchpad(1, Some(sample(x)), 0, ms, at(start, ms)));
+            assert!(!state.receive_touchpad(1, Some(sample(x)), 0, ms, ms, at(start, ms)));
         }
         let first = state.next_command(at(start, 10)).unwrap();
         assert_eq!(first.command, Command::Shortcut(CHORD));
         for (ms, x) in [(20, 0.51), (30, 0.90)] {
-            assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, at(start, ms)));
+            assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, ms, at(start, ms)));
         }
         assert!(!state.allowed(first, Some(APP), at(start, 31)));
         assert!(drain(&mut state, at(start, 32)).is_empty());
 
         // A real lift on the second device must allow a new shortcut.
-        assert!(!state.receive_touchpad(2, Some(Frame::default()), 0, 40, at(start, 40)));
+        assert!(!state.receive_touchpad(2, Some(Frame::default()), 0, 40, 40, at(start, 40)));
         for (ms, x) in [(50, 0.30), (60, 0.50)] {
-            assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, at(start, ms)));
+            assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, ms, at(start, ms)));
         }
         assert_eq!(drain(&mut state, at(start, 61)), [Command::Shortcut(CHORD)]);
     }

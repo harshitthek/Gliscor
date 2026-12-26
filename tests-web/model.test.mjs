@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  defaults, demoEdge, demoSwipe, proposeCalibration, resetEdge, swap, sameSettings, toggleLink, tune,
+  defaultCursor, defaults, demoEdge, demoSwipe, proposeCalibration, resetEdge, swap, sameSettings, toggleLink, tune,
 } from '../frontend/model.ts'
 
 const swipes = JSON.parse(readFileSync(new URL('./swipes.json', import.meta.url), 'utf8'))
@@ -11,6 +11,38 @@ const samples = [
   { x: .121, y: .2, travel: .36, min_width: 10 },
   { x: .08, y: .7, travel: .32, min_width: 6 },
 ]
+
+test('legacy and reset hold rules compare equal, and each custom field dirties the draft', () => {
+  const explicit = { ...defaults, cursor: structuredClone(defaultCursor) }
+  assert.equal(defaults.hold, false)
+  assert.deepEqual(defaultCursor, {
+    left: { enabled: true, travel: 4, delay_ms: 0 },
+    right: { enabled: true, travel: 4, delay_ms: 0 },
+    horizontal: true,
+  })
+  assert.ok(sameSettings(defaults, explicit) && sameSettings(explicit, defaults))
+  for (const side of ['left', 'right']) {
+    for (const change of [{ enabled: false }, { travel: 0 }, { delay_ms: 500 }]) {
+      const draft = structuredClone(explicit)
+      Object.assign(draft.cursor[side], change)
+      assert.equal(sameSettings(defaults, draft), false)
+      assert.ok(sameSettings(draft, structuredClone(draft)))
+    }
+  }
+  assert.equal(sameSettings(defaults, { ...defaults, cursor: { ...defaultCursor, horizontal: false } }), false)
+})
+
+test('swapping assignments, linking sensitivity and resetting an edge keep hold on the same side', () => {
+  const cursor = {
+    left: { enabled: true, travel: 0, delay_ms: 25 },
+    right: { enabled: false, travel: 20, delay_ms: 500 },
+    horizontal: false,
+  }
+  const settings = { ...defaults, hold: true, cursor: structuredClone(cursor) }
+  const linked = toggleLink(swap(settings), 'left')
+  const tuned = tune(linked, 'right', { sensitivity: 1 })
+  assert.deepEqual(resetEdge(tuned, 'left').cursor, cursor)
+})
 
 test('calibration uses median travel, includes each start and replays all speeds in both directions', () => {
   for (const side of ['left', 'right']) {

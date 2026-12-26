@@ -114,13 +114,13 @@ fn changing_touchpads_mid_zone_requires_lift_even_with_the_same_contact_id() {
         for (source, ms, frame) in [
             (1, 0, touch(x, 0.04)), (2, 50, touch(x + 0.16, 0.04)), (2, 80, Frame::default()),
         ] {
-            assert!(!state.receive_touchpad(source, Some(frame), 0, ms, now + at(u64::from(ms))));
+            assert!(!state.receive_touchpad(source, Some(frame), 0, ms, ms, now + at(u64::from(ms))));
         }
         let zones = state.view.zones.as_ref().unwrap();
         assert!(zones.active.is_none() && zones.corner.is_none());
         assert_eq!(state.view.volume, Some(50));
         for x in [0.4, 0.56] {
-            assert!(!state.receive_touchpad(2, Some(touch(x, 0.04)), 0, 90, now + at(90)));
+            assert!(!state.receive_touchpad(2, Some(touch(x, 0.04)), 0, 90, 90, now + at(90)));
         }
         assert_eq!(state.view.volume, Some(60));
         assert!(state.delivery.next(now + at(90)).is_none());
@@ -354,24 +354,24 @@ fn changing_touchpads_discards_partial_or_complete_calibration_and_requires_lift
         let swipe = || [touch(0.03, 0.8), touch(0.03, 0.4), Frame::default()];
         for _ in 0..count {
             for frame in swipe() {
-                assert!(!state.receive_touchpad(1, Some(frame), 0, 0, now));
+                assert!(!state.receive_touchpad(1, Some(frame), 0, 0, 0, now));
             }
         }
         if count < 3 {
-            assert!(!state.receive_touchpad(1, Some(touch(0.03, 0.8)), 0, 0, now));
+            assert!(!state.receive_touchpad(1, Some(touch(0.03, 0.8)), 0, 0, 0, now));
         }
-        assert!(!state.receive_touchpad(2, None, 8, 0, now));
+        assert!(!state.receive_touchpad(2, None, 8, 0, 0, now));
         let before = state.view.calibration.as_ref().unwrap();
         assert_eq!(before.samples.len(), count);
         assert!(serde_json::to_value(before).unwrap().get("source").is_none());
         for frame in swipe() {
-            assert!(!state.receive_touchpad(2, Some(frame), 0, 0, now));
+            assert!(!state.receive_touchpad(2, Some(frame), 0, 0, 0, now));
         }
         assert_eq!(state.view.preview_epoch, epoch + 1);
         assert!(state.request_calibration(None, epoch, 1000, 1, true).is_err());
         assert!(state.view.calibration.as_ref().unwrap().samples.is_empty());
         for frame in swipe() {
-            assert!(!state.receive_touchpad(2, Some(frame), 0, 0, now));
+            assert!(!state.receive_touchpad(2, Some(frame), 0, 0, 0, now));
         }
         assert_eq!(state.view.calibration.as_ref().unwrap().samples.len(), 1);
         assert!(state.delivery.next(now).is_none());
@@ -712,7 +712,7 @@ fn tray_pause_during_a_held_swipe_drops_the_write_and_requires_a_lift() {
     let mut state = live_swipe(now);
     let settings = Settings { hold: true, ..state.view.settings };
     state.view.settings = settings;
-    state.view.hold_available = true;
+    state.pointer_state(true, true);
     let ticket = state.delivery.next(now).unwrap();
     assert_eq!(state.target(ticket, 50, false, now), Some(56));
     assert!(state.holding(now) && state.indicator(now).is_some());
@@ -968,13 +968,13 @@ fn pointer_hold_requires_activation_live_and_an_isolated_pad() {
     let settings = Settings { hold: true, ..Settings::default() };
     state.configure(settings, true);
     state.receive(Ok(touch(0.02, 0.75)), now);
-    state.view.hold_available = true;
+    state.pointer_state(true, true);
     assert!(!state.holding(now));
     state.receive(Ok(touch(0.02, 0.5)), now);
     assert!(state.holding(now));
-    state.view.hold_available = false;
+    state.pointer_state(false, false);
     assert!(!state.holding(now));
-    state.view.hold_available = true;
+    state.pointer_state(true, true);
     state.key(true, 0);
     assert!(!state.holding(now));
     assert!(state.delivery.next(now).is_none());
@@ -986,11 +986,320 @@ fn pointer_hold_requires_activation_live_and_an_isolated_pad() {
 }
 
 #[test]
+fn immediate_hold_waits_for_a_real_hook_even_on_an_isolated_pad() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, false);
+    state.pointer_state(true, false);
+    state.configure(settings, true);
+    assert!(state.view.hold_available);
+    assert!(!state.receive(Ok(touch(0.02, 0.75)), now));
+    assert!(!state.holding(now) && !state.snapshot(now).hold_ready);
+    state.pointer_state(true, false); // Isolated, but installation failed.
+    assert!(!state.view.hold_available && !state.snapshot(now).hold_ready);
+    state.pointer_state(true, true); // The next retry succeeded.
+    assert!(state.holding(now) && state.snapshot(now).hold_ready);
+    state.pointer_state(true, false);
+    assert!(!state.holding(now));
+    state.configure(settings, false);
+    state.receive(Ok(Frame::default()), now);
+    state.receive(Ok(touch(0.02, 0.75)), now);
+    assert!(state.snapshot(now).hold_ready && !state.holding(now));
+}
+
+#[test]
+fn losing_pointer_isolation_requires_lift_even_if_the_mouse_is_removed() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    let finger = || Some(touch(0.02, 0.75));
+    state.receive_touchpad(1, finger(), 0, 0, 0, now);
+    assert!(state.pointer_candidate() && state.holding(now));
+    state.pointer_state(false, false);
+    assert!(!state.view.hold_available && !state.holding(now));
+    state.pointer_state(true, true);
+    state.receive_touchpad(1, finger(), 0, 10, 10, now + at(10));
+    assert!(!state.pointer_candidate() && !state.holding(now + at(10)));
+    state.receive_touchpad(1, Some(Frame::default()), 0, 20, 20, now + at(20));
+    state.receive_touchpad(1, finger(), 0, 30, 30, now + at(30));
+    assert!(state.holding(now + at(30)));
+}
+
+#[test]
+fn queued_reports_ten_ms_apart_keep_the_hold_until_real_silence() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    // Both reports spent 245 ms queued. The second arrives 255 ms after
+    // the first was generated, but only 10 ms after it was received.
+    state.receive_touchpad(1, Some(touch(0.02, 0.75)), 0, 100, 345, now);
+    assert!(state.holding(now));
+    assert!(state.receive_touchpad(1, Some(touch(0.02, 0.65)), 0, 110, 355, now + at(10)));
+    assert!(state.holding(now + at(14)));
+    state.input_tick(now + at(15), 360);
+    assert!(!state.holding(now + at(15)));
+    state.input_tick(now + at(260), 605);
+    assert!(state.view.touches.is_empty());
+    assert!(!state.receive_touchpad(1, Some(touch(0.02, 0.55)), 0, 606, 606, now + at(261)));
+}
+
+#[test]
+fn stale_pointer_input_does_not_cancel_an_edge_with_hold_disabled() {
+    let now = Instant::now();
+    for (x, action) in [(0.02, Action::Volume), (0.98, Action::Brightness)] {
+        let mut settings = Settings { hold: true, ..Settings::default() };
+        settings.cursor.left.enabled = action != Action::Volume;
+        settings.cursor.right.enabled = action != Action::Brightness;
+        let mut state = Runtime::default();
+        state.configure(settings, true);
+        state.pointer_state(true, true);
+        state.receive_touchpad(1, Some(touch(x, 0.75)), 0, 100, 349, now);
+        let later = now + at(11);
+        assert!(state.receive_touchpad(1, Some(touch(x, 0.65)), 0, 110, 360, later));
+        assert!(!state.holding(later));
+        let ticket = state.delivery.next(later).unwrap();
+        assert_eq!(ticket.action, action);
+        assert_eq!(state.target(ticket, 50, false, later), Some(56));
+    }
+}
+
+#[test]
+fn stale_new_contact_preserves_a_pending_write_from_a_clean_lift() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.right.travel = 0;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    state.receive_touchpad(1, Some(touch(0.02, 0.75)), 0, 100, 340, now);
+    assert!(state.receive_touchpad(1, Some(touch(0.02, 0.65)), 0, 110, 350, now + at(10)));
+    state.receive_touchpad(1, Some(Frame::default()), 0, 111, 351, now + at(11));
+    let ticket = state.delivery.next(now + at(12)).unwrap();
+    assert_eq!(state.target(ticket, 50, false, now + at(12)), Some(56));
+    state.receive_touchpad(1, Some(touch(0.98, 0.75)), 0, 120, 370, now + at(30));
+    assert!(!state.holding(now + at(30)));
+    assert!(state.can_write(ticket, now + at(30)));
+}
+
+#[test]
+fn queued_first_contact_expires_at_250_ms_even_across_tick_rollover() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    for live in [false, true] {
+        for age in [249, 250, 300] {
+            let mut state = Runtime::default();
+            state.configure(settings, live);
+            state.pointer_state(true, live);
+            let finger = || Some(touch(0.02, 0.75));
+            let tick = 100_u32;
+            state.receive_touchpad(1, finger(), 0, tick.wrapping_sub(age), tick, now);
+            assert_eq!(state.snapshot(now).hold_ready, age < 250);
+            assert_eq!(state.holding(now), live && age < 250);
+            assert!(!state.snapshot(now + at(1)).hold_ready);
+            state.receive_touchpad(1, finger(), 0, 110, 110, now + at(10));
+            assert!(!state.snapshot(now + at(10)).hold_ready);
+            // A delayed lift still clears the interrupted contact.
+            state.receive_touchpad(1, Some(Frame::default()), 0, 111, 411, now + at(311));
+            state.receive_touchpad(1, finger(), 0, 412, 412, now + at(312));
+            assert!(state.snapshot(now + at(312)).hold_ready);
+        }
+    }
+}
+
+#[test]
+fn queue_time_counts_toward_the_delay_and_cannot_extend_a_hold() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.right.travel = 0;
+    settings.cursor.right.delay_ms = 100;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    let finger = || Some(touch(0.98, 0.6));
+    state.receive_touchpad(1, finger(), 0, 100, 175, now);
+    assert!(!state.holding(now + at(24)));
+    assert!(state.holding(now + at(25)));
+    // The second report was generated 10 ms after the first, then queued.
+    state.receive_touchpad(1, finger(), 0, 110, 335, now + at(160));
+    assert!(state.holding(now + at(184)));
+    assert!(!state.holding(now + at(185)));
+}
+
+#[test]
+fn contact_hold_is_per_side_and_never_advances_a_level() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    settings.cursor.right.enabled = false;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    for x in [0.5, 0.98, 0.02] {
+        assert!(!state.receive(Ok(touch(x, 0.75)), now));
+        assert_eq!(state.holding(now), x == 0.02);
+        assert!(state.delivery.next(now).is_none());
+        assert!(!state.receive(Ok(Frame::default()), now));
+        assert!(!state.holding(now));
+    }
+    state.receive(Ok(touch(0.98, 0.75)), now);
+    assert!(state.receive(Ok(touch(0.98, 0.65)), now));
+    assert!(!state.snapshot(now).hold_ready);
+}
+
+#[test]
+fn delay_starts_at_vertical_threshold_and_does_not_restart_on_reversal() {
+    let now = Instant::now();
+    let mut state = Runtime::default();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 2;
+    settings.cursor.left.delay_ms = 100;
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    for (ms, x, y) in [(0, 0.02, 0.75), (10, 0.04, 0.73), (20, 0.02, 0.73001),
+                       (30, 0.02, 0.73), (40, 0.02, 0.75)] {
+        assert!(!state.receive(Ok(touch(x, y)), now + at(ms)));
+    }
+    assert!(!state.holding(now + at(129)));
+    assert!(state.snapshot(now + at(130)).hold_ready);
+    assert!(state.delivery.next(now + at(130)).is_none());
+    assert!(state.receive(Ok(touch(0.02, 0.65)), now + at(140)));
+    assert!(state.holding(now + at(140)));
+}
+
+#[test]
+fn maximum_delay_requires_fresh_reports_even_after_swipe_activation() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.right.travel = 20;
+    settings.cursor.right.delay_ms = 500;
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    state.receive(Ok(touch(0.98, 0.25)), now);
+    assert!(state.receive(Ok(touch(0.98, 0.35)), now + at(10)));
+    for ms in [30, 230, 430] {
+        state.receive(Ok(touch(0.98, 0.45)), now + at(ms));
+    }
+    assert!(!state.holding(now + at(529)));
+    assert!(state.holding(now + at(530)));
+    assert!(!state.holding(now + at(680)));
+    state.receive(Ok(touch(0.98, 0.55)), now + at(690));
+    assert!(!state.holding(now + at(690)));
+}
+
+#[test]
+fn an_interrupted_contact_cannot_rearm_a_pending_hold_until_lift() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.cursor.left.travel = 0;
+    settings.cursor.left.delay_ms = 25;
+    for cause in ["escape", "click", "split", "pad", "drift", "gap"] {
+        let mut state = Runtime::default();
+        state.configure(settings, true);
+        state.pointer_state(true, true);
+        let finger = || touch(0.02, 0.75);
+        state.receive_touchpad(1, Some(finger()), 0, 0, 0, now);
+        assert!(state.hold_deadline.is_some());
+        let later = now + at(10);
+        match cause {
+            "escape" => state.key(true, 10),
+            "click" => { state.receive(Ok(Frame { blocked: true, ..finger() }), later); }
+            "split" => { state.receive_report(None, 0, 10, later); }
+            "pad" => { state.receive_touchpad(2, Some(finger()), 0, 10, 10, later); }
+            "drift" => { state.receive(Ok(touch(0.5, 0.74)), later); }
+            "gap" => { state.receive_touchpad(1, Some(finger()), 0, 250, 250, later); }
+            _ => unreachable!(),
+        }
+        state.receive(Ok(finger()), now + at(30));
+        assert!(!state.holding(now + at(60)), "{cause}");
+        state.receive(Ok(Frame::default()), now + at(70));
+        state.receive(Ok(finger()), now + at(80));
+        assert!(!state.holding(now + at(104)), "{cause}");
+        assert!(state.holding(now + at(105)), "{cause}");
+    }
+}
+
+#[test]
+fn preview_reports_the_draft_hold_without_isolation_or_a_live_hook() {
+    let now = Instant::now();
+    let mut state = Runtime::default();
+    let mut draft = Settings { hold: true, ..Settings::default() };
+    draft.cursor.left.travel = 0;
+    state.preview_settings(Some(draft)).unwrap();
+    state.receive(Ok(touch(0.02, 0.75)), now);
+    assert!(state.snapshot(now).hold_ready);
+    assert!(!state.holding(now));
+    draft.cursor.left.travel = 10;
+    state.preview_settings(Some(draft)).unwrap();
+    state.receive(Ok(touch(0.02, 0.55)), now);
+    assert!(!state.snapshot(now).hold_ready);
+    state.receive(Ok(Frame::default()), now);
+    state.receive(Ok(touch(0.02, 0.75)), now);
+    state.receive(Ok(touch(0.02, 0.70)), now);
+    assert!(!state.snapshot(now).hold_ready);
+    state.receive(Ok(touch(0.02, 0.65)), now);
+    assert!(state.snapshot(now).hold_ready);
+    assert!(!state.holding(now) && state.delivery.next(now).is_none());
+    state.preview_settings(None).unwrap();
+    assert!(!state.snapshot(now).hold_ready);
+    assert_eq!(state.view.settings, Settings::default());
+}
+
+#[test]
+fn holds_respect_split_assignments_and_wait_for_corner_direction() {
+    let now = Instant::now();
+    let mut settings = Settings { hold: true, ..Settings::default() };
+    settings.left.action = Action::Off;
+    settings.cursor.right.enabled = false;
+    settings.cursor.left.travel = 0;
+    assert!(!settings.needs_pointer_hook());
+    settings.zones.lower_left = Action::Volume;
+    assert!(settings.needs_pointer_hook());
+    let mut state = Runtime::default();
+    state.configure(settings, true);
+    state.pointer_state(true, true);
+    state.receive(Ok(touch(0.03, 0.2)), now);
+    assert!(!state.holding(now));
+    state.receive(Ok(Frame::default()), now);
+    state.receive(Ok(touch(0.03, 0.8)), now);
+    assert!(state.holding(now));
+    state.receive(Ok(Frame::default()), now);
+    settings.zones.bottom = Binding::Media(Media::Mute);
+    settings.zones.corners = true;
+    for horizontal in [false, true] {
+        settings.cursor.horizontal = horizontal;
+        state.configure(settings, true);
+        state.receive(Ok(touch(0.03, 0.95)), now);
+        assert!(!state.holding(now));
+        state.receive(Ok(touch(0.10, 0.95)), now);
+        assert_eq!(state.holding(now), horizontal);
+        state.receive(Ok(Frame::default()), now);
+        state.receive(Ok(touch(0.03, 0.95)), now);
+        state.receive(Ok(touch(0.03, 0.85)), now);
+        assert!(state.holding(now));
+        state.receive(Ok(Frame::default()), now);
+    }
+    settings.cursor.left.enabled = false;
+    assert!(settings.needs_pointer_hook());
+    settings.cursor.horizontal = false;
+    assert!(!settings.needs_pointer_hook());
+}
+
+#[test]
 fn split_reports_publish_only_complete_sets_and_immediately_stop_live_output() {
     let start = Instant::now();
     for count in 2..=5u32 {
         let mut state = live_swipe(start);
-        state.view.hold_available = true;
+        state.pointer_state(true, true);
         state.view.settings.hold = true;
         assert!(state.holding(start));
         let ticket = state.delivery.next(start).unwrap();
@@ -1050,7 +1359,7 @@ fn missing_lift_releases_even_if_output_is_blocked() {
     let now = Instant::now();
     let mut state = live_swipe(now);
     state.view.settings.hold = true;
-    state.view.hold_available = true;
+    state.pointer_state(true, true);
     let ticket = state.delivery.next(now).unwrap();
     assert_eq!(state.target(ticket, 50, false, now), Some(56));
     assert!(state.holding(now + at(249)));

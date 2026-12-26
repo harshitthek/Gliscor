@@ -9,7 +9,8 @@ These changes describe the development branch. The published Windows ZIP is stil
 - Added separate width, sensitivity and direction settings for the left and right edges. Link the edges to tune them together.
 - Added a three-swipe calibration guide and a Preview map for top, bottom, split-side and corner gestures.
 - Added saved zones for media playback, mute, seeking and keyboard shortcuts. Preview shows the command and step count before you enable it in Live.
-- Added a tray pause, an on-screen level meter, a typing pause and optional pointer hold on compatible hardware.
+- Added a tray pause, an on-screen level meter and a typing pause.
+- Added optional pointer hold with separate travel and delay settings for each side. Preview shows when a hold would start without blocking movement.
 - Added separate options to launch at sign-in and remember Live mode.
 - Added a backup step for unreadable settings and a way to retry a failed save.
 

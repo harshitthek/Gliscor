@@ -200,6 +200,12 @@ function App() {
   const locked = busy || !ready || offline
   const waiting = locked || !!resizing || syncing || needsPreview || inGuide
   const settings = pending ?? view.settings
+  // Both displays must describe the same acknowledged rules. Live still
+  // reports the saved settings while the user edits an unapplied draft.
+  const holdNotice = offline ? 'Hold status unavailable' :
+    !view.live && (needsPreview || syncing) ? (previewError ? 'Preview unavailable' : 'Updating Preview…') : ''
+  const display = offline ? { ...view, touches: [], edge: null, hold_ready: false } :
+    holdNotice ? { ...view, hold_ready: false } : view
   const controls = { settings, update, locked: locked || !!resizing || inGuide, selected, select }
   const tip = !desktop ? 'Drag either strip to test it.' : view.live ?
     'Swipes adjust Windows, even when minimized.' : 'Slide a finger along either edge to try it.'
@@ -236,7 +242,7 @@ function App() {
       change={(options, deferred) => changeGuide({ options }, undefined, deferred)} /> : <>
     <div className="instrument">
       <Channel edge="left" view={view} {...controls} />
-      <Surface view={view} demo={!desktop} change={setView} {...controls} locked={locked}
+      <Surface view={display} demo={!desktop} change={setView} {...controls} locked={locked}
         resizing={resizing} resize={resize} />
       <Channel edge="right" view={view} {...controls} />
     </div>
@@ -269,7 +275,7 @@ function App() {
         <RotateCcw size={14} />Restore defaults
       </button>}
     </footer>
-    {desktop && <Preferences dialog={preferences} {...controls} view={view} saving={busy}
+    {desktop && <Preferences dialog={preferences} {...controls} view={display} holdNotice={holdNotice} saving={busy}
       canApply={!waiting} retryPreview={retryPreview}
       error={offline ? 'Cannot reach the desktop app.' : previewError || error}
       changed={!!pending} save={() => commit(true, view.recovery)}

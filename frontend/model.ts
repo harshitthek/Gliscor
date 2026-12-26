@@ -34,8 +34,16 @@ export type ZonePreview = {
 export const emptyZones: Zones = {
   top: 'off', bottom: 'off', lower_left: 'off', lower_right: 'off', corners: false,
 }
+export type HoldRule = { enabled: boolean; travel: number; delay_ms: number }
+export type CursorOptions = Record<Edge, HoldRule> & { horizontal: boolean }
+export const defaultCursor: CursorOptions = {
+  left: { enabled: true, travel: 4, delay_ms: 0 },
+  right: { enabled: true, travel: 4, delay_ms: 0 },
+  horizontal: true,
+}
 export type Settings = Record<Edge, EdgeSettings> & {
   zones?: Zones
+  cursor?: CursorOptions
   linked: boolean
   startup: boolean
   remember_live: boolean
@@ -59,6 +67,7 @@ export type Snapshot = {
   reading: boolean
   muted: boolean
   hold_available: boolean
+  hold_ready: boolean
   recovery: boolean
   edge: Edge | null
   touches: Point[]
@@ -75,7 +84,7 @@ export const initial: Snapshot = {
   settings: defaults, preview: null, calibration: null, zones: null, preview_epoch: 0, feedback: null,
   live: false, status: 'Waiting for touch',
   volume: 50, brightness: 50, edge: null, touches: [], error: null,
-  muted: false, hold_available: false, recovery: false, reading: false,
+  muted: false, hold_available: false, hold_ready: false, recovery: false, reading: false,
 }
 
 export function swap(settings: Settings): Settings {
@@ -128,11 +137,18 @@ export function sameZones(a = emptyZones, b = emptyZones): boolean {
     a.lower_left === b.lower_left && a.lower_right === b.lower_right && a.corners === b.corners
 }
 
+export function sameCursor(a = defaultCursor, b = defaultCursor) {
+  function sameRule(x: HoldRule, y: HoldRule) {
+    return x.enabled === y.enabled && x.travel === y.travel && x.delay_ms === y.delay_ms
+  }
+  return sameRule(a.left, b.left) && sameRule(a.right, b.right) && a.horizontal === b.horizontal
+}
+
 export function sameSettings(a: Settings, b: Settings): boolean {
   return sameZones(a.zones, b.zones) && sameEdge(a.left, b.left) && sameEdge(a.right, b.right) &&
     a.linked === b.linked && a.startup === b.startup &&
     a.remember_live === b.remember_live && a.indicator === b.indicator &&
-    a.hold === b.hold && a.typing_ms === b.typing_ms
+    a.hold === b.hold && sameCursor(a.cursor, b.cursor) && a.typing_ms === b.typing_ms
 }
 
 // The standalone browser demo has no IPC access. Desktop gestures run entirely in Rust.

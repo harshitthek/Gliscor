@@ -23,7 +23,7 @@ window.state = {
     hold: false, typing_ms: 0},
   preview: null, calibration: null, zones: null, preview_epoch: 0, feedback: null,
   status: 'Touchpad connected', live: true, reading: false, volume: 40,
-  brightness: 70, muted: false, hold_available: false, recovery: false,
+  brightness: 70, muted: false, hold_available: false, hold_ready: false, recovery: false,
   touches: [], edge: null, error: null
 };
 window.writes = [];
@@ -968,6 +968,144 @@ class DesktopUI(unittest.TestCase):
         expect(self.button("Live")).to_be_enabled()
         self.assertEqual(self.page.evaluate("writes"), [["set_live", {"live": False}]])
 
+    def test_cursor_hold_preview_shows_native_feedback_and_escape_discards_the_draft(self):
+        self.in_preview()
+        self.page.emulate_media(forced_colors="active")
+        self.button("Windows settings").click()
+        dialog = self.page.locator("dialog.preferences")
+        dialog.get_by_role("switch", name="Hold pointer during swipes").check()
+        travel = dialog.get_by_role("slider", name="Left hold travel")
+        expect(travel).to_have_css("appearance", "auto")
+        expect(travel).to_have_value("4")
+        travel.press("Home")
+        expect(travel).to_have_attribute("aria-valuetext", "On touch")
+        dialog.get_by_role("slider", name="Left hold delay").press("ArrowRight")
+        dialog.get_by_role("switch", name="Hold on right edge").uncheck()
+        expect(dialog.get_by_role("slider", name="Right hold travel")).to_be_disabled()
+        expect(dialog.get_by_role("slider", name="Right hold delay")).to_be_disabled()
+        self.page.wait_for_function("state.preview?.cursor?.right.enabled === false")
+        self.assertEqual(self.page.evaluate("state.preview.cursor.left"), {"enabled": True, "travel": 0, "delay_ms": 25})
+        self.assertTrue(dialog.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        self.page.evaluate("state.hold_ready = true; state.touches = [{id:1,x:0.02,y:0.6}]")
+        status = dialog.get_by_role("region", name="Pointer hold settings").get_by_role("status")
+        expect(status).to_have_text("Would hold pointer")
+        expect(self.page.locator(".coords")).to_have_text("Would hold pointer")
+        self.page.evaluate("state.hold_ready = false; state.touches = []")
+        expect(status).to_have_text("Pointer free")
+        self.page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        self.page.wait_for_function("state.preview === null")
+        self.assertEqual(self.page.evaluate("writes"), [])
+
+    def test_disconnect_clears_both_hold_indicators_and_reconnect_reads_the_release(self):
+        self.open_desktop()
+        self.page.evaluate("""state.settings.hold = true; state.hold_available = true;
+            state.hold_ready = true; state.touches = [{id:3,x:0.02,y:0.6}]""")
+        self.button("Windows settings").click()
+        dialog = self.page.locator("dialog.preferences")
+        status = dialog.get_by_role("region", name="Pointer hold settings").get_by_role("status")
+        pad = self.page.locator(".coords")
+        expect(status).to_have_text("Pointer held")
+        expect(pad).to_have_text("Pointer held")
+        # An unapplied Live edit must not replace the operating system's current state.
+        dialog.get_by_role("switch", name="Hold on left edge").uncheck()
+        expect(status).to_have_text("Pointer held")
+        self.page.evaluate("window.offline = true; state.hold_ready = false; state.touches = []")
+        expect(dialog.get_by_role("alert")).to_contain_text("Cannot reach")
+        expect(status).to_have_text("Hold status unavailable")
+        expect(pad).to_have_count(0)
+        self.page.evaluate("window.offline = false")
+        expect(status).to_have_text("Live uses saved settings")
+        expect(pad).to_have_count(0)
+        self.assertEqual(self.page.evaluate("writes"), [])
+
+    def test_failed_and_pending_preview_hide_previous_hold_until_retry_acknowledged(self):
+        self.in_preview()
+        self.page.evaluate("""state.settings.hold = true; state.hold_available = true;
+            state.hold_ready = true; state.touches = [{id:3,x:0.02,y:0.6}]; window.failPreview = true""")
+        self.button("Windows settings").click()
+        dialog = self.page.locator("dialog.preferences")
+        status = dialog.get_by_role("region", name="Pointer hold settings").get_by_role("status")
+        pad = self.page.locator(".coords")
+        expect(status).to_have_text("Would hold pointer")
+        expect(pad).to_have_text("Would hold pointer")
+        dialog.get_by_role("switch", name="Hold on left edge").uncheck()
+        expect(dialog.get_by_role("alert")).to_contain_text("Retry")
+        expect(status).to_have_text("Preview unavailable")
+        expect(pad).not_to_have_text("Would hold pointer")
+        self.page.evaluate("""() => {
+          window.failPreview = false;
+          const bridge = window.__TAURI_INTERNALS__;
+          const invoke = bridge.invoke;
+          bridge.invoke = (cmd, args) => cmd === 'preview_settings'
+            ? new Promise(resolve => { window.ackHold = () => {
+                state.hold_ready = false;
+                state.touches = [];
+                resolve(invoke(cmd, args));
+              }; })
+            : invoke(cmd, args);
+        }""")
+        dialog.get_by_role("button", name="Retry").click()
+        self.page.wait_for_function("!!window.ackHold")
+        expect(status).to_have_text("Updating Preview…")
+        expect(pad).not_to_have_text("Would hold pointer")
+        self.page.evaluate("window.ackHold()")
+        expect(status).to_have_text("Pointer free")
+        expect(pad).to_have_count(0)
+        self.assertFalse(self.page.evaluate("state.preview.cursor.left.enabled"))
+        self.page.evaluate("state.hold_ready = true; state.touches = [{id:4,x:0.98,y:0.6}]")
+        expect(status).to_have_text("Would hold pointer")
+        expect(pad).to_have_text("Would hold pointer")
+        self.assertEqual(self.page.evaluate("writes"), [])
+
+    def test_cursor_hold_live_persists_independent_rules_and_can_turn_off_when_unavailable(self):
+        self.open_desktop()
+        self.page.evaluate("""state.hold_available = true;
+            state.settings.zones = {top:'mute', bottom:'off', lower_left:'off', lower_right:'off', corners:false}""")
+        self.button("Windows settings").click()
+        dialog = self.page.locator("dialog.preferences")
+        master = dialog.get_by_role("switch", name="Hold pointer during swipes")
+        master.check()
+        dialog.get_by_role("switch", name="Hold on left edge").uncheck()
+        dialog.get_by_role("slider", name="Right hold travel").press("End")
+        dialog.get_by_role("slider", name="Right hold delay").press("End")
+        dialog.get_by_role("switch", name="Hold on top and bottom swipes").uncheck()
+        self.assertEqual(self.page.evaluate("[drafts, writes]"), [[], []])
+        apply = dialog.get_by_role("button", name="Apply changes")
+        apply.click()
+        expect(dialog).not_to_be_visible()
+        rules = {
+            "left": {"enabled": False, "travel": 4, "delay_ms": 0},
+            "right": {"enabled": True, "travel": 20, "delay_ms": 500},
+            "horizontal": False,
+        }
+        self.assertEqual(self.page.evaluate("state.settings.cursor"), rules)
+        self.page.evaluate("state.hold_ready = true; state.touches = [{id:1,x:0.98,y:0.25}]")
+        expect(self.page.locator(".coords")).to_have_text("Pointer held")
+        self.page.evaluate("state.hold_ready = false; state.hold_available = false; state.touches = []")
+        self.button("Windows settings").click()
+        expect(dialog.get_by_role("slider", name="Right hold delay")).to_have_value("500")
+        master.uncheck()
+        expect(dialog.get_by_role("slider", name="Right hold delay")).to_have_count(0)
+        apply.click()
+        expect(dialog).not_to_be_visible()
+        self.assertFalse(self.page.evaluate("state.settings.hold"))
+        self.assertEqual(self.page.evaluate("state.settings.cursor"), rules)
+        self.assertEqual(self.page.evaluate("writes.map(([cmd]) => cmd)"), ["save_settings"] * 2)
+
+    def test_reset_hold_rules_matches_legacy_settings_without_saving(self):
+        self.open_desktop()
+        self.page.evaluate("state.settings.hold = true; state.hold_available = true")
+        self.button("Windows settings").click()
+        dialog = self.page.locator("dialog.preferences")
+        reset = dialog.get_by_role("button", name="Reset hold settings")
+        expect(reset).to_be_disabled()
+        dialog.get_by_role("slider", name="Left hold travel").press("End")
+        reset.click()
+        expect(dialog.get_by_role("slider", name="Left hold travel")).to_have_value("4")
+        expect(dialog.get_by_role("button", name="Apply changes")).to_be_disabled()
+        self.assertEqual(self.page.evaluate("writes"), [])
+
     def test_failed_save_preserves_draft_and_retry_applies_once(self):
         self.open_desktop()
         self.button("Windows settings").click()
@@ -980,6 +1118,7 @@ class DesktopUI(unittest.TestCase):
         self.page.evaluate("window.failSave = true")
         apply.click()
         expect(self.page.locator("dialog [role=alert]")).to_have_text("Could not save settings")
+        expect(self.page.locator("dialog [role=alert]")).to_be_in_viewport()
         expect(hold).to_be_checked()
         self.assertFalse(self.page.evaluate("state.settings.hold"))
         self.page.evaluate("window.failSave = false")

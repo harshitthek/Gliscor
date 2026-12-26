@@ -110,7 +110,7 @@ impl From<SharedSettings> for Settings {
         Self {
             left: side(old.left), right: side(old.right), linked: true, zones: Default::default(),
             startup: old.startup, remember_live: old.remember_live, indicator: old.indicator,
-            typing_ms: old.typing_ms, hold: old.hold,
+            typing_ms: old.typing_ms, hold: old.hold, cursor: Default::default(),
         }
     }
 }
@@ -128,10 +128,11 @@ fn decode(bytes: &[u8]) -> Option<(Settings, bool)> {
             let record = serde_json::from_slice::<Record<SharedSettings>>(bytes).ok()?;
             (Settings::from(record.settings), record.live)
         }
-        Some(version) if matches!(version.as_u64(), Some(3 | 4)) && value["settings"].is_object()
+        Some(version) if matches!(version.as_u64(), Some(3..=5)) && value["settings"].is_object()
             && value["settings"]["left"].is_object() && value["settings"]["right"].is_object() => {
-            let has_zones = value["settings"].get("zones").is_some();
-            if has_zones != (version.as_u64() == Some(4)) { return None; }
+            let format = if value["settings"].get("cursor").is_some() { 5 }
+                else if value["settings"].get("zones").is_some() { 4 } else { 3 };
+            if version.as_u64() != Some(format) { return None; }
             let record = serde_json::from_slice::<Record<Settings>>(bytes).ok()?;
             (record.settings, record.live)
         }
@@ -159,7 +160,8 @@ impl Config {
         if prior.is_none() && !recover {
             return Err("Settings changed on disk. Restart Gliscor to review them.".into());
         }
-        let version = if settings.zones.is_empty() { 3 } else { 4 };
+        let version = if !settings.cursor.is_default() { 5 }
+            else if settings.zones.is_empty() { 3 } else { 4 };
         let record = Record { version, settings, live: settings.remember_live && live };
         let bytes = serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?;
         let path = &self.path;
@@ -315,6 +317,63 @@ mod tests {
         }
         fs::remove_file(config.path).unwrap();
         fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn only_custom_cursor_rules_require_version_five() {
+        let root = std::env::temp_dir().join(format!("gliscor-cursor-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let config = Config::new(root.join("settings.json"));
+        let mut settings = Settings { hold: true, remember_live: true, ..Settings::default() };
+        for (lower, version) in [(Action::Off, 3), (Action::Volume, 4)] {
+            settings.zones.lower_right = lower;
+            settings.cursor.left.travel = 0;
+            settings.cursor.right.travel = 20;
+            settings.cursor.right.delay_ms = 500;
+            settings.cursor.horizontal = false;
+            for expected in [5, version] {
+                config.save(settings, true, false).unwrap();
+                let saved = fs::read(&config.path).unwrap();
+                let record: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+                assert_eq!(record["version"], expected);
+                assert_eq!(record["settings"].get("cursor").is_some(), expected == 5);
+                assert_eq!(config.load(), Some((settings, true)));
+                assert_eq!(fs::read(&config.path).unwrap(), saved);
+                settings.cursor = Default::default();
+            }
+        }
+        fs::remove_file(config.path).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn invalid_cursor_rules_never_restore_live() {
+        let mut settings = Settings { hold: true, remember_live: true, ..Settings::default() };
+        settings.cursor.right.enabled = false;
+        let source = serde_json::to_value(Record { version: 5, settings, live: true }).unwrap();
+        let load = |value: &serde_json::Value| decode(&serde_json::to_vec(value).unwrap());
+        assert_eq!(load(&source), Some((settings, true)));
+        for side in ["left", "right"] {
+            for (field, invalid) in [("travel", 21), ("travel", -1), ("delay_ms", 1),
+                                     ("delay_ms", 525), ("unknown", 0)] {
+                let mut value = source.clone();
+                value["settings"]["cursor"][side][field] = invalid.into();
+                assert!(load(&value).is_none(), "{value}");
+            }
+            let mut value = source.clone();
+            value["settings"]["cursor"][side].as_object_mut().unwrap().remove("enabled");
+            assert!(load(&value).is_none());
+        }
+        for version in [3, 4] {
+            let mut value = source.clone();
+            value["version"] = version.into();
+            assert!(load(&value).is_none());
+        }
+        let mut value = source;
+        value["settings"]["cursor"] = serde_json::Value::Null;
+        assert!(load(&value).is_none());
+        value["settings"].as_object_mut().unwrap().remove("cursor");
+        assert!(load(&value).is_none());
     }
 
     #[test]

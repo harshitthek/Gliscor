@@ -174,7 +174,9 @@ export function Surface({ view, demo, change, ...editor }: Editor & {
       {view.layout && <LayoutFeedback layout={view.layout} />}
       </>}
       {origin && <div className="scan" style={{ left: percent(origin.x), top: percent(origin.y) }} />}
-      {touches.length > 0 && <div className="coords">{origin
+      {touches.length > 0 && <div className="coords">{view.hold_ready
+        ? view.live ? 'Pointer held' : 'Would hold pointer'
+        : origin
         ? 'X ' + percent(origin.x) + '    Y ' + percent(origin.y) : 'Lift all fingers'}</div>}
       {touches.map(p => <div key={p.id} className={'contact' + (edge ? ' on-edge' : '')}
         style={{ left: percent(p.x), top: percent(p.y) }} />)}

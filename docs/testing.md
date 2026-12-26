@@ -65,7 +65,9 @@ Record the commit, laptop model, Windows build, audio output, panel and any atta
 | Try a 32% track swipe in a supported player | Two track requests. A toggle fires once per swipe. |
 | Try a harmless shortcut with two empty editor windows, then switch away and back mid-swipe | Switching windows cancels the pending shortcut. Check both windows for unintended input. |
 | Adjust each Live level with the window minimized | The intended Windows control changes. Volume adjustments preserve mute. |
-| Try pointer hold, lift, Esc, tray pause and an external mouse | Movement always returns. Other pointing devices stay usable. |
+| In Preview, turn on **Hold pointer during swipes**. Set the left edge to **On touch** with no delay and turn right hold off. Try both edges, choose **Apply changes**, then switch to Live. | Preview shows **Would hold pointer** only on the left. Live holds on the left. Both edges still adjust their assigned levels. |
+| Set left travel to 10% and delay to 200 ms. Choose **Apply changes**. In Live, reverse a swipe and try a split left edge. | Movement stops only after the threshold and delay. Reversing keeps the hold. Both assigned halves follow the same rule. |
+| Try lift, Esc, a second finger, a click, tray pause and connecting an external mouse during a hold | Movement returns. Another mouse remains usable. An interrupted swipe needs a clean lift before the next hold. |
 | Lock, unlock, sleep and resume | A previous contact cannot produce a new adjustment. |
 
 Mark unsupported hardware and untested cases explicitly. Include actual values and attempted gestures in a [device report](../SUPPORT.md).

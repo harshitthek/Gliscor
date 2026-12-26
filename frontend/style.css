@@ -300,12 +300,13 @@ dialog::backdrop { background: #1718125e; backdrop-filter: blur(4px) }
 #about-title { margin: 0 auto 0 10px }
 dialog h2 { font-size: 21px; letter-spacing: -.6px }
 dialog p { line-height: 1.55 }
-.preferences { width: min(465px,94vw); max-height: 92vh; padding: 0 23px }
+.preferences { width: min(465px,94vw); max-height: 92vh; padding: 0 23px; scroll-padding-block: 70px }
 .preferences .dialog-heading,.preferences .buttons {
   position: sticky; background: inherit; z-index: 1; padding: 16px 0;
 }
 .preferences .dialog-heading { top: 0 }
-.preferences .buttons { bottom: 0; justify-content: end; border-top: 1px solid var(--line) }
+.preferences .buttons { bottom: 0; justify-content: end; flex-wrap: wrap; row-gap: 6px; border-top: 1px solid var(--line) }
+.preferences .buttons [role=alert] { margin: 0; flex-basis: 100%; overflow-wrap: anywhere }
 .preference {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px;
   white-space: normal; padding: 14px 0; font-weight: 600; border-top: 1px solid var(--line);
@@ -315,6 +316,26 @@ dialog p { line-height: 1.55 }
 .preferences .quiet { grid-template-columns: 1fr; gap: 10px }
 .quiet output { float: right; font: 14px var(--mono) }
 .preferences [role=alert] { color: #993400; font-size: 13px }
+.cursor-controls { font-size: 13px; margin: -4px 0 10px }
+.cursor-controls small { color: var(--sub); font-size: inherit }
+.cursor-row {
+  display: grid; grid-template-columns: 76px repeat(2,minmax(0,1fr)); gap: 4px 18px;
+  margin: 12px 0; align-items: center;
+}
+.cursor-row .direction { grid-template-columns: 1fr; gap: 4px; padding: 0 }
+.cursor-row small { grid-column: 1 / -1 }
+.cursor-row span { float: right; font: 14px var(--mono) }
+.cursor-row input[type=range] { display: block; margin-top: 4px }
+.cursor-row input[type=range]::-webkit-slider-thumb { width: 18px; height: 19px; margin-top: -7px }
+.cursor-controls .horizontal-hold { grid-template-columns: 1fr auto; align-items: center; padding: 0 0 10px }
+.cursor-status { display: flex; justify-content: space-between; align-items: center; gap: 6px }
+.cursor-status span { color: var(--sub) }
+.cursor-status .held { font-weight: 600; color: #9c3100 }
+.cursor-status .held::before {
+  display: inline-block; content: ""; margin-right: 6px; width: 7px; height: 7px;
+  background: var(--signal); border-radius: 50%;
+}
+.cursor-status .text { font-size: inherit }
 @media (max-height: 615px) {
   .preferences { width: min(535px,94vw); max-height: 96vh }
   .preferences .dialog-heading,.preferences .buttons { padding: 10px 0 }
@@ -325,7 +346,7 @@ dialog p { line-height: 1.55 }
 @media (forced-colors: active) {
   .zone { border: 1px solid ButtonText }
   .zone.active,.zone-overlap.hit { border: 3px solid Highlight }
-  .direction input,.quiet input { appearance: auto }
+  .direction input,.quiet input,.cursor-row input[type=range] { appearance: auto }
   .direction input::after { display: none }
 }
 summary { font-weight: 600; cursor: pointer }

@@ -11,6 +11,7 @@ mod config;
 use config::Config;
 use gesture::{zones::Zones, Edge, Settings};
 use runtime::{Runtime, Shared, Snapshot};
+use std::time::Instant;
 use tauri::{menu::{MenuBuilder, MenuItemBuilder}, tray::TrayIconBuilder, AppHandle, Manager, State};
 
 fn show(app: &AppHandle) {
@@ -23,7 +24,7 @@ fn show(app: &AppHandle) {
 
 #[tauri::command]
 fn snapshot(state: State<'_, Shared>) -> Snapshot {
-    state.lock().unwrap().view.clone()
+    state.lock().unwrap().snapshot(Instant::now())
 }
 
 fn preview_request(
@@ -38,7 +39,7 @@ fn preview_request(
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "Could not read the system clock.")?.as_millis() as u64;
     update(&mut guard, now, focused)?;
-    Ok(guard.view.clone())
+    Ok(guard.snapshot(Instant::now()))
 }
 
 #[tauri::command]
@@ -63,7 +64,7 @@ fn preview_zones(
 fn preview_settings(settings: Option<Settings>, state: State<'_, Shared>) -> Result<Snapshot, String> {
     let mut guard = state.lock().unwrap();
     guard.preview_settings(settings)?;
-    Ok(guard.view.clone())
+    Ok(guard.snapshot(Instant::now()))
 }
 
 fn startup(manager: &auto_launch::AutoLaunch, enable: bool) -> Result<(), String> {
@@ -100,7 +101,7 @@ fn save_settings(
     let mut guard = state.lock().unwrap();
     guard.configure(settings, previous.live);
     guard.view.recovery = false;
-    Ok(guard.view.clone())
+    Ok(guard.snapshot(Instant::now()))
 }
 
 #[tauri::command]
@@ -138,7 +139,7 @@ fn change_mode(
     let mut guard = state.lock().unwrap();
     if guard.view.error == Some(SAVE_ERROR) { guard.view.error = None; }
     if live { guard.configure(settings, true); }
-    Ok(guard.view.clone())
+    Ok(guard.snapshot(Instant::now()))
 }
 
 #[test]

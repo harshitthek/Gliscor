@@ -39,7 +39,11 @@ For a shortcut, release the modifiers and focus the receiving app before touchin
 
 ## The pointer still moves
 
-**Hold pointer during swipes** starts after recognition in Live. The cursor can move slightly before the gesture activates. If the switch is unavailable, Windows may be reporting an external mouse, virtual device or separate pointing stick. Gliscor keeps pointer movement available when it cannot identify the source reliably.
+In **Preview**, the pointer always moves. Look for **Would hold pointer** during a swipe. If it never appears, check that the edge has an action and its [hold switch](configuration.md#pointer-hold) is on. Apply the changes before testing in **Live**.
+
+The default hold starts after 4% vertical travel. To minimize initial movement, select **On touch** and **0 ms**. Windows can deliver movement before Gliscor sees the first touch report. At an overlapping corner, Gliscor also waits for the swipe direction.
+
+An external mouse, virtual device or separate pointing stick can make the switch unavailable in Live. Gliscor leaves the cursor free when it cannot distinguish the input sources. A gap of 250 ms without a complete touch report also releases the pointer.
 
 Lift your finger or press Esc to release a hold. Use the tray’s **Switch to preview** to pause adjustments.
 

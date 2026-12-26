@@ -1,11 +1,13 @@
 import type { RefObject } from 'react'
 import { X } from 'lucide-react'
+import { CursorControls } from './cursor'
 import type { Settings, Snapshot } from './model'
 
 type Props = {
   dialog: RefObject<HTMLDialogElement | null>
   settings: Settings
   view: Snapshot
+  holdNotice: string
   update: (s: Settings) => void
   locked: boolean
   saving: boolean
@@ -18,10 +20,10 @@ type Props = {
 }
 
 export function Preferences({
-  dialog, settings, view, update, locked, saving, canApply, retryPreview, changed, error, save, cancel,
+  dialog, settings, view, holdNotice, update, locked, saving, canApply, retryPreview, changed, error, save, cancel,
 }: Props) {
   function toggle(key: 'startup' | 'remember_live' | 'indicator' | 'hold', title: string, note: string) {
-    const unavailable = key === 'hold' && !view.hold_available && !settings.hold
+    const unavailable = key === 'hold' && view.live && !view.hold_available && !settings.hold
     return <label className="preference direction">
       <span>{title}<small>{note}</small></span>
       <input type="checkbox" role="switch" checked={settings[key]} aria-label={title}
@@ -41,9 +43,15 @@ export function Preferences({
     {view.recovery && <p role="alert">Gliscor couldn’t read the saved settings. Stay in Preview or
       back up the old file and save these settings.</p>}
     {toggle('indicator', 'Show level on screen', 'Show volume, mute and brightness while using Live.')}
-    {toggle('hold', 'Hold pointer during swipes', view.hold_available
-      ? 'Lift your finger or press Esc to release the pointer.'
-      : 'Unavailable until Windows can distinguish the pad from other pointers.')}
+    {toggle('hold', 'Hold pointer during swipes', !view.live
+      ? view.hold_available
+        ? 'Try a swipe here. The pointer stays free in Preview.'
+        : 'You can try this in Preview. Live needs an identifiable touchpad.'
+      : view.hold_available
+        ? 'Lift your finger or press Esc to release the pointer.'
+        : 'Paused until Windows can distinguish the touchpad from other pointers.')}
+    {settings.hold && <CursorControls settings={settings} view={view} holdNotice={holdNotice}
+      update={update} locked={locked} />}
     <label className="preference quiet">
       <span>Pause after typing <output>{settings.typing_ms ? settings.typing_ms + ' ms' : 'Off'}</output>
         <small>Ignore new touches during this interval. Gliscor keeps only the last keypress time.</small>
@@ -55,8 +63,8 @@ export function Preferences({
     </label>
     {toggle('startup', 'Start at sign-in', 'Open this copy of Gliscor when you sign in to Windows.')}
     {toggle('remember_live', 'Remember Live mode', 'Start in the last mode you used. Switching to Preview also pauses the next launch.')}
-    {error && <p role="alert">{error}</p>}
     <div className="buttons">
+      {error && <p role="alert">{error}</p>}
       <button className="text" disabled={saving} onClick={cancel}>Cancel</button>
       {retryPreview && <button className="text" disabled={locked} onClick={retryPreview}>Retry</button>}
       <button className="key apply" disabled={!canApply || (!view.recovery && !changed)} onClick={save}>

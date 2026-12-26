@@ -1,8 +1,10 @@
 pub mod zones;
+pub mod cursor;
 
 use serde::{Deserialize, Serialize};
 use zones::{Axis, Binding, Corner, CornerKind, Region, Segment, ZonePreview, Zones};
 
+const SWIPE_TRAVEL: u8 = 4;
 const TAP_MAX_MS: u32 = 220;
 const HOLD_MS: u32 = 500;
 const CORNER_SLOP: f32 = 0.012;
@@ -40,6 +42,8 @@ impl EdgeSettings {
 pub struct Settings {
     #[serde(default, skip_serializing_if = "Zones::is_empty")]
     pub zones: Zones,
+    #[serde(default, skip_serializing_if = "cursor::CursorOptions::is_default")]
+    pub cursor: cursor::CursorOptions,
     pub left: EdgeSettings,
     pub right: EdgeSettings,
     pub linked: bool,
@@ -56,6 +60,7 @@ impl Default for Settings {
         Self {
             left, right: EdgeSettings { action: Action::Brightness, ..left }, linked: false, zones: Zones::default(),
             startup: false, remember_live: false, indicator: true, typing_ms: 0, hold: false,
+            cursor: Default::default(),
         }
     }
 }
@@ -66,7 +71,7 @@ impl Settings {
             && self.left.sensitivity == self.right.sensitivity
             && self.left.reverse == self.right.reverse;
         self.left.valid() && self.right.valid() && self.zones.valid() && self.typing_ms <= 1500
-            && (!self.linked || same_tuning)
+            && self.cursor.valid() && (!self.linked || same_tuning)
     }
 
     fn edge(self, edge: Edge) -> EdgeSettings {
@@ -321,7 +326,11 @@ impl Gesture {
 }
 
 fn activates(along: f32, across: f32) -> bool {
-    (along * 1_000_000.0).round() >= 40_000.0 && along >= 1.5 * across
+    reaches(along, SWIPE_TRAVEL) && along >= 1.5 * across
+}
+
+fn reaches(distance: f32, percent: u8) -> bool {
+    (distance * 1_000_000.0).round() >= f32::from(percent) * 10_000.0
 }
 
 #[cfg(test)]

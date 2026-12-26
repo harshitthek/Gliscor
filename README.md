@@ -53,7 +53,7 @@ Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad and WebView
 | Reach the volume control with your right hand | Choose **Swap actions**. Each edge keeps its own width, sensitivity and direction. |
 | Change a level by fewer points per swipe | Lower **Sensitivity** or [calibrate the edge](docs/calibration.md). Each step still changes the level by two percentage points. |
 | Avoid accidental changes while typing | Set **Pause after typing** in [Windows settings](docs/configuration.md). |
-| Keep the cursor still during a swipe | Enable **Hold pointer during swipes** on a [compatible device](docs/compatibility.md). |
+| Keep the cursor still during a swipe | Choose [pointer hold by edge](docs/configuration.md#pointer-hold). Set **On touch** and **0 ms** for the earliest hold on a [compatible device](docs/compatibility.md). |
 | Split a side or assign a corner | Choose **Try zones** in Preview. [See the gesture map](docs/gestures.md). |
 | Skip tracks, mute or send a keyboard shortcut | Assign a [media control or shortcut](docs/gestures.md#media-and-shortcuts) to the top or bottom strip. Choose **Keep zones**, then **Apply changes**. |
 
