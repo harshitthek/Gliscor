@@ -52,5 +52,6 @@ The executable is `src-tauri\target\release\gliscor.exe`. The [Windows workflow]
 | Input and gesture rules | [input.rs](../src-tauri/src/input.rs), [gesture.rs](../src-tauri/src/gesture.rs) |
 | Tauri commands, tray and startup | [main.rs](../src-tauri/src/main.rs), [config.rs](../src-tauri/src/config.rs) |
 | Device output and readback | [Architecture](architecture.md) |
+| Snapshot timing, payload size and CPU use | [Windows IPC benchmark](../benchmarks/ipc/README.md) |
 
 Use the lockfiles checked into the repository. Regenerate an affected lockfile with the corresponding package manager when changing dependencies. Confirm the locked build on Windows before release.

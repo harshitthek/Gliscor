@@ -239,6 +239,55 @@ mod tests {
     }
 
     #[test]
+    fn a_second_pad_reusing_the_contact_id_cannot_finish_or_replay_a_shortcut() {
+        let mut state = live();
+        let start = Instant::now();
+        let sample = |x| Frame {
+            touches: vec![Touch { id: 1, x, y: 0.95 }], blocked: false,
+        };
+        for (ms, x) in [(0, 0.30), (10, 0.50)] {
+            assert!(!state.receive_touchpad(1, Some(sample(x)), 0, ms, ms, at(start, ms)));
+        }
+        let first = state.next_command(at(start, 10)).unwrap();
+        assert_eq!(first.command, Command::Shortcut(CHORD));
+        for (ms, x) in [(20, 0.51), (30, 0.90)] {
+            assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, ms, at(start, ms)));
+        }
+        assert!(!state.allowed(first, Some(APP), at(start, 31)));
+        assert!(drain(&mut state, at(start, 32)).is_empty());
+
+        // A real lift on the second device must allow a new shortcut.
+        assert!(!state.receive_touchpad(2, Some(Frame::default()), 0, 40, 40, at(start, 40)));
+        for (ms, x) in [(50, 0.30), (60, 0.50)] {
+            assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, ms, at(start, ms)));
+        }
+        assert_eq!(drain(&mut state, at(start, 61)), [Command::Shortcut(CHORD)]);
+    }
+
+    #[test]
+    fn invalid_coordinates_cancel_queued_steps_until_a_clean_lift() {
+        let start = Instant::now();
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.001, 1.001] {
+            for point in [(bad, 0.05), (0.62, bad)] {
+                let mut state = live();
+                report(&mut state, start, 0, Some((0.30, 0.05)));
+                report(&mut state, start, 10, Some((0.62, 0.05)));
+                assert_eq!(state.commands.jobs.len(), 2);
+                report(&mut state, start, 20, Some(point));
+                assert!(state.view.touches.is_empty());
+                assert!(state.view.layout.as_ref().unwrap().media.is_none());
+                report(&mut state, start, 30, Some((0.30, 0.05)));
+                report(&mut state, start, 40, Some((0.62, 0.05)));
+                assert!(drain(&mut state, at(start, 41)).is_empty(), "{point:?}");
+                report(&mut state, start, 50, None);
+                report(&mut state, start, 60, Some((0.30, 0.05)));
+                report(&mut state, start, 70, Some((0.62, 0.05)));
+                assert_eq!(drain(&mut state, at(start, 71)), [Command::Next; 2]);
+            }
+        }
+    }
+
+    #[test]
     fn hold_waits_for_clean_lift_and_click_cancels_it() {
         let start = Instant::now();
         for (blocked, lift) in [(true, 550), (false, 520), (false, 550)] {

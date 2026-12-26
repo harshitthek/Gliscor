@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ipc_benchmark:
+        description: Replay synthetic snapshots in an isolated WebView2 window
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,19 +24,35 @@ jobs:
     name: Workflow, versions and frontend
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      ipc: ${{ steps.changes.outputs.ipc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Check for IPC benchmark changes
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: |
+          paths=$(git diff --name-only HEAD^1 HEAD -- benchmarks/ipc)
+          if [[ -n "$paths" ]]; then echo 'ipc=true' >> "$GITHUB_OUTPUT"; fi
       - name: Lint workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Check release versions
         run: python3 .github/check_versions.py
+      - name: Test the portable package checks
+        run: python3 -B -m unittest discover -s .github -v
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
+      - name: Test the frontend model with coverage
+        run: npm run test:coverage
+      - name: Test snapshot decoding and benchmark reports
+        run: |
+          node --test benchmarks/ipc/replay.test.mjs
+          python3 -B -m unittest discover -s benchmarks/ipc
       - run: npm run build
 
   build:
@@ -54,6 +75,12 @@ jobs:
         run: npm run tauri -- icon frontend/mark.svg
       - name: Select the Windows Rust toolchain
         run: rustup default stable-x86_64-pc-windows-msvc
+      - name: Reuse compiled Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Build Gliscor
         run: npm run tauri -- build --no-bundle -- --locked
       - name: Lint the Windows backend and tests
@@ -65,8 +92,22 @@ jobs:
           python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0
       - name: Test the desktop UI in headless Edge
         run: python -B tests-web/desktop_ui.py
+      - name: Measure snapshot delivery in WebView2
+        id: bench
+        if: inputs.ipc_benchmark || needs.checks.outputs.ipc == 'true'
+        shell: pwsh
+        run: ./benchmarks/ipc/windows.ps1
+      - name: Save IPC samples and per-round results
+        if: steps.bench.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Gliscor-IPC
+          path: |
+            ${{ steps.bench.outputs.ipc_results }}/samples.jsonl
+            ${{ steps.bench.outputs.ipc_results }}/samples.csv
+          if-no-files-found: error
+          retention-days: 14
       - name: Assemble the portable app
-        if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path portable
@@ -76,7 +117,9 @@ jobs:
           if ($actual -cne $expected) { throw "Executable version $actual differs from $expected" }
           Copy-Item -LiteralPath THIRD-PARTY-NOTICES.txt, LICENSE -Destination portable/
           Copy-Item -LiteralPath docs/portable.md -Destination portable/README.md
-          (Get-FileHash portable/Gliscor.exe -Algorithm SHA256).Hash | Set-Content portable/SHA256.txt
+          (Get-FileHash portable/Gliscor.exe -Algorithm SHA256).Hash | Set-Content portable/SHA256.txt -Encoding ascii
+      - name: Verify the portable app and offline help
+        run: python -B .github/check_portable.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:

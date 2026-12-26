@@ -406,6 +406,51 @@ mod tests {
     }
 
     #[test]
+    fn truncated_or_corrupt_settings_never_restore_live() {
+        use crate::gesture::zones::{Binding, Media, Zones};
+        for (version, zones) in [
+            (3, Zones::default()),
+            (4, Zones { top: Binding::Media(Media::Mute), ..Zones::default() }),
+        ] {
+            let settings = Settings { remember_live: true, zones, ..Settings::default() };
+            let mut bytes = serde_json::to_vec(&Record { version, settings, live: true }).unwrap();
+            assert_eq!(decode(&bytes), Some((settings, true)));
+            // Exercise every possible interrupted write, including an empty file.
+            for i in 0..bytes.len() {
+                assert!(decode(&bytes[..i]).is_none(), "v{version} truncated at {i}");
+                let old = std::mem::replace(&mut bytes[i], 0xff);
+                assert!(decode(&bytes).is_none(), "v{version} invalid byte at {i}");
+                bytes[i] = old;
+            }
+        }
+    }
+
+    #[test]
+    fn saved_shortcuts_accept_only_supported_keys_and_modifier_combinations() {
+        use crate::gesture::zones::{Binding, Shortcut, Zones};
+        for key in u8::MIN..=u8::MAX {
+            let supported = key.is_ascii_uppercase() || key.is_ascii_digit()
+                || (37..=40).contains(&key) || (112..=123).contains(&key);
+            for mask in 0..8 {
+                let shortcut = Shortcut {
+                    ctrl: mask & 1 != 0, alt: mask & 2 != 0, shift: mask & 4 != 0, key,
+                };
+                let binding = Binding::Shortcut { shortcut };
+                let expected = supported && match mask {
+                    1 | 5 => true,                // Ctrl, with or without Shift
+                    2 | 6 => key != 115,          // Alt, except Alt+F4
+                    _ => false,
+                };
+                for zones in [Zones { top: binding, ..Zones::default() },
+                              Zones { bottom: binding, ..Zones::default() }] {
+                    let settings = Settings { zones, ..Settings::default() };
+                    assert_eq!(settings.valid(), expected, "{zones:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn reject_bad_versions_missing_or_invalid_edges_and_inconsistent_links() {
         let record = Record { version: 3, settings: Settings::default(), live: true };
         let source = serde_json::to_value(record).unwrap();

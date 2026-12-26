@@ -9,8 +9,10 @@ Run commands from the repository root after [setting up the project](development
 | Command | What it checks |
 | --- | --- |
 | `npm test` | Node tests for the browser model, settings and shared swipe fixtures |
+| `npm run test:coverage` | The same suite with coverage for loaded `.ts` files under `frontend/`. CI requires 95% of lines and 90% of branches. A report with no measured lines fails. |
 | `npm run build` | TypeScript and the production frontend bundle |
 | `python -B .github/check_versions.py` | Package names and versions across manifests and lockfiles, using Python 3.11 or newer |
+| `python -B -m unittest discover -s .github -v` | Portable package checks with temporary files, including a swapped executable with a matching checksum |
 | `python -B tests-web/desktop_ui.py` | Desktop interactions with simulated Tauri replies in headless Edge. Requires a current `dist/`, Python Playwright and Microsoft Edge. |
 | `git diff --check` | Whitespace errors in unstaged changes |
 
@@ -22,6 +24,22 @@ cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features ta
 ```
 
 The [reader integration test](../src-tauri/tests/level_reader.rs) launches the executable in helper mode and checks a reply before any panel subscription exists. The [desktop suite](../tests-web/desktop_ui.py) intercepts the native bridge. Neither proves physical touchpad input.
+
+## Reproduce a failing case
+
+The [model tests](../tests-web/properties.test.mjs) use fixed seeds. Run `node --test tests-web/properties.test.mjs` to replay the same swipe paths and calibration samples. A swipe failure includes the trial and segment. Keep the turning points when reducing a failure to a short trace.
+
+Calibration samples use a simulated 1024-unit pad. Each stroke starts within 22% of the edge, travels at least 10% vertically and moves at most 3.5% sideways. Its minimum width comes from the deepest point reached, including the recognizer’s 2.5% motion allowance.
+
+The Rust suite tries every truncation point in two saved settings formats and checks shortcut keys against all eight modifier combinations. It also replays a shortcut across two simulated touchpads that reuse a contact ID. These tests never send keystrokes.
+
+For keyboard regressions, the Edge tests emulate forced colors and reduced motion. They check Tab order, Escape, focus return, slider values and the text exposed to assistive technology. Test speech output separately with a screen reader.
+
+## CI and security checks
+
+- The [Windows workflow](../.github/workflows/windows.yml) checks the frontend, builds the app, runs Clippy and the native and Edge suites, then [checks the portable folder](releasing.md#verify-the-package). Pull requests can reuse compiled dependencies from `main`. Only pushes to `main` save the Rust build cache.
+- The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
+- [CodeQL](../.github/workflows/codeql.yml) scans Rust, JavaScript and TypeScript, Python and GitHub Actions on pull requests, pushes to `main` and a weekly schedule. Changes confined to Markdown and `docs/` skip the push and pull request scans.
 
 ## Add a swipe regression
 
