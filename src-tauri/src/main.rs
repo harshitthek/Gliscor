@@ -7,6 +7,7 @@ mod output;
 mod runtime;
 
 mod config;
+mod snapshots;
 
 use config::Config;
 use gesture::{zones::Zones, Edge, Settings};
@@ -198,6 +199,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .manage(snapshots::Cache::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(focused) = event {
@@ -256,7 +258,9 @@ fn main() {
             runtime::start(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, calibrate, preview_zones, preview_settings, save_settings, set_live])
+        .invoke_handler(tauri::generate_handler![
+            snapshot, snapshots::poll_snapshot, calibrate, preview_zones, preview_settings, save_settings, set_live,
+        ])
         .run(tauri::generate_context!())
         .expect("Gliscor could not start");
 }

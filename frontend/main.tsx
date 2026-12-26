@@ -14,6 +14,7 @@ import './style.css'
 
 const desktop = isTauri()
 const previewTimeout = 4000
+type DisplayedRead = { sequence: number; data: Snapshot; revision?: number }
 
 async function previewReply<T>(request: Promise<T>) {
   let timer = 0
@@ -50,7 +51,7 @@ function App() {
   const version = useRef(0)
   const [pollCycle, setPollCycle] = useState(0)
   const issuedRead = useRef(0)
-  const displayedRead = useRef({ sequence: 0, data: initial })
+  const displayedRead = useRef<DisplayedRead>({ sequence: 0, data: initial })
 
   async function readSnapshot() {
     const sequence = ++issuedRead.current
@@ -59,7 +60,7 @@ function App() {
 
   // The post-acknowledgement read can itself arrive after a poll has seen
   // a tray pause. Never replace that newer view with an older read.
-  function displaySnapshot(result: { sequence: number; data: Snapshot }) {
+  function displaySnapshot(result: DisplayedRead) {
     if (result.sequence > displayedRead.current.sequence) {
       displayedRead.current = result
       setView(result.data)
@@ -73,17 +74,28 @@ function App() {
     let timer = 0
     async function poll() {
       const ticket = version.current
+      const sequence = ++issuedRead.current
       try {
-        if (document.visibilityState !== 'hidden') {
-          const result = await readSnapshot()
-          if (!closed && version.current === ticket) {
-            displaySnapshot(result)
-            setReady(true)
-            setOffline(false)
-          }
+        if (document.visibilityState === 'hidden') return
+        const known = displayedRead.current.revision ?? null
+        const reply = await invoke<[number, Snapshot] | null>('poll_snapshot', { known })
+        if (closed || version.current !== ticket || sequence <= displayedRead.current.sequence) return
+        if (reply === null) {
+          if (known === null) throw Error('Missing initial snapshot')
+          // Even an unchanged poll supersedes an older in-flight read.
+          displayedRead.current = { ...displayedRead.current, sequence }
+          return
         }
+        const [revision, data] = reply
+        displaySnapshot({ sequence, data, revision })
+        setReady(true)
+        setOffline(false)
       } catch {
-        if (!closed && version.current === ticket) setOffline(true)
+        if (!closed && version.current === ticket && sequence > displayedRead.current.sequence) {
+          // A retry must fetch a full view even if the desktop didn't change.
+          displayedRead.current = { ...displayedRead.current, revision: undefined }
+          setOffline(true)
+        }
       } finally {
         if (!closed) timer = window.setTimeout(poll, document.hidden ? 500 : 40)
       }
@@ -128,7 +140,7 @@ function App() {
         ? await invoke<Snapshot>('save_settings', { settings: pending ?? view.settings, recover })
         : await invoke<Snapshot>('set_live', { live: !view.live })
       setOffline(false)
-      setView(next)
+      displaySnapshot({ sequence: ++issuedRead.current, data: next })
       setTrial(null)
       if (save) setPending(null)
       preferences.current?.close()

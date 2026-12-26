@@ -28,7 +28,21 @@ window.state = {
 };
 window.writes = [];
 window.drafts = [];
+window.polls = {full: 0, skipped: 0, revision: 0};
 window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
+  if (cmd === 'poll_snapshot') {
+    if (window.offline) throw Error('Disconnected');
+    const json = JSON.stringify(state);
+    if (json !== polls.json) {
+      polls.json = json;
+      polls.revision++;
+    } else if (args.known === polls.revision) {
+      polls.skipped++;
+      return null;
+    }
+    polls.full++;
+    return [polls.revision, structuredClone(state)];
+  }
   if (cmd === 'snapshot') {
     if (window.offline) throw Error('Disconnected');
     return structuredClone(state);
@@ -150,7 +164,7 @@ class DesktopUI(unittest.TestCase):
         });
         const invoke = window.__TAURI_INTERNALS__.invoke;
         window.__TAURI_INTERNALS__.invoke = (cmd, args) => {
-          if (cmd === 'snapshot') reads++;
+          if (cmd === 'snapshot' || cmd === 'poll_snapshot') reads++;
           return invoke(cmd, args);
         };
         const schedule = window.setTimeout;
@@ -168,6 +182,85 @@ class DesktopUI(unittest.TestCase):
         self.page.evaluate("window.concealed = false")
         expect(self.page.locator(".channel output")).to_have_text(["70%", "40%"])
         self.assertGreater(self.page.evaluate("reads"), 0)
+
+    def test_idle_polls_skip_repeats_then_show_unknown_and_zero(self):
+        self.open_desktop()
+        self.page.wait_for_function("polls.skipped >= 3")
+        self.assertEqual(self.page.evaluate("polls.full"), 1)
+        self.page.evaluate("state.brightness = null")
+        expect(self.levels.first).to_have_text("—")
+        self.page.evaluate("state.brightness = 0")
+        expect(self.levels.first).to_have_text("0%")
+        self.assertEqual(self.page.evaluate("[polls.full, writes]"), [3, []])
+
+    def test_lost_poll_reply_requires_a_full_retry(self):
+        self.open_desktop()
+        self.page.evaluate("""() => {
+          const bridge = window.__TAURI_INTERNALS__;
+          const invoke = bridge.invoke;
+          state.volume = 21;
+          bridge.invoke = async (cmd, args) => {
+            const reply = await invoke(cmd, args);
+            if (cmd === 'poll_snapshot') {
+              if (!window.dropped) {
+                window.dropped = reply[0];
+                throw Error('Reply lost');
+              }
+              window.retryKnown = args.known;
+              bridge.invoke = invoke;
+            }
+            return reply;
+          };
+        }""")
+        expect(self.levels.last).to_have_text("21%")
+        expect(self.button("Preview")).to_be_enabled()
+        self.assertEqual(self.page.evaluate("[retryKnown, polls.full, writes]"), [None, 3, []])
+
+    def test_mode_receipt_invalidates_the_last_poll_even_if_the_tray_switches_back(self):
+        self.open_desktop()
+        self.page.wait_for_function("polls.skipped > 0")
+        self.page.evaluate("""() => {
+          const bridge = window.__TAURI_INTERNALS__;
+          const invoke = bridge.invoke;
+          bridge.invoke = async (cmd, args) => {
+            const receipt = await invoke(cmd, args);
+            if (cmd === 'set_live') state.live = true;
+            return receipt;
+          };
+        }""")
+        self.button("Preview").click()
+        self.page.wait_for_function("polls.full >= 2")
+        expect(self.button("Live")).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(self.page.evaluate("writes"), [["set_live", {"live": False}]])
+
+    def test_unchanged_poll_supersedes_an_older_preview_read(self):
+        self.in_preview()
+        self.page.evaluate("""() => {
+          const bridge = window.__TAURI_INTERNALS__;
+          const invoke = bridge.invoke;
+          bridge.invoke = async (cmd, args) => {
+            if (cmd === 'poll_snapshot' && window.skippedAfterRead) return new Promise(() => {});
+            const reply = await invoke(cmd, args);
+            if (cmd === 'preview_settings') {
+              return new Promise(resolve => { window.acceptDraft = () => resolve(reply); });
+            }
+            if (cmd === 'snapshot') {
+              return new Promise(resolve => {
+                window.releaseRead = () => resolve({...reply, brightness: 11});
+              });
+            }
+            if (cmd === 'poll_snapshot' && reply === null && state.preview) {
+              if (window.releaseRead) window.skippedAfterRead = true;
+              else if (window.acceptDraft) window.acceptDraft();
+            }
+            return reply;
+          };
+        }""")
+        self.boundary("Left").press("Home")
+        self.page.wait_for_function("window.skippedAfterRead === true")
+        self.page.evaluate("window.releaseRead()")
+        expect(self.button("Apply changes")).to_be_enabled()
+        expect(self.page.locator(".channel.left output")).to_have_text("70%")
 
     def test_zone_map_draws_native_bounds_and_preserves_the_unsaved_edge_draft(self):
         self.in_preview(1.5)
@@ -481,7 +574,7 @@ class DesktopUI(unittest.TestCase):
                   const invoke = bridge.invoke;
                   let closed = false;
                   bridge.invoke = async (cmd, args) => {
-                    if (closed && !drafts.length && cmd === 'snapshot') {
+                    if (closed && !drafts.length && ['snapshot', 'poll_snapshot'].includes(cmd)) {
                       if (stall) return new Promise(() => {});
                       throw Error('Read after closing failed');
                     }
@@ -902,8 +995,8 @@ class DesktopUI(unittest.TestCase):
           const bridge = window.__TAURI_INTERNALS__;
           const invoke = bridge.invoke;
           bridge.invoke = (cmd, args) => {
-            if (cmd !== 'snapshot') return invoke(cmd, args);
-            const before = structuredClone(state);
+            if (cmd !== 'poll_snapshot') return invoke(cmd, args);
+            const before = [polls.revision, structuredClone(state)];
             return new Promise((resolve, reject) => {
               if (!window.releaseLive) window.releaseLive = fails =>
                 fails ? reject(Error('Old snapshot failed')) : resolve(before);
@@ -935,9 +1028,9 @@ class DesktopUI(unittest.TestCase):
                 };
               });
             }
-            if (cmd !== 'snapshot' || !window.finishPause) return invoke(cmd, args);
+            if (cmd !== 'poll_snapshot' || !window.finishPause) return invoke(cmd, args);
             if (!window.finishRead) {
-              const live = structuredClone(state);
+              const live = [polls.revision, structuredClone(state)];
               return new Promise((resolve, reject) => {
                 window.finishRead = fail => fail ? reject(Error('Read failed')) : resolve(live);
               });

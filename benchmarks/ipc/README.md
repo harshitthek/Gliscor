@@ -4,9 +4,12 @@ Gliscor reads a snapshot from Rust after each 40 ms pause while the window is vi
 An idle window often receives the same settings, levels and coordinates again.
 This benchmark compares changing the encoding with a simpler change, skipping identical updates.
 
-**Keep JSON for now.** The local decode check favors skipping repeats at idle.
-It cannot tell us how long a request takes in WebView2. The app, `settings.json`,
-backups and recovery paths are unchanged.
+The [Windows benchmark](https://github.com/harshitthek/Gliscor/actions/runs/51833229493)
+skipped 188 of 192 idle renders. All four variants had a median of 2.3 ms from
+request to usable snapshot during swipes. The [desktop](../../docs/architecture.md#desktop-updates)
+uses JSON and checks the window's last displayed revision before skipping a repeat.
+The benchmark replays requests in order without that extra revision check.
+Settings, backups and recovery still use the same JSON format.
 
 ## Run on Windows
 
