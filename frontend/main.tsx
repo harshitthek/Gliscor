@@ -55,42 +55,52 @@ function App() {
   const issuedRead = useRef(0)
   const displayedRead = useRef<DisplayedRead>({ sequence: 0, data: initial })
 
-  async function readSnapshot() {
+  const readSnapshot = useCallback(async () => {
     const sequence = ++issuedRead.current
     return { sequence, data: await invoke<Snapshot>('snapshot') }
-  }
+  }, [])
 
   // The post-acknowledgement read can itself arrive after a poll has seen
   // a tray pause. Never replace that newer view with an older read.
-  function displaySnapshot(result: DisplayedRead) {
-    if (result.sequence > displayedRead.current.sequence) {
-      displayedRead.current = result
-      setView(result.data)
-    }
-    return displayedRead.current.data
-  }
+  const displaySnapshot = useCallback((result: DisplayedRead) => {
+    const shown = displayedRead.current
+    if (result.sequence <= shown.sequence) return shown.data
+    // Full replies recreate settings even when only contacts or meter levels changed.
+    const data = sameSettings(shown.data.settings, result.data.settings)
+      ? { ...result.data, settings: shown.data.settings }
+      : result.data
+    displayedRead.current = { ...result, data }
+    setView(data)
+    return data
+  }, [])
 
   // Rust advances preview_epoch when it applies a mode, settings or guide
   // change. A poll during the command can see either side of that change.
-  function latestReceipt(receipt: Snapshot): DisplayedRead {
+  const latestReceipt = useCallback((receipt: Snapshot): DisplayedRead => {
     const shown = displayedRead.current
     return shown.data.preview_epoch >= receipt.preview_epoch
       ? shown
       : { sequence: ++issuedRead.current, data: receipt }
-  }
+  }, [])
 
   useEffect(() => {
     if (!desktop) return
-    let closed = false
+    let generation = 0
     let timer = 0
     async function poll() {
+      if (document.visibilityState === 'hidden') return
+      const started = generation
       const ticket = version.current
       const sequence = ++issuedRead.current
       try {
-        if (document.visibilityState === 'hidden') return
         const known = displayedRead.current.revision ?? null
         const reply = await invoke<[number, Snapshot] | null>('poll_snapshot', { known })
-        if (closed || version.current !== ticket || sequence <= displayedRead.current.sequence) return
+        if (
+          started !== generation ||
+          version.current !== ticket ||
+          sequence <= displayedRead.current.sequence
+        )
+          return
         if (reply === null) {
           if (known === null) throw Error('Missing initial snapshot')
           // Even an unchanged poll supersedes an older in-flight read.
@@ -102,21 +112,33 @@ function App() {
         setReady(true)
         setOffline(false)
       } catch {
-        if (!closed && version.current === ticket && sequence > displayedRead.current.sequence) {
+        if (
+          started === generation &&
+          version.current === ticket &&
+          sequence > displayedRead.current.sequence
+        ) {
           // A retry must fetch a full view even if the desktop didn't change.
           displayedRead.current = { ...displayedRead.current, revision: undefined }
           setOffline(true)
         }
       } finally {
-        if (!closed) timer = window.setTimeout(poll, document.hidden ? 500 : 40)
+        if (started === generation) timer = window.setTimeout(poll, 40)
       }
     }
+    function visibilityChanged() {
+      // Retire in-flight work and leave no wake-up timer while the window is hidden.
+      generation++
+      clearTimeout(timer)
+      void poll()
+    }
+    document.addEventListener('visibilitychange', visibilityChanged)
     void poll()
     return () => {
-      closed = true
+      generation++
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visibilityChanged)
     }
-  }, [pollCycle])
+  }, [pollCycle, displaySnapshot])
 
   // Read the current state after an acknowledgement. The tray can pause
   // Gliscor while a Preview reply is on its way back to the window.
@@ -145,7 +167,7 @@ function App() {
         version.current++
         setSyncing(false)
       })
-  }, [ready, offline, busy, syncing, needsPreview, pending, previewError])
+  }, [ready, offline, busy, syncing, needsPreview, pending, previewError, readSnapshot, displaySnapshot])
 
   async function commit(save: boolean, recover = false) {
     if (!desktop || !ready || busy || syncing || resizing || needsPreview || inGuide) return
@@ -185,44 +207,49 @@ function App() {
     [saved, setPending]
   )
 
-  async function changeGuide(
-    request: { side: Edge | null } | { options: Zones | null },
-    suggestion?: Settings,
-    keepError = false
-  ) {
-    if (!desktop || view.live || busy || syncing || resizing || needsPreview) return
-    setBusy(true)
-    if (!keepError) setError('')
-    version.current++
-    try {
-      const epoch = view.preview_epoch
-      const deadline = Date.now() + previewTimeout
-      const command = 'side' in request ? 'calibrate' : 'preview_zones'
-      const reply = invoke<Snapshot>(command, { ...request, epoch, deadline })
-      const result = await previewReply(
-        reply.then(receipt => {
-          if (!suggestion) return readSnapshot()
-          // Try closes the native session. Adopt its receipt without requiring a
-          // second read, while honoring a newer session already seen by polling.
-          return latestReceipt(receipt)
-        })
-      )
-      const next = displaySnapshot(result)
-      setOffline(false)
-      if (next.preview_epoch !== epoch + 1) return
-      if ('side' in request && request.side) select(request.side)
-      if (suggestion && !next.calibration && !next.zones && !next.live) {
-        update(suggestion)
-        if (session) setTrial({ side: session.side, both: !!trial && trial.side !== session.side })
-      }
-    } catch (err) {
-      setError(String(err))
-      setPollCycle(cycle => cycle + 1)
-    } finally {
+  const guideBlocked = !desktop || view.live || busy || syncing || !!resizing || needsPreview
+  const epoch = view.preview_epoch
+  const changeGuide = useCallback(
+    async (
+      request: { side: Edge | null } | { options: Zones | null },
+      suggestion?: Settings,
+      keepError = false
+    ) => {
+      if (guideBlocked) return
+      setBusy(true)
+      if (!keepError) setError('')
       version.current++
-      setBusy(false)
-    }
-  }
+      try {
+        const deadline = Date.now() + previewTimeout
+        const command = 'side' in request ? 'calibrate' : 'preview_zones'
+        const reply = invoke<Snapshot>(command, { ...request, epoch, deadline })
+        const result = await previewReply(
+          reply.then(receipt => {
+            if (!suggestion) return readSnapshot()
+            // Try closes the native session. Adopt its receipt without requiring a
+            // second read, while honoring a newer session already seen by polling.
+            return latestReceipt(receipt)
+          })
+        )
+        const next = displaySnapshot(result)
+        setOffline(false)
+        if (next.preview_epoch !== epoch + 1) return
+        if ('side' in request && request.side) select(request.side)
+        if (suggestion && !next.calibration && !next.zones && !next.live) {
+          update(suggestion)
+          if (session) setTrial({ side: session.side, both: !!trial && trial.side !== session.side })
+        }
+      } catch (err) {
+        setError(String(err))
+        setPollCycle(cycle => cycle + 1)
+      } finally {
+        version.current++
+        setBusy(false)
+      }
+    },
+    [guideBlocked, epoch, readSnapshot, latestReceipt, displaySnapshot, update, session, trial]
+  )
+  const startCalibration = useCallback(() => changeGuide({ side: selected }), [changeGuide, selected])
 
   function calibrate(side: Edge | null, suggestion?: Settings) {
     return changeGuide({ side }, suggestion)
@@ -467,7 +494,7 @@ function App() {
             <Controls
               {...controls}
               waiting={waiting}
-              calibrate={desktop && !view.live ? () => calibrate(selected) : undefined}
+              calibrate={desktop && !view.live ? startCalibration : undefined}
             />
           )}
         </>
