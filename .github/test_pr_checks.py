@@ -23,8 +23,8 @@ class PullRequestChecks(unittest.TestCase):
             self.assertIn("windows", select_checks([path], has_nix=False))
 
     def test_languages_are_independent_and_mixed_changes_take_the_union(self):
-        rust = {"windows", "linux", "nix_build", "rustfmt", "rust_scan", "spelling"}
-        web = {"windows", "linux", "nix_build", "javascript", "frontend", "spelling"}
+        rust = {"windows", "macos", "linux", "nix_build", "rustfmt", "rust_scan", "spelling"}
+        web = {"windows", "macos", "linux", "nix_build", "javascript", "frontend", "spelling"}
         python = {"windows", "python", "python_scan", "spelling"}
         paths = ["src-tauri/src/main.rs", "frontend/main.tsx", "tests-web/desktop_ui.py"]
         for path, expected in zip(paths, [rust, web, python], strict=True):
@@ -44,6 +44,7 @@ class PullRequestChecks(unittest.TestCase):
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
             "linux": {"linux", "nix_build"},
+            "macos": {"macos"},
             "dependencies": {"npm_audit", "cargo_audit"},
             "quality": {"frontend", "python", "rustfmt", "markdown", "nix"},
         }.items():
@@ -56,7 +57,7 @@ class PullRequestChecks(unittest.TestCase):
             self.assertTrue({"ipc", "windows"} <= selected)
         self.assertNotIn("ipc", select_checks(["frontend/main.tsx"], has_nix=True))
 
-    def test_shared_inputs_rebuild_both_linux_packages_and_windows(self):
+    def test_shared_inputs_rebuild_all_desktop_targets(self):
         for path in (
             "src-tauri/src/replay.rs",
             "src-tauri/build.rs",
@@ -70,11 +71,19 @@ class PullRequestChecks(unittest.TestCase):
             "THIRD-PARTY-NOTICES.txt",
         ):
             with self.subTest(path=path):
-                self.assertTrue({"windows", "linux", "nix_build"} <= select_checks([path], has_nix=True))
+                self.assertTrue(
+                    {"windows", "macos", "linux", "nix_build"} <= select_checks([path], has_nix=True)
+                )
+
+    def test_simulated_preview_and_mac_only_changes(self):
+        desktop = {"windows", "linux", "nix_build", "macos"}
+        jobs = select_checks(["src-tauri/src/simulated.rs"], has_nix=True)
+        self.assertEqual(jobs & desktop, {"linux", "nix_build", "macos"})
+        for path in ("src-tauri/tauri.macos.conf.json", "src-tauri/examples/macos_preview.rs"):
+            self.assertEqual(select_checks([path], has_nix=False) & desktop, {"macos"})
 
     def test_platform_specific_changes_skip_unrelated_builds(self):
         for path in (
-            "src-tauri/src/linux.rs",
             "src-tauri/tauri.linux.conf.json",
             ".github/linux_preview.py",
             ".github/test_linux_preview.py",
@@ -82,7 +91,7 @@ class PullRequestChecks(unittest.TestCase):
             with self.subTest(path=path):
                 jobs = select_checks([path], has_nix=True)
                 self.assertTrue({"linux", "nix_build"} <= jobs)
-                self.assertNotIn("windows", jobs)
+                self.assertFalse({"windows", "macos"} & jobs)
         for path in (
             "benchmarks/ipc/native/main.rs",
             "src-tauri/src/input.rs",
@@ -93,7 +102,7 @@ class PullRequestChecks(unittest.TestCase):
             with self.subTest(path=path):
                 jobs = select_checks([path], has_nix=True)
                 self.assertIn("windows", jobs)
-                self.assertFalse({"linux", "nix_build"} & jobs)
+                self.assertFalse({"linux", "nix_build", "macos"} & jobs)
 
     def test_audit_checks_run_when_the_advisory_policy_or_its_tests_change(self):
         for path in (".github/audit_cargo.py", ".github/test_audit_cargo.py"):
@@ -128,7 +137,9 @@ class PullRequestChecks(unittest.TestCase):
             plan = json.loads(out.read_text().removeprefix("checks="))
             self.assertEqual(set(plan), ALL)
             enabled = {name for name, run in plan.items() if run}
-            self.assertEqual(enabled, {"rust_scan", "windows", "linux", "rustfmt", "markdown", "spelling"})
+            self.assertEqual(
+                enabled, {"rust_scan", "windows", "linux", "macos", "rustfmt", "markdown", "spelling"}
+            )
             self.assertIn("2 changed paths", summary.read_text())
             self.assertNotIn("old.rs", summary.read_text())
 

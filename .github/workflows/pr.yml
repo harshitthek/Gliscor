@@ -2,7 +2,8 @@ name: Pull request checks
 
 on:
   pull_request:
-    branches: [main]
+    # Run the same checks when a PR builds on an unmerged feature branch.
+    branches: [main, 'feat/**']
 
 permissions:
   contents: read
@@ -52,6 +53,13 @@ jobs:
     name: Linux Preview
     needs: changes
     uses: ./.github/workflows/linux.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}
+
+  macos:
+    name: macOS Preview
+    needs: changes
+    uses: ./.github/workflows/macos.yml
     with:
       checks: ${{ needs.changes.outputs.checks }}
 

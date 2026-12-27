@@ -1,0 +1,72 @@
+name: macOS Preview
+
+on:
+  workflow_call:
+    inputs:
+      checks:
+        type: string
+        required: true
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').macos
+    name: Apple Silicon app and WKWebView replay
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - name: Build and inspect Gliscor.app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run tauri -- icon frontend/mark.svg
+          npm run tauri -- build --bundles app -- --locked
+          app=src-tauri/target/release/bundle/macos/Gliscor.app/Contents
+          plutil -lint "$app/Info.plist"
+          binary=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
+          icon=$(plutil -extract CFBundleIconFile raw "$app/Info.plist")
+          test -x "$app/MacOS/$binary"
+          lipo "$app/MacOS/$binary" -verify_arch arm64
+          test -s "$app/Resources/${icon%.icns}.icns"
+          cmp LICENSE "$app/Resources/LICENSE"
+          cmp THIRD-PARTY-NOTICES.txt "$app/Resources/THIRD-PARTY-NOTICES.txt"
+      - name: Lint and test the shared recognizer and Preview
+        working-directory: src-tauri
+        run: |
+          cargo clippy --release --locked --all-targets --features tauri/custom-protocol -- \
+            -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
+          cargo test --release --locked --features tauri/custom-protocol
+      - name: Open the WKWebView check twice and require a fresh Preview each time
+        working-directory: src-tauri
+        run: |
+          cargo build --release --locked --features tauri/custom-protocol --example macos_preview
+          python3 - <<'PY'
+          import subprocess
+          for launch in (1, 2):
+              result = subprocess.run(["target/release/examples/macos_preview"], check=True,
+                                      stdout=subprocess.PIPE, text=True, timeout=75)
+              print(f"Launch {launch}", result.stdout)
+              if "Gliscor WKWebView replay passed" not in result.stdout.splitlines():
+                  raise SystemExit("Preview exited before both replays finished")
+          PY
