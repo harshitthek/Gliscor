@@ -135,6 +135,206 @@ class DesktopUI(unittest.TestCase):
     def button(self, name):
         return self.page.get_by_role("button", name=name, exact=True)
 
+    def open_linux(self, setup=""):
+        self.page.add_init_script(
+            """
+        window.isTauri = true;
+        window.__GLISCOR_REPLAY__ = true;
+        window.calls = [];
+        window.trial = ({side, tuning}) => ({
+          x: side === 'left' ? 0.06 : 0.94,
+          levels: Array.from({length: 31}, (_, i) => 50 + (tuning.reverse ? -i : i))
+        });
+        window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
+          calls.push([cmd, args]);
+          if (cmd !== 'replay_swipe') throw Error(cmd);
+          return trial(args);
+        }};
+        """
+            + setup
+        )
+        self.page.goto(ORIGIN)
+        expect(self.page.locator(".status")).to_have_text("Simulated Preview")
+        self.levels = self.page.locator(".channel output")
+        return self.button("Replay swipe")
+
+    def test_linux_uses_one_request_and_never_polls_or_writes(self):
+        self.page.set_viewport_size({"width": 640, "height": 490})
+        play = self.open_linux()
+        expect(self.button("Live")).to_have_count(0)
+        expect(self.button("Windows settings")).to_have_count(0)
+        self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        self.button("About Gliscor").click()
+        self.assertNotIn("Windows", " ".join(self.page.locator("dialog p").all_text_contents()))
+        self.button("Close").click()
+        self.assertEqual(self.page.evaluate("calls"), [])
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        expect(play).to_be_enabled()
+        expect(self.page.locator(".contact")).to_have_count(0)
+        self.page.wait_for_timeout(160)
+        self.assertEqual(
+            self.page.evaluate("calls"),
+            [
+                [
+                    "replay_swipe",
+                    {
+                        "side": "left",
+                        "tuning": {"action": "volume", "sensitivity": 3, "reverse": False, "width": 12},
+                    },
+                ]
+            ],
+        )
+
+    def test_linux_reduced_motion_uses_right_edge_settings_and_skips_intermediate_frames(self):
+        self.page.emulate_media(reduced_motion="reduce")
+        play = self.open_linux()
+        self.button("Right edge").click()
+        self.page.get_by_label("Right edge", exact=True).select_option("off")
+        expect(play).to_be_disabled()
+        self.page.get_by_label("Right edge", exact=True).select_option("brightness")
+        self.page.get_by_role("switch").click()
+        self.page.evaluate("""() => {
+          window.moving = false;
+          new MutationObserver(() => { if (document.querySelector('.contact')) moving = true; })
+            .observe(document.body, {subtree: true, childList: true});
+        }""")
+        play.click()
+        expect(self.levels).to_have_text(["50%", "20%"])
+        self.assertFalse(self.page.evaluate("moving"))
+        self.assertEqual(self.page.evaluate("calls[0][1].side"), "right")
+        self.assertTrue(self.page.evaluate("calls[0][1].tuning.reverse"))
+
+    def test_linux_hidden_window_ignores_an_old_reply_after_retry(self):
+        play = self.open_linux("""
+        window.normalTrial = trial;
+        window.trial = () => new Promise(resolve => window.complete = resolve);
+        """)
+        play.click()
+        self.page.wait_for_function("typeof complete === 'function'")
+        expect(play).to_be_disabled()
+        self.page.evaluate("""() => {
+          Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+          document.dispatchEvent(new Event('visibilitychange'));
+          delete document.hidden;
+          window.trial = normalTrial;
+        }""")
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        self.page.evaluate("complete({x: .06, levels: [50, ...Array(30).fill(0)]})")
+        self.page.wait_for_timeout(120)
+        expect(self.levels).to_have_text(["80%", "50%"])
+        self.assertEqual(self.page.evaluate("calls.length"), 2)
+
+    def test_linux_hide_discards_a_drag_even_when_mouse_up_never_arrives(self):
+        play = self.open_linux()
+        pad = self.page.locator(".pad")
+        box = pad.bounding_box()
+        if box is None:
+            self.fail("Touchpad is hidden")
+        x = box["x"] + 0.05 * box["width"]
+        mouse = self.page.mouse
+        mouse.move(x, box["y"] + 0.75 * box["height"])
+        mouse.down()
+        mouse.move(x, box["y"] + 0.60 * box["height"])
+        expect(self.levels).to_have_text(["58%", "50%"])
+        expect(play).to_be_disabled()
+        self.page.evaluate("""() => {
+          Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+          document.dispatchEvent(new Event('visibilitychange'));
+          delete document.hidden;
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        expect(play).to_be_enabled()
+        mouse.move(x, box["y"] + 0.25 * box["height"])
+        expect(pad.locator(".contact")).to_have_count(0)
+        expect(self.levels).to_have_text(["58%", "50%"])
+        mouse.up()
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        self.assertEqual(self.page.evaluate("calls.length"), 1)
+
+    def test_linux_rejects_wrong_strip_and_wrong_start_before_rendering(self):
+        self.page.emulate_media(reduced_motion="reduce")
+        play = self.open_linux("window.good = trial;")
+        for side, x, start in [
+            ("Left", 0.94, 50),
+            ("Left", 0.13, 50),
+            ("Left", 0.06, 0),
+            ("Right", 0.06, 50),
+            ("Right", 0.94, 19),
+        ]:
+            with self.subTest(side=side, x=x, start=start):
+                self.button(side + " edge").click()
+                self.page.evaluate(
+                    """([x, start]) => {
+                    window.trial = () => ({x, levels: [start, ...Array(30).fill(99)]});
+                }""",
+                    [x, start],
+                )
+                play.click()
+                expect(self.page.locator(".note")).to_contain_text("replay failed")
+                expect(play).to_be_enabled()
+                expect(self.levels).to_have_text(["50%", "50%"])
+        self.page.evaluate("window.trial = good; undefined")
+        play.click()
+        expect(self.levels).to_have_text(["50%", "80%"])
+
+    def test_linux_bad_or_missing_replies_unlock_replay(self):
+        play = self.open_linux("""
+        window.good = trial;
+        window.trial = () => ({x: 0, levels: []});
+        """)
+        for trial in ["() => ({x: 0, levels: []})", "() => new Promise(() => {})"]:
+            self.page.evaluate("window.trial = " + trial + "; undefined")
+            play.click()
+            expect(self.page.locator(".note")).to_contain_text("replay failed", timeout=8000)
+            expect(play).to_be_enabled()
+            expect(self.levels).to_have_text(["50%", "50%"])
+        self.page.evaluate("window.trial = good; undefined")
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        expect(self.page.locator(".note.error")).to_have_count(0)
+
+    def test_linux_hide_during_motion_cancels_the_next_frame_and_releases_the_controls(self):
+        play = self.open_linux("""
+        const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+        const frames = new Map();
+        let id = 0;
+        window.requestAnimationFrame = callback => { frames.set(++id, callback); return id };
+        window.cancelAnimationFrame = handle => frames.delete(handle);
+        window.tick = time => {
+          const current = [...frames.values()];
+          frames.clear();
+          for (const callback of current) callback(time);
+          return current.length;
+        };
+        window.pendingFrames = () => frames.size;
+        window.restoreClock = () => {
+          window.requestAnimationFrame = request;
+          window.cancelAnimationFrame = cancel;
+        };
+        """)
+        # Keep Playwright's own polling independent of the clock under test.
+        self.page.evaluate("document.querySelector('header .key').click()")
+        self.page.wait_for_function("pendingFrames() === 1", polling=10)
+        self.assertEqual(self.page.evaluate("tick(0)"), 1)
+        self.page.wait_for_function("document.querySelector('.contact') && pendingFrames() === 1", polling=10)
+        self.page.evaluate("""() => {
+          Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+          document.dispatchEvent(new Event('visibilitychange'));
+          delete document.hidden;
+        }""")
+        self.page.wait_for_function("!document.querySelector('header .key').disabled", polling=10)
+        self.assertEqual(self.page.evaluate("tick(240)"), 0)
+        self.page.evaluate("restoreClock()")
+        expect(play).to_be_enabled()
+        expect(self.page.locator(".contact")).to_have_count(0)
+        expect(self.levels).to_have_text(["50%", "50%"])
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        self.assertEqual(self.page.evaluate("calls.length"), 2)
+
     def in_preview(self, scale=1):
         self.page.close()
         self.page = self.browser.new_page(viewport={"width": 640, "height": 490}, device_scale_factor=scale)

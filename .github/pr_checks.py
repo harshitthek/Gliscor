@@ -7,10 +7,22 @@ from pathlib import Path
 
 QUALITY = {"frontend", "markdown", "python", "rustfmt", "spelling", "nix"}
 SCANS = {"actions", "javascript", "python_scan", "rust_scan"}
-ALL = QUALITY | SCANS | {"windows", "ipc", "npm_audit", "cargo_audit"}
+LINUX = {"linux", "nix_build"}
+DESKTOP = LINUX | {"windows"}
+ALL = QUALITY | SCANS | DESKTOP | {"ipc", "npm_audit", "cargo_audit"}
 APP_NPM = {"package.json", "package-lock.json"}
 TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
 CARGO = {"src-tauri/Cargo.toml", "src-tauri/Cargo.lock"}
+LINUX_ONLY = {"src-tauri/src/linux.rs", "src-tauri/tauri.linux.conf.json"}
+WINDOWS_ONLY = {
+    "src-tauri/src/config.rs",
+    "src-tauri/src/desktop.rs",
+    "src-tauri/src/input.rs",
+    "src-tauri/src/lifecycle.rs",
+    "src-tauri/src/output.rs",
+    "src-tauri/src/runtime.rs",
+    "src-tauri/src/snapshots.rs",
+}
 
 # Files outside the source directories that affect the portable app or its checks.
 PACKAGING = {
@@ -34,6 +46,7 @@ def checks_for(path: str) -> set[str]:
         workflows = {
             "labels.yml": {"python"},
             "windows.yml": {"windows", "ipc"},
+            "linux.yml": LINUX,
             "dependencies.yml": {"npm_audit", "cargo_audit"},
             "quality.yml": QUALITY,
             "codeql.yml": SCANS,
@@ -42,13 +55,15 @@ def checks_for(path: str) -> set[str]:
     if path.endswith(".md"):
         return {"markdown", "windows"} if path in PACKAGING else {"markdown"}
     if path.endswith(".nix"):
-        return {"nix"}
+        return {"nix", "nix_build"}
     if path in APP_NPM:
-        return {"npm_audit", "frontend", "javascript", "windows"}
+        return DESKTOP | {"npm_audit", "frontend", "javascript"}
     if path in TOOLS_NPM:
         return {"npm_audit", "frontend", "javascript", "markdown"}
     if path in CARGO:
-        return {"cargo_audit", "rust_scan", "rustfmt", "windows"}
+        return DESKTOP | {"cargo_audit", "rust_scan", "rustfmt"}
+    if path in {".github/linux_preview.py", ".github/test_linux_preview.py"}:
+        return LINUX | {"python", "python_scan"}
     if path == "rustfmt.toml":
         return {"rustfmt"}
     if path in {".github/pr_labels.py", ".github/test_pr_labels.py"}:
@@ -61,13 +76,25 @@ def checks_for(path: str) -> set[str]:
         return {"frontend"}
     if path.startswith("tools/quality/"):
         return {"frontend", "javascript"}
+    if path in {"LICENSE", "THIRD-PARTY-NOTICES.txt"}:
+        return DESKTOP
     if path in PACKAGING:
         return {"windows", "python", "python_scan"} if path.endswith(".py") else {"windows"}
     if (
         path.startswith(("frontend/", "tests-web/", "benchmarks/ipc/", "src-tauri/"))
         or path == "tsconfig.json"
     ):
-        jobs = {"windows"}
+        jobs = DESKTOP.copy()
+        if path in LINUX_ONLY:
+            jobs.discard("windows")
+        elif (
+            path in WINDOWS_ONLY
+            or path.startswith(
+                ("src-tauri/src/input/", "src-tauri/src/output/", "src-tauri/src/runtime/", "benchmarks/ipc/")
+            )
+            or (path.startswith("tests-web/") and path != "tests-web/swipes.json")
+        ):
+            jobs = {"windows"}
         if path.startswith("benchmarks/ipc/"):
             jobs.add("ipc")
         if path.endswith(".py"):
@@ -101,7 +128,7 @@ def select_checks(paths: list[str], *, has_nix: bool) -> set[str]:
         }:
             selected.add("spelling")
     if not has_nix:
-        selected.discard("nix")
+        selected.difference_update({"nix", "nix_build"})
     return selected
 
 

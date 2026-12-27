@@ -17,14 +17,14 @@ class PullRequestChecks(unittest.TestCase):
             self.assertEqual(select_checks(paths, has_nix=True), set())
 
     def test_docs_skip_build_but_packaged_help_requires_it(self):
-        paths = ["README.md", "benchmarks/ipc/README.md", "docs/testing.md"]
+        paths = ["README.md", "benchmarks/ipc/README.md", "docs/testing.md", "docs/linux.md"]
         self.assertEqual(select_checks(paths, has_nix=True), {"markdown", "spelling"})
         for path in ("docs/portable.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"):
             self.assertIn("windows", select_checks([path], has_nix=False))
 
     def test_languages_are_independent_and_mixed_changes_take_the_union(self):
-        rust = {"windows", "rustfmt", "rust_scan", "spelling"}
-        web = {"windows", "javascript", "frontend", "spelling"}
+        rust = {"windows", "linux", "nix_build", "rustfmt", "rust_scan", "spelling"}
+        web = {"windows", "linux", "nix_build", "javascript", "frontend", "spelling"}
         python = {"windows", "python", "python_scan", "spelling"}
         paths = ["src-tauri/src/main.rs", "frontend/main.tsx", "tests-web/desktop_ui.py"]
         for path, expected in zip(paths, [rust, web, python], strict=True):
@@ -43,6 +43,7 @@ class PullRequestChecks(unittest.TestCase):
         for name, jobs in {
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
+            "linux": {"linux", "nix_build"},
             "dependencies": {"npm_audit", "cargo_audit"},
             "quality": {"frontend", "python", "rustfmt", "markdown", "nix"},
         }.items():
@@ -55,13 +56,52 @@ class PullRequestChecks(unittest.TestCase):
             self.assertTrue({"ipc", "windows"} <= selected)
         self.assertNotIn("ipc", select_checks(["frontend/main.tsx"], has_nix=True))
 
+    def test_shared_inputs_rebuild_both_linux_packages_and_windows(self):
+        for path in (
+            "src-tauri/src/replay.rs",
+            "src-tauri/build.rs",
+            "src-tauri/Cargo.lock",
+            "src-tauri/tauri.conf.json",
+            "tests-web/swipes.json",
+            "frontend/mark.svg",
+            "package-lock.json",
+            "tsconfig.json",
+            "LICENSE",
+            "THIRD-PARTY-NOTICES.txt",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue({"windows", "linux", "nix_build"} <= select_checks([path], has_nix=True))
+
+    def test_platform_specific_changes_skip_unrelated_builds(self):
+        for path in (
+            "src-tauri/src/linux.rs",
+            "src-tauri/tauri.linux.conf.json",
+            ".github/linux_preview.py",
+            ".github/test_linux_preview.py",
+        ):
+            with self.subTest(path=path):
+                jobs = select_checks([path], has_nix=True)
+                self.assertTrue({"linux", "nix_build"} <= jobs)
+                self.assertNotIn("windows", jobs)
+        for path in (
+            "benchmarks/ipc/native/main.rs",
+            "src-tauri/src/input.rs",
+            "src-tauri/src/output/audio.rs",
+            "tests-web/desktop_ui.py",
+            "docs/portable.md",
+        ):
+            with self.subTest(path=path):
+                jobs = select_checks([path], has_nix=True)
+                self.assertIn("windows", jobs)
+                self.assertFalse({"linux", "nix_build"} & jobs)
+
     def test_router_changes_and_unknown_files_default_to_full_coverage(self):
         for path in (".github/pr_checks.py", ".github/workflows/pr.yml", "unknown/build.conf"):
             self.assertEqual(select_checks([path], has_nix=True), ALL)
-            self.assertEqual(select_checks([path], has_nix=False), ALL - {"nix"})
+            self.assertEqual(select_checks([path], has_nix=False), ALL - {"nix", "nix_build"})
 
     def test_nix_requires_a_remaining_source(self):
-        self.assertEqual(select_checks(["default.nix"], has_nix=True), {"nix", "spelling"})
+        self.assertEqual(select_checks(["default.nix"], has_nix=True), {"nix", "nix_build", "spelling"})
         self.assertEqual(select_checks(["default.nix"], has_nix=False), {"spelling"})
 
     def test_merge_diff_accounts_for_both_sides_of_renames_and_embedded_newlines(self):
@@ -82,7 +122,7 @@ class PullRequestChecks(unittest.TestCase):
             plan = json.loads(out.read_text().removeprefix("checks="))
             self.assertEqual(set(plan), ALL)
             enabled = {name for name, run in plan.items() if run}
-            self.assertEqual(enabled, {"rust_scan", "windows", "rustfmt", "markdown", "spelling"})
+            self.assertEqual(enabled, {"rust_scan", "windows", "linux", "rustfmt", "markdown", "spelling"})
             self.assertIn("2 changed paths", summary.read_text())
             self.assertNotIn("old.rs", summary.read_text())
 

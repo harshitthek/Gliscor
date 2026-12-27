@@ -48,6 +48,13 @@ jobs:
     with:
       checks: ${{ needs.changes.outputs.checks }}
 
+  linux:
+    name: Linux Preview
+    needs: changes
+    uses: ./.github/workflows/linux.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}
+
   quality:
     name: Quality
     needs: changes

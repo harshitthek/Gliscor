@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm"],
+    "category": "Utility",
+    "license": "LicenseRef-Gliscor",
+    "shortDescription": "Simulate touchpad swipes in Gliscor Preview",
+    "longDescription": "Compare edge widths, sensitivity and direction using simulated swipes. No physical touchpad or system controls are required.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/doc/gliscor/copyright": "../LICENSE",
+          "/usr/share/doc/gliscor/THIRD-PARTY-NOTICES.txt": "../THIRD-PARTY-NOTICES.txt"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/licenses/gliscor/LICENSE": "../LICENSE",
+          "/usr/share/licenses/gliscor/THIRD-PARTY-NOTICES.txt": "../THIRD-PARTY-NOTICES.txt"
+        }
+      }
+    }
+  }
+}

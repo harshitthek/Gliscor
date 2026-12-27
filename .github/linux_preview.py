@@ -1,0 +1,239 @@
+"""Run the packaged Preview under WebKitGTK and check its process tree."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+def driver(method, path, data=None):
+    request = Request(
+        "http://127.0.0.1:4444" + path,
+        method=method,
+        data=None if data is None else json.dumps(data).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            return json.load(response)["value"]
+    except HTTPError as error:
+        raise RuntimeError(error.read().decode()) from error
+
+
+def wait_for(check, description):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if result := check():
+            return result
+        time.sleep(0.1)
+    raise TimeoutError(description)
+
+
+def descendants(parent: int, proc: Path) -> set[int]:
+    processes = {parent}
+    pending = [parent]
+    while pending:
+        process = proc / str(pending.pop())
+        for children in process.glob("task/*/children"):
+            try:
+                for child in map(int, children.read_text().split()):
+                    if child not in processes:
+                        processes.add(child)
+                        pending.append(child)
+            except (FileNotFoundError, ProcessLookupError):
+                continue  # Threads can exit between enumeration and read.
+    return processes - {parent}
+
+
+def report_usage(parent: int, label: str, proc: Path = Path("/proc")) -> set[int]:
+    processes = descendants(parent, proc)
+    pss: dict[int, int] = {}
+    for pid in sorted(processes):
+        process = proc / str(pid)
+        try:
+            for fd in (process / "fd").iterdir():
+                try:
+                    if str(fd.readlink()).startswith("/dev/input/"):
+                        raise RuntimeError(f"Unexpected input device on {fd}")
+                except FileNotFoundError:
+                    continue  # A single closed descriptor must not skip the memory sample.
+        except (FileNotFoundError, PermissionError, ProcessLookupError) as error:
+            print("Incomplete descriptor check", error)
+        try:
+            for line in (process / "smaps_rollup").read_text().splitlines():
+                if line.startswith("Pss:"):
+                    pss[pid] = int(line.split()[1])
+                    break
+            else:
+                print(f"No PSS field for {pid}")
+        except (FileNotFoundError, PermissionError, ProcessLookupError) as error:
+            print("Incomplete process sample", error)
+    if not pss:
+        raise RuntimeError("No process memory sample")
+    print(f"{label} PSS {sum(pss.values()) / 1024:.1f} MiB, sampled {len(pss)}/{len(processes)} processes")
+    return processes
+
+
+def check_exit(parent: int, observed: set[int], proc: Path = Path("/proc")) -> None:
+    # Include helpers that were reparented when the window closed.
+    for _ in range(100):
+        observed.update(descendants(parent, proc))
+        remaining = {pid for pid in observed if (proc / str(pid)).exists()}
+        if not remaining:
+            print("No observed Gliscor or WebKit processes remain")
+            return
+        time.sleep(0.1)
+    raise RuntimeError(f"Processes still present after closing Preview: {sorted(remaining)}")
+
+
+def click(session: str, selector: str) -> None:
+    # Element Click uses the driver's hit test. A DOM click can bypass a hidden or covered control.
+    element = driver("POST", session + "/element", {"using": "css selector", "value": selector})
+    handle = element["element-6066-11e4-a52e-4f735466cecf"]
+    driver("POST", f"{session}/element/{handle}/click", {})
+
+
+def check_preview(session: str, parent: int) -> set[int]:
+    def execute(script):
+        return driver("POST", session + "/execute/sync", {"script": script, "args": []})
+
+    wait_for(
+        lambda: execute("return document.querySelector('.status')?.textContent === 'Simulated Preview'"),
+        "The Linux window did not load the replay UI",
+    )
+    levels = """
+        if (document.querySelector('header .key').disabled || document.querySelector('.contact')) return null;
+        return [...document.querySelectorAll('.channel output')].map(el => el.textContent);
+    """
+    if execute(levels) != ["50%", "50%"]:
+        raise RuntimeError("Expected both simulated levels to start at 50%")
+    time.sleep(2)
+    observed = report_usage(parent, "Fresh launch")
+    start = time.monotonic()
+    for index in range(50):
+        # Alternate targets so a lost click cannot pass with the previous result.
+        expected = 20 if index % 2 else 80
+        if index:
+            click(session, ".direction input")
+        if index < 3:
+            # Return to the original dimensions before comparing memory.
+            width, height = (640, 490) if index == 1 else (920, 630)
+            driver("POST", session + "/window/rect", {"width": width, "height": height})
+            wait_for(
+                lambda: execute(f"return innerWidth === {width} && innerHeight === {height}"),
+                f"WebKit did not resize to {width} by {height}",
+            )
+        ready = execute("""
+          const play = document.querySelector('header .key');
+          const rect = play.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return !play.disabled && !document.querySelector('.mode, [aria-label="Windows settings"]') &&
+            play.contains(hit) && getComputedStyle(play).opacity !== '0' &&
+            rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth;
+        """)
+        if not ready:
+            raise RuntimeError("Replay is inaccessible or Live is exposed")
+        click(session, "header .key")
+        wait_for(
+            lambda: execute(levels) == [f"{expected}%", "50%"],
+            f"Replay {index + 1} did not finish at {expected}% and 50% with the contact cleared",
+        )
+        if index < 2:
+            print(f"Replay passed at {width} by {height}")
+    print(f"50 replays in {time.monotonic() - start:.1f}s including driver and resize time")
+    time.sleep(2)
+    return observed | report_usage(parent, "After 50 swipes")
+
+
+def check_native_close(binary: Path) -> None:
+    # The driver can kill its application when the last window closes. Start a
+    # separate process and require it to exit cleanly on a window manager request.
+    with subprocess.Popen([str(binary)]) as app:
+
+        def window_id() -> str | None:
+            if app.poll() is not None:
+                raise RuntimeError(f"Preview exited before the close request: {app.returncode}")
+            listing = subprocess.run(["wmctrl", "-lp"], capture_output=True, text=True, timeout=5)
+            if listing.returncode:
+                return None  # An empty X display may not have a client list yet.
+            for row in listing.stdout.splitlines():
+                fields = row.split(maxsplit=4)
+                if len(fields) == 5 and fields[2] == str(app.pid) and fields[4] == "Gliscor":
+                    return fields[0]
+            return None
+
+        try:
+            window = wait_for(window_id, "Could not find the Gliscor window for the launched process")
+            helpers = descendants(app.pid, Path("/proc"))
+            subprocess.run(["wmctrl", "-i", "-c", window], check=True, timeout=5)
+            status = app.wait(timeout=10)
+            if status != 0:
+                raise RuntimeError(f"Gliscor exited with status {status} after a normal close request")
+            check_exit(app.pid, helpers)
+            print("Standalone Preview exited normally")
+        finally:
+            # On timeout, preserve the failure and clean up only our own test process.
+            if app.poll() is None:
+                app.kill()
+
+
+def main(binary: Path) -> None:
+    # Path("./gliscor") loses the prefix. Avoid a PATH lookup on the standalone run.
+    binary = binary.resolve(strict=True)
+
+    def ready():
+        if process.poll() is not None:
+            raise RuntimeError("WebKitWebDriver exited")
+        try:
+            return driver("GET", "/status")["ready"]
+        except URLError:
+            return False
+
+    process = subprocess.Popen(
+        ["WebKitWebDriver", "--host=127.0.0.1", "--port=4444"],
+        env={**os.environ, "TAURI_WEBVIEW_AUTOMATION": "true"},
+    )
+    try:
+        wait_for(ready, "WebKitWebDriver did not start")
+        result = driver(
+            "POST",
+            "/session",
+            {
+                "capabilities": {
+                    "alwaysMatch": {"webkitgtk:browserOptions": {"binary": str(binary), "args": []}}
+                }
+            },
+        )
+        session = "/session/" + result["sessionId"]
+        try:
+            observed = check_preview(session, process.pid)
+        finally:
+            driver("DELETE", session)
+        check_exit(process.pid, observed)
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+    # Start the window manager only after the exact-size WebDriver checks.
+    with subprocess.Popen(["openbox", "--sm-disable"]) as manager:
+        try:
+
+            def ready_wm() -> bool:
+                if manager.poll() is not None:
+                    raise RuntimeError("Openbox failed to start")
+                return subprocess.run(["wmctrl", "-m"], capture_output=True, timeout=5).returncode == 0
+
+            wait_for(ready_wm, "Openbox did not become ready")
+            check_native_close(binary)
+        finally:
+            manager.terminate()
+            manager.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

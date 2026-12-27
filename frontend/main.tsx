@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { CircleAlert, RotateCcw, Settings2, X } from 'lucide-react'
+import { CircleAlert, Play, RotateCcw, Settings2, X } from 'lucide-react'
 import { Preferences } from './preferences'
 import {
   defaults,
+  demoEdge,
   emptyZones,
   initial,
   sameSettings,
@@ -21,7 +22,8 @@ import emblem from './mark.svg'
 import notices from '../THIRD-PARTY-NOTICES.txt?raw'
 import './style.css'
 
-const desktop = isTauri()
+const simulated = isTauri() && '__GLISCOR_REPLAY__' in window
+const desktop = isTauri() && !simulated
 const previewTimeout = 4000
 type DisplayedRead = { sequence: number; data: Snapshot; revision?: number }
 
@@ -236,11 +238,83 @@ function App() {
     : previewError ||
       error ||
       (view.recovery ? 'Saved settings unavailable. Using Preview.' : view.command_error || view.error)
-  const status = !desktop ? 'Mouse demo' : offline ? 'Disconnected' : view.status
+  const status = simulated
+    ? 'Simulated Preview'
+    : !desktop
+      ? 'Mouse demo'
+      : offline
+        ? 'Disconnected'
+        : view.status
   const connected = desktop && !offline && view.status === 'Touchpad connected'
   const locked = busy || !ready || offline
   const waiting = locked || !!resizing || syncing || needsPreview || inGuide
   const settings = pending ?? view.settings
+  useEffect(() => {
+    if (!simulated || !busy) return
+    const tuning = settings[selected]
+    const action = tuning.action
+    let cancelled = false
+    let frame = 0
+    function stop() {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      setView(prev => ({ ...prev, touches: [], edge: null }))
+      setBusy(false)
+    }
+    function visibility() {
+      if (document.hidden) stop()
+    }
+    // A single short series per click. Slow displays skip samples instead of
+    // accumulating a queue of React updates or extending the gesture.
+    async function run() {
+      if (document.hidden || action === 'off') return stop()
+      try {
+        const { x, levels } = await previewReply(
+          invoke<{ x: number; levels: number[] }>('replay_swipe', { side: selected, tuning })
+        )
+        if (cancelled) return
+        if (
+          !Number.isFinite(x) ||
+          demoEdge(x, settings) !== selected ||
+          !Array.isArray(levels) ||
+          levels.length !== 31 ||
+          levels[0] !== 50 ||
+          !levels.every(n => Number.isInteger(n) && n >= 0 && n <= 100)
+        )
+          throw Error()
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+        let start: number | undefined
+        let previous = -1
+        function draw(now: number) {
+          start ??= now
+          const index = reduce ? 30 : Math.min(30, Math.floor((now - start) / 16))
+          if (index !== previous) {
+            previous = index
+            setView(prev => ({
+              ...prev,
+              [action]: levels[index],
+              edge: selected,
+              touches: [{ id: 1, x, y: 0.75 - index / 60 }],
+            }))
+          }
+          if (index === 30) stop()
+          else frame = requestAnimationFrame(draw)
+        }
+        frame = requestAnimationFrame(draw)
+      } catch {
+        if (cancelled) return
+        setError('Swipe replay failed. Try again.')
+        stop()
+      }
+    }
+    document.addEventListener('visibilitychange', visibility)
+    void run()
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [busy, selected, settings])
   // Both displays must describe the same acknowledged rules. Live still
   // reports the saved settings while the user edits an unapplied draft.
   const holdNotice = offline
@@ -256,11 +330,15 @@ function App() {
       ? { ...view, hold_ready: false }
       : view
   const controls = { settings, update, locked: locked || !!resizing || inGuide, selected, select }
-  const tip = !desktop
-    ? 'Drag either strip to test it.'
-    : view.live
-      ? 'Swipes adjust Windows, even when minimized.'
-      : 'Slide a finger along either edge to try it.'
+  const tip = simulated
+    ? settings[selected].action === 'off'
+      ? 'Choose an action to replay this edge.'
+      : 'Drag a strip or replay an upward swipe from 50%. System levels stay unchanged.'
+    : !desktop
+      ? 'Drag either strip to test it.'
+      : view.live
+        ? 'Swipes adjust Windows, even when minimized.'
+        : 'Slide a finger along either edge to try it.'
   const hint = view.zones
     ? 'Keep zones to preview your draft. Done or Esc discards these edits.'
     : session
@@ -286,6 +364,20 @@ function App() {
           <i />
           {status}
         </span>
+        {simulated && (
+          <button
+            className="key"
+            disabled={waiting || !!view.touches.length || settings[selected].action === 'off'}
+            title={'Replay an upward swipe on the ' + selected + ' edge from 50%'}
+            onClick={() => {
+              setError('')
+              setBusy(true)
+            }}
+          >
+            <Play aria-hidden size={15} />
+            Replay swipe
+          </button>
+        )}
         {desktop && (
           <div className="mode" role="group" aria-label="System controls">
             <button
@@ -344,7 +436,7 @@ function App() {
             <Channel edge="left" view={view} {...controls} />
             <Surface
               view={display}
-              demo={!desktop}
+              demo={!desktop && !busy}
               change={setView}
               {...controls}
               locked={locked}
@@ -463,14 +555,31 @@ function App() {
             <X size={16} />
           </button>
         </div>
-        <p>
-          Start with one finger inside an edge and slide up or down. A click or a second finger cancels the
-          swipe until you lift. The pointer can still move.
-        </p>
-        <p>
-          <b>Preview</b> lets you try gestures without changing Windows. Choose <b>Live</b> to read and adjust
-          the default audio output and your laptop display. A dash means Windows hasn’t reported a level.
-        </p>
+        {simulated && (
+          <p>
+            Pick an edge and choose <b>Replay swipe</b> to compare settings. Each replay moves halfway up the
+            pad starting at 50%. You can also drag either strip with the mouse. Closing the window resets your
+            changes.
+          </p>
+        )}
+        {simulated && (
+          <p>
+            Linux Preview simulates touch. Gliscor does not read touchpad devices or change system levels.
+          </p>
+        )}
+        {desktop && (
+          <p>
+            Start with one finger inside an edge and slide up or down. A click or a second finger cancels the
+            swipe until you lift. The pointer can still move.
+          </p>
+        )}
+        {desktop && (
+          <p>
+            <b>Preview</b> lets you try gestures without changing Windows. Choose <b>Live</b> to read and
+            adjust the default audio output and your laptop display. A dash means Windows hasn’t reported a
+            level.
+          </p>
+        )}
         <p>
           Drag a boundary or select a side and use the arrow keys. Link copies the selected side’s tuning to
           both edges. Swap actions leaves the tuning in place.
@@ -488,10 +597,12 @@ function App() {
             the active app and playback controls go to the current Windows media session.
           </p>
         )}
-        <p>
-          Minimize Gliscor to keep it running. Switch back to Preview from the tray, or close the window to
-          quit. Windows settings can restore the previous mode at startup.
-        </p>
+        {desktop && (
+          <p>
+            Minimize Gliscor to keep it running. Switch back to Preview from the tray, or close the window to
+            quit. Windows settings can restore the previous mode at startup.
+          </p>
+        )}
         <details>
           <summary>Open source notices</summary>
           <pre>{notices}</pre>

@@ -16,7 +16,7 @@ Run commands from the repository root after [setting up the project](development
 | `npm run test:coverage` | The same suite with coverage for loaded `.ts` files under `frontend/`. CI requires 95% of lines and 90% of branches. A report with no measured lines fails. |
 | `npm run build` | TypeScript and the production frontend bundle |
 | `python -B .github/check_versions.py` | Package names and versions across manifests and lockfiles, using Python 3.11 or newer |
-| `python -B -m unittest discover -s .github -v` | Portable package checks with temporary files, including a swapped executable with a matching checksum |
+| `python -B -m unittest discover -s .github -v` | PR job selection, labels, Windows package verification and Linux process checks using a simulated process tree |
 | `python -B tests-web/desktop_ui.py` | Desktop interactions with simulated Tauri replies in headless Edge. Requires a current `dist/`, Python Playwright and Microsoft Edge. |
 | `git diff --check` | Whitespace errors in unstaged changes |
 
@@ -47,7 +47,9 @@ The [reader integration test](../src-tauri/tests/level_reader.rs) launches the e
 
 ## Replay without a touchpad
 
-The Ubuntu job runs `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets`.
+The Ubuntu checks job runs `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets`.
+The [Linux workflow](../.github/workflows/linux.yml) also builds the desktop feature
+and checks the [packaged app in WebKitGTK](linux.md#verification).
 The [replay tests](../src-tauri/src/replay/tests.rs) feed the same swipe fixtures
 to both edges and check starts in the center, interrupted contacts and report
 gaps around 250 ms. They also check that saved desktop preferences cannot
@@ -83,7 +85,8 @@ For keyboard regressions, the Edge tests emulate forced colors and reduced motio
 ## CI and security checks
 
 - [Pull request checks](../.github/workflows/pr.yml) compares the proposed merge with its first parent. The **Select checks** summary lists what will run. Unrelated jobs appear as **Skipped**. Renames count as a deletion and an addition. Changes to the [selection rules](../.github/pr_checks.py) and unfamiliar paths run the full suite. The Nix job needs a tracked Nix file.
-- Ordinary Markdown edits run Markdown lint and spelling. Changes to `docs/portable.md`, `LICENSE` or `THIRD-PARTY-NOTICES.txt` also require the Windows package check. Frontend and Rust changes both require the Windows build, with lint and scans selected by language.
+- Ordinary Markdown edits run Markdown lint and spelling. Changes to `docs/portable.md` also require the Windows package check.
+- Shared Rust code, frontend assets, app lockfiles and license files trigger both desktop builds. Linux-only code runs the [DEB, RPM and Nix checks](linux.md#verification). A change to `default.nix` alone runs the Nix checks and spelling. Windows input and output changes skip Linux builds.
 - The [Windows workflow](../.github/workflows/windows.yml) checks the frontend, builds the app, runs Clippy and the native and Edge suites, then [checks the portable folder](releasing.md#verify-the-package). Pull requests can reuse compiled dependencies from `main`. Only pushes to `main` save the Rust build cache.
 - The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
 - [CodeQL](../.github/workflows/codeql.yml) lists GitHub Actions, JavaScript and TypeScript, Python and Rust separately. Pull requests run the relevant scans. Weekly and manual runs scan all four languages. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.
