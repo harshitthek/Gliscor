@@ -3,9 +3,49 @@ use crate::calibration;
 use crate::gesture::zones::{MediaPreview, ZonePreview, Zones};
 use crate::gesture::{Action, Cancel, Edge, Frame, Gesture, Settings, Touch};
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 pub const INPUT_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// The common single-pad path needs no allocation. Only overlapping pads
+/// need extra IDs, and each ID is removed by that pad's own clean lift.
+#[derive(Default)]
+pub struct ContactSources {
+    owner: Option<usize>,
+    others: BTreeSet<usize>,
+}
+
+pub enum Report {
+    Accept,
+    Ignore,
+    Interrupt,
+}
+
+impl ContactSources {
+    pub fn foreign_lift(&self, source: usize, frame: Option<&Frame>) -> bool {
+        self.owner.is_some_and(|owner| owner != source) && frame.is_some_and(Frame::is_lift)
+    }
+
+    pub fn observe(&mut self, source: usize, frame: Option<&Frame>) -> Report {
+        if self.foreign_lift(source, frame) {
+            self.others.remove(&source);
+            return Report::Ignore;
+        }
+        if frame.is_some_and(Frame::is_lift) {
+            // Never pass a lift to the recognizer while another finger is
+            // still down. Its continuation must not look like a new swipe.
+            self.owner = self.others.pop_first();
+            if self.owner.is_some() {
+                return Report::Interrupt;
+            }
+        } else if *self.owner.get_or_insert(source) != source {
+            self.others.insert(source);
+            return Report::Interrupt;
+        }
+        Report::Accept
+    }
+}
 
 #[derive(Clone, Serialize)]
 pub struct Snapshot {

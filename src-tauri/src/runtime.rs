@@ -12,7 +12,7 @@ use crate::output::Outcome;
 use delivery::{Delivery, Ticket, WRITE_INTERVAL};
 use gliscor::calibration;
 pub use gliscor::preview::Snapshot;
-use gliscor::preview::{LiveAction, INPUT_TIMEOUT};
+use gliscor::preview::{ContactSources, LiveAction, Report, INPUT_TIMEOUT};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 pub struct Runtime {
     pub view: Snapshot,
     gesture: Gesture,
-    gesture_source: Option<usize>,
+    sources: ContactSources,
     delivery: Delivery,
     commands: commands::Queue,
     levels: levels::Monitor,
@@ -64,7 +64,7 @@ impl Runtime {
         let epoch = self.signals.epoch();
         if self.epoch != epoch {
             self.epoch = epoch;
-            self.gesture_source = None;
+            self.sources = ContactSources::default();
             self.cancel(true);
             self.view.status = if Signals::paused(epoch) { "Input paused" } else { "Lift to resume" };
             self.view.error = None;
@@ -309,7 +309,7 @@ impl Runtime {
     }
 
     pub fn foreign_lift(&self, source: usize, frame: Option<&Frame>) -> bool {
-        self.gesture_source.is_some_and(|owner| owner != source) && frame.is_some_and(Frame::is_lift)
+        self.sources.foreign_lift(source, frame)
     }
 
     pub fn receive_touchpad(
@@ -330,21 +330,22 @@ impl Runtime {
                 return false;
             }
         }
-        let lift = frame.as_ref().is_some_and(Frame::is_lift);
-        if self.foreign_lift(source, frame.as_ref()) {
-            return false;
-        }
-        // Calibration explicitly starts over on a new device. Ordinary
-        // swipes must wait for the original pad, even after cancellation.
-        if self.view.calibration.is_none() && self.gesture_source.is_some_and(|old| old != source) {
-            self.cancel(true);
-            return false;
-        }
-        if !lift && self.view.calibration.as_mut().is_some_and(|session| session.bind_source(source)) {
+        // Calibration explicitly starts over when the user changes pads.
+        if !frame.as_ref().is_some_and(Frame::is_lift)
+            && self.view.calibration.as_mut().is_some_and(|session| session.bind_source(source))
+        {
             self.view.preview_epoch += 1;
+            self.sources = ContactSources::default();
             self.cancel(true);
         }
-        self.gesture_source = (!lift).then_some(source);
+        match self.sources.observe(source, frame.as_ref()) {
+            Report::Ignore => return false,
+            Report::Interrupt => {
+                self.cancel(true);
+                return false;
+            }
+            Report::Accept => {}
+        }
         // MSG.time and the low 32 bits of system uptime wrap together.
         let age = Duration::from_millis(u64::from(tick.wrapping_sub(timestamp)));
         self.process_report(frame, epoch, timestamp, now, age)
@@ -402,7 +403,7 @@ impl Runtime {
         let frame = match input {
             Ok(frame) => frame,
             Err(message) => {
-                self.gesture_source = None;
+                self.sources = ContactSources::default();
                 self.cancel(true);
                 self.view.status = message;
                 return false;

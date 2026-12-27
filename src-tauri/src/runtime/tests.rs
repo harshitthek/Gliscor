@@ -598,6 +598,38 @@ fn a_second_pad_cannot_rearm_the_first_pad_before_its_own_lift() {
 }
 
 #[test]
+fn a_center_contact_cannot_acquire_an_edge_when_the_first_pad_lifts() {
+    use gliscor::replay::Replay;
+
+    for live in [false, true] {
+        let mut state = Runtime::default();
+        let mut replay = Replay::new(Settings::default()).unwrap();
+        state.configure(Settings::default(), live);
+        state.view.volume = Some(50);
+        let now = Instant::now();
+        for (source, ms, position) in [
+            (1, 0, Some((0.04, 0.75))),
+            (2, 10, Some((0.5, 0.75))),
+            (1, 20, None),
+            (2, 30, Some((0.04, 0.75))),
+            (2, 40, Some((0.04, 0.25))),
+            (2, 50, None),
+            (2, 60, Some((0.04, 0.75))),
+            (2, 70, Some((0.04, 0.25))),
+        ] {
+            let frame = || position.map_or_else(Frame::default, |(x, y)| touch(x, y));
+            let time = now + at(u64::from(ms));
+            replay.receive(source, ms, Some(frame()));
+            let woke = state.receive_touchpad(source, Some(frame()), 0, ms, ms, time);
+            assert_eq!(woke, live && ms == 70);
+            assert_eq!(state.delivery.next(time).is_some(), woke);
+            assert_eq!(state.view.volume, Some(if !live && ms == 70 { 80 } else { 50 }));
+            assert_eq!(replay.snapshot().volume, Some(if ms == 70 { 80 } else { 50 }));
+        }
+    }
+}
+
+#[test]
 fn unrelated_lifts_preserve_queued_output_without_extending_the_contact() {
     let now = Instant::now();
     let mut state = Runtime::default();

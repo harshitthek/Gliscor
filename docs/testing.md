@@ -59,7 +59,9 @@ For a new trace, keep one clock across sources. A missing continuation
 the original source ends that contact. An idle report from a different pad
 must leave the swipe and any queued adjustment intact. Try the opposite case
 with a second touch, then lift only the second pad. The original finger must
-not move the meter until it lifts and starts a fresh swipe.
+not move the meter until it lifts and starts a fresh swipe. Reverse the
+lift order with the second finger starting in the center. Moving that finger
+to an edge must not activate a swipe before it lifts either.
 Keep the surviving finger in the trace
 after a second finger lifts so the test can catch a false restart.
 For a corner hold, compare a timer tick at 500 ms with the last contact at

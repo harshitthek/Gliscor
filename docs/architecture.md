@@ -36,8 +36,8 @@ set of dots visible until the next complete frame or that timeout.
 
 A swipe belongs to the pad that reported the first contact. An empty report
 from another pad cannot end the swipe or extend its timeout. A competing
-touch, click or partial report cancels the swipe until the original pad
-reports a clean lift. Windows keeps at most two HID decoders so switching
+touch, click or partial report cancels the swipe. Each involved pad must
+report its own clean lift, in either order. Windows keeps at most two HID decoders so switching
 between two pads preserves each unfinished frame. A device change notification
 resets both decoders. Calibration starts over when the user changes pads.
 

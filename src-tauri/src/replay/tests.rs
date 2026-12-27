@@ -108,6 +108,28 @@ fn foreign_clicks_and_split_contacts_still_cancel_the_swipe() {
 }
 
 #[test]
+fn overlapping_pads_need_distinct_lifts_even_after_timeout() {
+    for order in [[1, 2, 3], [3, 1, 2], [2, 3, 1]] {
+        let mut replay = Replay::new(Settings::default()).unwrap();
+        replay.receive(1, 0, Some(point(0.04, 0.75)));
+        replay.receive(2, 10, Some(point(0.50, 0.75)));
+        replay.receive(3, 20, None);
+        replay.tick(300);
+        for pad in [order[0], order[1], order[1]] {
+            replay.receive(pad, 310, Some(Frame::default()));
+        }
+        let last = order[2];
+        replay.receive(last, 320, Some(point(0.04, 0.75)));
+        replay.receive(last, 330, Some(point(0.04, 0.25)));
+        assert_eq!(replay.snapshot().volume, Some(50));
+        replay.receive(last, 340, Some(Frame::default()));
+        replay.receive(last, 350, Some(point(0.04, 0.75)));
+        replay.receive(last, 360, Some(point(0.04, 0.25)));
+        assert_eq!(replay.snapshot().volume, Some(80));
+    }
+}
+
+#[test]
 fn rejected_frames_never_publish_invalid_contact_coordinates() {
     for invalid in [f32::NAN, f32::INFINITY, -0.01, 1.01] {
         for blocked in [false, true] {

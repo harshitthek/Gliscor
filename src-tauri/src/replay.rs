@@ -1,13 +1,14 @@
 //! Deterministic Preview from normalized contact frames. No OS clock, configuration
 //! file, or output queue is involved. Timestamps are elapsed milliseconds.
 use crate::gesture::{zones::ZonePreview, Cancel, Frame, Gesture, Settings};
-use crate::preview::{Snapshot, INPUT_TIMEOUT};
+use crate::preview::{ContactSources, Report, Snapshot, INPUT_TIMEOUT};
 use std::time::Duration;
 
 pub struct Replay {
     view: Snapshot,
     gesture: Gesture,
-    active: Option<(usize, u32)>,
+    sources: ContactSources,
+    last_report: Option<u32>,
     clock: Option<u32>,
 }
 
@@ -25,7 +26,13 @@ impl Replay {
             layout: (!settings.zones.is_empty()).then(|| ZonePreview::new(settings, settings.zones)),
             ..Snapshot::default()
         };
-        Ok(Self { view, gesture: Gesture::Idle, active: None, clock: None })
+        Ok(Self {
+            view,
+            gesture: Gesture::Idle,
+            sources: ContactSources::default(),
+            last_report: None,
+            clock: None,
+        })
     }
 
     pub fn snapshot(&self) -> &Snapshot {
@@ -47,7 +54,7 @@ impl Replay {
             return false;
         }
         self.clock = Some(timestamp);
-        if let Some((_, last)) = self.active {
+        if let Some(last) = self.last_report {
             let gap = timestamp.wrapping_sub(last);
             if Duration::from_millis(u64::from(gap)) >= INPUT_TIMEOUT {
                 self.interrupt();
@@ -66,26 +73,27 @@ impl Replay {
         true
     }
 
-    /// None denotes a split multi-contact report. Only a complete, unblocked
-    /// empty frame from the original source can rearm an interrupted swipe.
+    /// None denotes a split multi-contact report. Every pad involved in an
+    /// overlap must report its own clean lift before the next swipe.
     pub fn receive(&mut self, source: usize, timestamp: u32, frame: Option<Frame>) {
         if !self.advance_clock(timestamp) {
             return;
         }
-        if self.active.is_some_and(|(active, _)| active != source) {
-            // An idle pad cannot end, refresh or cancel the owner's contact.
-            if !frame.as_ref().is_some_and(Frame::is_lift) {
+        match self.sources.observe(source, frame.as_ref()) {
+            Report::Ignore => return,
+            Report::Interrupt => {
                 self.interrupt();
+                return;
             }
-            return;
+            Report::Accept => {}
         }
         let Some(frame) = frame else {
             // Bind an initial fragment, but never refresh the last complete report.
-            self.active.get_or_insert((source, timestamp));
+            self.last_report.get_or_insert(timestamp);
             self.view.split_contact(&mut self.gesture);
             return;
         };
-        self.active = (!frame.is_lift()).then_some((source, timestamp));
+        self.last_report = (!frame.is_lift()).then_some(timestamp);
         let output = self.view.advance(&mut self.gesture, frame, timestamp);
         debug_assert!(output.is_none());
     }
