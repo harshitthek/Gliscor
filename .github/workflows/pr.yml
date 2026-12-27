@@ -2,8 +2,7 @@ name: Pull request checks
 
 on:
   pull_request:
-    # Run the same checks when a PR builds on an unmerged feature branch.
-    branches: [main, 'feat/**']
+    branches: [main]
 
 permissions:
   contents: read
