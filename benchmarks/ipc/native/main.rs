@@ -2,18 +2,21 @@
 //! the project using this file instead of the application entry point.
 #![allow(dead_code)]
 
+mod fixtures;
 mod gesture;
 mod input;
 mod lifecycle;
 mod output;
 mod runtime;
-mod fixtures;
 mod wire;
 
 use runtime::Snapshot;
 use serde_json::Value;
 use std::{io::Write, sync::Mutex, time::Instant};
-use tauri::{ipc::{InvokeResponseBody, Response}, AppHandle, State};
+use tauri::{
+    ipc::{InvokeResponseBody, Response},
+    AppHandle, State,
+};
 use windows::Win32::{
     Foundation::FILETIME,
     System::Threading::{GetCurrentProcess, GetProcessTimes},
@@ -37,11 +40,14 @@ fn corpus(state: State<'_, Replay>) -> Vec<(&'static str, Vec<Snapshot>)> {
 }
 
 #[tauri::command]
-fn sample(state: State<'_, Replay>, scenario: usize, index: usize, codec: String)
-    -> Result<Response, String>
-{
-    let frame = state.cases.get(scenario).and_then(|(_, frames)| frames.get(index))
-        .ok_or("unknown replay frame")?;
+fn sample(
+    state: State<'_, Replay>,
+    scenario: usize,
+    index: usize,
+    codec: String,
+) -> Result<Response, String> {
+    let frame =
+        state.cases.get(scenario).and_then(|(_, frames)| frames.get(index)).ok_or("unknown replay frame")?;
     let mut block = state.block.lock().unwrap();
     let start = Instant::now();
     let view = frame.clone();
@@ -64,7 +70,9 @@ fn sample(state: State<'_, Replay>, scenario: usize, index: usize, codec: String
                 let mut out = Vec::new();
                 wire::msgpack(&mut out, &value);
                 out
-            } else { wire::protobuf(&value) };
+            } else {
+                wire::protobuf(&value)
+            };
             (bytes.len(), InvokeResponseBody::Raw(bytes))
         }
         _ => return Err("unknown encoding".into()),

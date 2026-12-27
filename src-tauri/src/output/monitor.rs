@@ -25,10 +25,15 @@ impl Reader {
             let panel = Wmi::connect().ok()?;
             // The supervisor falls back to periodic reads without an event source.
             self.events = unsafe {
-                panel.services.ExecNotificationQuery(
-                    &BSTR::from("WQL"), &BSTR::from("SELECT * FROM WmiMonitorBrightnessEvent"),
-                    WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, None,
-                ).ok()
+                panel
+                    .services
+                    .ExecNotificationQuery(
+                        &BSTR::from("WQL"),
+                        &BSTR::from("SELECT * FROM WmiMonitorBrightnessEvent"),
+                        WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+                        None,
+                    )
+                    .ok()
             };
             self.panel = Some(panel);
         }
@@ -47,7 +52,9 @@ impl Reader {
         let mut returned = 0;
         let mut objects = [None];
         let status = unsafe { events.Next(200, &mut objects, &mut returned) };
-        if status.0 == WBEM_S_TIMEDOUT.0 && returned == 0 { return Some(false); }
+        if status.0 == WBEM_S_TIMEDOUT.0 && returned == 0 {
+            return Some(false);
+        }
         if status.is_err() || returned == 0 {
             self.events = None;
             return None;

@@ -8,13 +8,11 @@ use crate::{gesture::Action, lifecycle::Signals};
 use std::sync::Arc;
 use windows::{
     core::{w, BSTR},
-    Win32::{
-        System::{
-            Com::*,
-            Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE},
-            Variant::VARIANT,
-            Wmi::*,
-        },
+    Win32::System::{
+        Com::*,
+        Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE},
+        Variant::VARIANT,
+        Wmi::*,
     },
 };
 
@@ -43,7 +41,9 @@ impl Outputs {
     }
 
     pub fn adjust(
-        &mut self, action: Action, target: impl FnOnce(i32, bool) -> Option<i32>,
+        &mut self,
+        action: Action,
+        target: impl FnOnce(i32, bool) -> Option<i32>,
         allowed: impl FnOnce() -> bool,
     ) -> Outcome {
         let epoch = self.signals.epoch();
@@ -72,7 +72,8 @@ impl Outputs {
                 self.panel.as_ref().and_then(|panel| panel.adjust(target, allowed).ok())
             }
             Action::Off => None,
-        }.unwrap_or(Outcome::Failed);
+        }
+        .unwrap_or(Outcome::Failed);
         if matches!(outcome, Outcome::Failed | Outcome::Unverified) {
             match action {
                 Action::Volume => self.refresh_audio = true,
@@ -140,7 +141,8 @@ impl Wmi {
 
     /// Current brightness of the active built-in panel in percent, or -1 when there is none.
     fn read(&self) -> windows::core::Result<i32> {
-        let Some(obj) = self.first("SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active=TRUE")? else {
+        let Some(obj) = self.first("SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active=TRUE")?
+        else {
             return Ok(-1);
         };
         unsafe {
@@ -151,17 +153,29 @@ impl Wmi {
     }
 
     fn adjust(
-        &self, target: impl FnOnce(i32, bool) -> Option<i32>, allowed: impl FnOnce() -> bool,
+        &self,
+        target: impl FnOnce(i32, bool) -> Option<i32>,
+        allowed: impl FnOnce() -> bool,
     ) -> windows::core::Result<Outcome> {
         let current = self.read()?;
-        if !(0..=100).contains(&current) { return Ok(Outcome::Failed); }
+        if !(0..=100).contains(&current) {
+            return Ok(Outcome::Failed);
+        }
         let Some(next) = target(current, false) else { return Ok(Outcome::Skipped) };
-        if next == current { return Ok(Outcome::Level { value: current, observed_mute: None }); }
+        if next == current {
+            return Ok(Outcome::Level { value: current, observed_mute: None });
+        }
         self.write(current, next, allowed)
     }
 
-    fn write(&self, current: i32, value: i32, allowed: impl FnOnce() -> bool) -> windows::core::Result<Outcome> {
-        let Some(instance) = self.first("SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=TRUE")? else {
+    fn write(
+        &self,
+        current: i32,
+        value: i32,
+        allowed: impl FnOnce() -> bool,
+    ) -> windows::core::Result<Outcome> {
+        let Some(instance) = self.first("SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=TRUE")?
+        else {
             return Err(windows::core::Error::empty());
         };
         let mut output: Option<IWbemClassObject> = None;
@@ -185,7 +199,9 @@ impl Wmi {
             params.Put(w!("Timeout"), 0, &VARIANT::from(0i32), 0)?;
             params.Put(w!("Brightness"), 0, &VARIANT::from(value.clamp(0, 100) as u8), 0)?;
             // Preparing the WMI call can block. Revalidate after all lookups.
-            if !allowed() { return Ok(Outcome::Skipped); }
+            if !allowed() {
+                return Ok(Outcome::Skipped);
+            }
             self.services.ExecMethod(
                 &path,
                 &BSTR::from("WmiSetBrightness"),
@@ -214,9 +230,13 @@ fn brightness_status(output: Option<&IWbemClassObject>) -> windows::core::Result
 }
 
 fn confirm_brightness(
-    current: i32, status: Option<i32>, read: impl FnOnce() -> windows::core::Result<i32>,
+    current: i32,
+    status: Option<i32>,
+    read: impl FnOnce() -> windows::core::Result<i32>,
 ) -> Outcome {
-    if status.is_some_and(|code| code != 0) { return Outcome::Failed; }
+    if status.is_some_and(|code| code != 0) {
+        return Outcome::Failed;
+    }
     // Some panels still report the previous value immediately after a write.
     match read() {
         Ok(value @ 0..=100) if value != current => Outcome::Level { value, observed_mute: None },
@@ -240,8 +260,10 @@ mod tests {
 
     #[test]
     fn an_explicit_panel_error_cannot_be_hidden_by_a_readable_level() {
-        assert_eq!(confirm_brightness(70, Some(0), || Ok(71)),
-            Outcome::Level { value: 71, observed_mute: None });
+        assert_eq!(
+            confirm_brightness(70, Some(0), || Ok(71)),
+            Outcome::Level { value: 71, observed_mute: None }
+        );
         for code in [-1, 1] {
             assert_eq!(confirm_brightness(70, Some(code), || panic!("unexpected read")), Outcome::Failed);
         }

@@ -5,12 +5,17 @@ use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, POINT, RECT, SIZE},
         Graphics::Gdi::*,
-        UI::{Accessibility::{HIGHCONTRASTW, HCF_HIGHCONTRASTON}, WindowsAndMessaging::*},
+        UI::{
+            Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+            WindowsAndMessaging::*,
+        },
     },
 };
 
 // DIB colors use 0xAARRGGBB. Win32 COLORREF uses 0x00BBGGRR.
-fn swap_rgb(rgb: u32) -> u32 { rgb.swap_bytes() >> 8 }
+fn swap_rgb(rgb: u32) -> u32 {
+    rgb.swap_bytes() >> 8
+}
 
 // UpdateLayeredWindow expects premultiplied BGRA. Keep the small symbols
 // and type opaque even when the panel below them is translucent.
@@ -25,8 +30,12 @@ fn composite(background: u32, ink: u32, coverage: u32) -> u32 {
 
 // Interpolate two premultiplied pixels at a subpixel edge.
 fn blend(background: u32, foreground: u32, coverage: u32) -> u32 {
-    if coverage == 0 { return background; }
-    if coverage == 255 { return foreground; }
+    if coverage == 0 {
+        return background;
+    }
+    if coverage == 255 {
+        return foreground;
+    }
     let channel = |shift: u32| {
         let base = (background >> shift) & 255;
         let color = (foreground >> shift) & 255;
@@ -52,18 +61,27 @@ struct Colors {
 
 impl Colors {
     const STANDARD: Self = Self {
-        surface: 0x151616, opacity: 230, rim: 0xffffff, text: 0xfcfcf8,
-        track: 0x565755, fill: 0xff672b, icon: 0xe5e4de,
+        surface: 0x151616,
+        opacity: 230,
+        rim: 0xffffff,
+        text: 0xfcfcf8,
+        track: 0x565755,
+        fill: 0xff672b,
+        icon: 0xe5e4de,
     };
 
     fn current() -> Self {
-        let mut mode = HIGHCONTRASTW {
-            cbSize: size_of::<HIGHCONTRASTW>() as u32, ..Default::default()
-        };
+        let mut mode = HIGHCONTRASTW { cbSize: size_of::<HIGHCONTRASTW>() as u32, ..Default::default() };
         unsafe {
-            if SystemParametersInfoW(SPI_GETHIGHCONTRAST, mode.cbSize,
-                Some(std::ptr::addr_of_mut!(mode).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok()
-                && mode.dwFlags.0 & HCF_HIGHCONTRASTON.0 != 0 {
+            if SystemParametersInfoW(
+                SPI_GETHIGHCONTRAST,
+                mode.cbSize,
+                Some(std::ptr::addr_of_mut!(mode).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .is_ok()
+                && mode.dwFlags.0 & HCF_HIGHCONTRASTON.0 != 0
+            {
                 let bg = swap_rgb(GetSysColor(COLOR_WINDOW));
                 let fg = swap_rgb(GetSysColor(COLOR_WINDOWTEXT));
                 return Self { surface: bg, opacity: 255, rim: fg, text: fg, track: bg, fill: fg, icon: fg };
@@ -151,18 +169,23 @@ impl Meter {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size.cx, biHeight: -size.cy, biPlanes: 1,
-                biBitCount: 32, biCompression: BI_RGB.0, ..Default::default()
+                biWidth: size.cx,
+                biHeight: -size.cy,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
             },
             ..Default::default()
         };
         unsafe {
             let mut bits = std::ptr::null_mut();
-            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS,
-                &mut bits, None, 0).ok()?;
+            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
             let dc = CreateCompatibleDC(None);
             if dc.is_invalid() || bits.is_null() {
-                if !dc.is_invalid() { let _ = DeleteDC(dc); }
+                if !dc.is_invalid() {
+                    let _ = DeleteDC(dc);
+                }
                 let _ = DeleteObject(bitmap.into());
                 return None;
             }
@@ -172,29 +195,53 @@ impl Meter {
                 let _ = DeleteObject(bitmap.into());
                 return None;
             }
-            let font = |height, weight, face| CreateFontW(-px(height), 0, 0, 0, weight,
-                0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, face);
+            let font = |height, weight, face| {
+                CreateFontW(
+                    -px(height),
+                    0,
+                    0,
+                    0,
+                    weight,
+                    0,
+                    0,
+                    0,
+                    DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,
+                    ANTIALIASED_QUALITY,
+                    0,
+                    face,
+                )
+            };
             let meter = Self {
-                dpi, size, dc, old, bitmap, bits: bits.cast(),
+                dpi,
+                size,
+                dc,
+                old,
+                bitmap,
+                bits: bits.cast(),
                 label: font(16, FW_SEMIBOLD.0 as i32, w!("Segoe UI Semibold")),
                 symbol: font(20, FW_NORMAL.0 as i32, w!("Segoe Fluent Icons")),
                 background: None,
             };
-            if meter.label.is_invalid() || meter.symbol.is_invalid() { return None; }
+            if meter.label.is_invalid() || meter.symbol.is_invalid() {
+                return None;
+            }
             let _ = SetBkMode(dc, TRANSPARENT);
             Some(meter)
         }
     }
 
     fn text_mask(&self, value: &str, x: i32, right: i32, icon: bool) {
-        let mut rect = RECT {
-            left: x * self.dpi / 96, right: right * self.dpi / 96, top: 0, bottom: self.size.cy,
-        };
+        let mut rect =
+            RECT { left: x * self.dpi / 96, right: right * self.dpi / 96, top: 0, bottom: self.size.cy };
         let mut utf16: Vec<_> = value.encode_utf16().collect();
         let align = if icon { DT_CENTER } else { DT_RIGHT };
         unsafe {
             let previous = SelectObject(self.dc, (if icon { self.symbol } else { self.label }).into());
-            if previous.is_invalid() { return; }
+            if previous.is_invalid() {
+                return;
+            }
             let _ = SetTextColor(self.dc, COLORREF(0xffffff));
             DrawTextW(self.dc, &mut utf16, &mut rect, DT_SINGLELINE | DT_VCENTER | align);
             SelectObject(self.dc, previous);
@@ -242,14 +289,32 @@ impl Meter {
     pub fn show(&mut self, window: HWND, position: POINT, indicator: Indicator) -> Result<()> {
         self.paint(indicator, Colors::current());
         let blend = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255,
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         unsafe {
-            UpdateLayeredWindow(window, None, Some(&position), Some(&self.size),
-                Some(self.dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA)?;
-            SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+            UpdateLayeredWindow(
+                window,
+                None,
+                Some(&position),
+                Some(&self.size),
+                Some(self.dc),
+                Some(&POINT::default()),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            )?;
+            SetWindowPos(
+                window,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+            )
         }
     }
 }
@@ -260,8 +325,12 @@ impl Drop for Meter {
             SelectObject(self.dc, self.old);
             let _ = DeleteDC(self.dc);
             let _ = DeleteObject(self.bitmap.into());
-            if !self.label.is_invalid() { let _ = DeleteObject(self.label.into()); }
-            if !self.symbol.is_invalid() { let _ = DeleteObject(self.symbol.into()); }
+            if !self.label.is_invalid() {
+                let _ = DeleteObject(self.label.into());
+            }
+            if !self.symbol.is_invalid() {
+                let _ = DeleteObject(self.symbol.into());
+            }
         }
     }
 }
@@ -302,9 +371,8 @@ mod tests {
 
     #[test]
     fn meter_repaints_levels_mute_and_missing_values_at_two_scales() {
-        let colors = Colors {
-            surface: 1, opacity: 200, rim: 2, text: 0xffffff, track: 0xff00ff, fill: 4, icon: 5,
-        };
+        let colors =
+            Colors { surface: 1, opacity: 200, rim: 2, text: 0xffffff, track: 0xff00ff, fill: 4, icon: 5 };
         for scale in [1usize, 2] {
             let mut meter = Meter::new(96 * scale as i32).expect("in-memory indicator");
             assert_eq!(meter.size.cx as usize, 292 * scale);
@@ -321,8 +389,8 @@ mod tests {
                 assert_eq!(pixel(&meter, 176 * scale, 40 * scale), 0xff000000 | right);
             }
             meter.paint(Indicator::confirmed(Action::Brightness, None), colors);
-            assert!((66 * scale..210 * scale).all(|x|
-                pixel(&meter, x, 40 * scale) != (0xff000000 | colors.track)));
+            assert!((66 * scale..210 * scale)
+                .all(|x| pixel(&meter, x, 40 * scale) != (0xff000000 | colors.track)));
         }
     }
 

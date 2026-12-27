@@ -1,5 +1,5 @@
-pub mod zones;
 pub mod cursor;
+pub mod zones;
 
 use serde::{Deserialize, Serialize};
 use zones::{Axis, Binding, Corner, CornerKind, Region, Segment, ZonePreview, Zones};
@@ -58,8 +58,15 @@ impl Default for Settings {
     fn default() -> Self {
         let left = EdgeSettings { action: Action::Volume, width: 12, sensitivity: 3, reverse: false };
         Self {
-            left, right: EdgeSettings { action: Action::Brightness, ..left }, linked: false, zones: Zones::default(),
-            startup: false, remember_live: false, indicator: true, typing_ms: 0, hold: false,
+            left,
+            right: EdgeSettings { action: Action::Brightness, ..left },
+            linked: false,
+            zones: Zones::default(),
+            startup: false,
+            remember_live: false,
+            indicator: true,
+            typing_ms: 0,
+            hold: false,
             cursor: Default::default(),
         }
     }
@@ -70,8 +77,12 @@ impl Settings {
         let same_tuning = self.left.width == self.right.width
             && self.left.sensitivity == self.right.sensitivity
             && self.left.reverse == self.right.reverse;
-        self.left.valid() && self.right.valid() && self.zones.valid() && self.typing_ms <= 1500
-            && self.cursor.valid() && (!self.linked || same_tuning)
+        self.left.valid()
+            && self.right.valid()
+            && self.zones.valid()
+            && self.typing_ms <= 1500
+            && self.cursor.valid()
+            && (!self.linked || same_tuning)
     }
 
     fn edge(self, edge: Edge) -> EdgeSettings {
@@ -140,7 +151,9 @@ pub enum Gesture {
         start: Touch,
         corner_since: Option<u32>,
     },
-    Held { id: u32 },
+    Held {
+        id: u32,
+    },
     Tracking {
         region: Region,
         start: Touch,
@@ -161,11 +174,17 @@ impl Gesture {
         self.step(frame, settings, None, 0)
     }
 
-    pub fn advance_zones(&mut self, frame: &Frame, settings: Settings, zones: &mut ZonePreview, timestamp: u32)
-        -> Option<(Action, i32)>
-    {
+    pub fn advance_zones(
+        &mut self,
+        frame: &Frame,
+        settings: Settings,
+        zones: &mut ZonePreview,
+        timestamp: u32,
+    ) -> Option<(Action, i32)> {
         zones.pending = None;
-        if matches!(self, Self::Idle) && !frame.touches.is_empty() { zones.clear(); }
+        if matches!(self, Self::Idle) && !frame.touches.is_empty() {
+            zones.clear();
+        }
         // A hold can light up at 500 ms. Wait for clean lift before committing
         // a corner action so a physical click during the hold still cancels it.
         let lifting = frame.touches.is_empty() && matches!(self, Self::Choosing { .. } | Self::Held { .. });
@@ -177,7 +196,9 @@ impl Gesture {
             Self::Tracking { region, .. } => zones.regions.iter().position(|r| *r == *region),
             _ => None,
         };
-        if matches!(self, Self::Ignored(_)) { zones.clear(); }
+        if matches!(self, Self::Ignored(_)) {
+            zones.clear();
+        }
         change
     }
 
@@ -192,7 +213,9 @@ impl Gesture {
             return None;
         };
         let elapsed = timestamp.wrapping_sub(*since);
-        if !(HOLD_MS..=i32::MAX as u32).contains(&elapsed) { return None; }
+        if !(HOLD_MS..=i32::MAX as u32).contains(&elapsed) {
+            return None;
+        }
         let corner = Corner { side: vertical.strip, end: horizontal.strip, kind: CornerKind::Hold };
         *self = Self::Held { id: start.id };
         Some(corner)
@@ -204,9 +227,13 @@ impl Gesture {
         let (mut vertical, mut horizontal) = (None, None);
         let mut reason = Cancel::Outside;
         for &region in regions {
-            if !region.contains(start) { continue; }
+            if !region.contains(start) {
+                continue;
+            }
             if region.tuning.action == Binding::Level(Action::Off) {
-                if region.axis == Axis::Vertical { reason = Cancel::Disabled; }
+                if region.axis == Axis::Vertical {
+                    reason = Cancel::Disabled;
+                }
                 continue;
             }
             match region.axis {
@@ -215,19 +242,27 @@ impl Gesture {
             }
         }
         match (vertical, horizontal) {
-            (Some(vertical), Some(horizontal)) => Self::Choosing {
-                vertical, horizontal, start, corner_since: corners.then_some(timestamp),
-            },
+            (Some(vertical), Some(horizontal)) => {
+                Self::Choosing { vertical, horizontal, start, corner_since: corners.then_some(timestamp) }
+            }
             (Some(region), None) | (None, Some(region)) => Self::track(region, start),
             _ => Self::Ignored(reason),
         }
     }
 
-    fn step(&mut self, frame: &Frame, settings: Settings, mut zones: Option<&mut ZonePreview>, timestamp: u32)
-        -> Option<(Action, i32)>
-    {
+    fn step(
+        &mut self,
+        frame: &Frame,
+        settings: Settings,
+        mut zones: Option<&mut ZonePreview>,
+        timestamp: u32,
+    ) -> Option<(Action, i32)> {
         if frame.blocked || frame.touches.len() > 1 {
-            *self = Self::Ignored(if frame.touches.len() > 1 { Cancel::MultipleContacts } else { Cancel::Blocked });
+            *self = Self::Ignored(if frame.touches.len() > 1 {
+                Cancel::MultipleContacts
+            } else {
+                Cancel::Blocked
+            });
             return None;
         }
         let Some(&touch) = frame.touches.first() else {
@@ -236,7 +271,11 @@ impl Gesture {
                     map.show_corner(hold);
                 } else if let Self::Choosing { vertical, horizontal, corner_since: Some(since), .. } = self {
                     if timestamp.wrapping_sub(*since) <= TAP_MAX_MS {
-                        map.show_corner(Corner { side: vertical.strip, end: horizontal.strip, kind: CornerKind::Tap });
+                        map.show_corner(Corner {
+                            side: vertical.strip,
+                            end: horizontal.strip,
+                            kind: CornerKind::Tap,
+                        });
                     }
                 }
             }
@@ -251,10 +290,15 @@ impl Gesture {
             *self = if let Some(map) = zones {
                 Self::begin(touch, &map.regions, map.options.corners, timestamp)
             } else {
-                Self::begin(touch, &[
-                    Region::side(Edge::Left, Segment::Whole, settings.left),
-                    Region::side(Edge::Right, Segment::Whole, settings.right),
-                ], false, timestamp)
+                Self::begin(
+                    touch,
+                    &[
+                        Region::side(Edge::Left, Segment::Whole, settings.left),
+                        Region::side(Edge::Right, Segment::Whole, settings.right),
+                    ],
+                    false,
+                    timestamp,
+                )
             };
             return None;
         }
@@ -281,7 +325,8 @@ impl Gesture {
                 *corner_since = None;
             }
             if !EdgeSettings::covers_motion(vertical.tuning.width, vertical.inset(touch))
-                && !EdgeSettings::covers_motion(horizontal.tuning.width, horizontal.inset(touch)) {
+                && !EdgeSettings::covers_motion(horizontal.tuning.width, horizontal.inset(touch))
+            {
                 *self = Self::Ignored(Cancel::Drift);
                 return None;
             }
@@ -298,7 +343,8 @@ impl Gesture {
         let tuning = region.tuning;
         let (along, across) = region.motion(*start, touch);
         if !EdgeSettings::covers_motion(tuning.width, region.inset(touch))
-            || (!*active && across > 0.035 && across > along.abs()) {
+            || (!*active && across > 0.035 && across > along.abs())
+        {
             *self = Self::Ignored(Cancel::Drift);
             return None;
         }
@@ -343,8 +389,12 @@ mod tests {
 
     #[test]
     fn edges_direction_and_dead_zone() {
-        for (x, action) in [(0.0, Action::Volume), (0.12, Action::Volume),
-                            (0.88, Action::Brightness), (1.0, Action::Brightness)] {
+        for (x, action) in [
+            (0.0, Action::Volume),
+            (0.12, Action::Volume),
+            (0.88, Action::Brightness),
+            (1.0, Action::Brightness),
+        ] {
             let mut g = Gesture::default();
             let s = Settings::default();
             assert_eq!(g.advance(&one(x, 0.5), s), None);
@@ -361,8 +411,9 @@ mod tests {
         other.touches[0].id = 1;
         let mut multi = one(0.01, 0.51);
         multi.touches.push(Touch { id: 1, x: 0.9, y: 0.1 });
-        for interruption in [other, multi, one(0.5, 0.5), one(0.11, 0.5),
-                             Frame { blocked: true, ..Frame::default() }] {
+        for interruption in
+            [other, multi, one(0.5, 0.5), one(0.11, 0.5), Frame { blocked: true, ..Frame::default() }]
+        {
             let mut g = Gesture::default();
             g.advance(&one(0.01, 0.5), s);
             assert_eq!(g.advance(&interruption, s), None);

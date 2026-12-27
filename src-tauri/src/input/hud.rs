@@ -62,15 +62,26 @@ impl Hud {
         unsafe {
             let window = CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
-                w!("STATIC"), w!("Gliscor"), WS_POPUP,
-                0, 0, 0, 0, None, None, None, None,
+                w!("STATIC"),
+                w!("Gliscor"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
             )?;
             Ok(Self { window, meter: None, shown: None })
         }
     }
 
     pub fn update(&mut self, next: Option<Indicator>) {
-        if self.shown == next { return; }
+        if self.shown == next {
+            return;
+        }
         unsafe {
             let Some(indicator) = next else {
                 let _ = ShowWindow(self.window, SW_HIDE);
@@ -80,13 +91,24 @@ impl Hud {
             let active = GetForegroundWindow();
             let monitor = MonitorFromWindow(active, MONITOR_DEFAULTTONEAREST);
             let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-            if !GetMonitorInfoW(monitor, &mut info).as_bool() { return; }
+            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+                return;
+            }
             let area = info.rcWork;
             // Place our window on the destination monitor before measuring its
             // DPI. The foreground process may be unaware of display scaling.
             if (self.meter.is_none() || MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST) != monitor)
-                && SetWindowPos(self.window, Some(HWND_TOPMOST), area.left, area.top, 1, 1,
-                    SWP_NOACTIVATE | SWP_HIDEWINDOW).is_err() {
+                && SetWindowPos(
+                    self.window,
+                    Some(HWND_TOPMOST),
+                    area.left,
+                    area.top,
+                    1,
+                    1,
+                    SWP_NOACTIVATE | SWP_HIDEWINDOW,
+                )
+                .is_err()
+            {
                 return;
             }
             let dpi = (GetDpiForWindow(self.window) as i32).clamp(96, 480);

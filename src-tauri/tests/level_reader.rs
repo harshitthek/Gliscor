@@ -12,8 +12,10 @@ use std::{
 fn packaged_reader_replies_without_opening_the_desktop_app() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_gliscor"))
         .arg("--gliscor-level-reader")
-        .stdin(Stdio::piped()).stdout(Stdio::piped())
-        .spawn().unwrap();
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
     let output = child.stdout.take().unwrap();
     let (tx, rx) = channel();
     thread::spawn(move || {

@@ -36,7 +36,11 @@ pub struct Calibration {
 impl Calibration {
     pub fn new(side: Edge, waiting_for_lift: bool) -> Self {
         Self {
-            side, samples: Vec::with_capacity(COUNT), source: None, stroke: None, waiting_for_lift,
+            side,
+            samples: Vec::with_capacity(COUNT),
+            source: None,
+            stroke: None,
+            waiting_for_lift,
             message: waiting_for_lift.then_some(LIFT),
         }
     }
@@ -54,7 +58,9 @@ impl Calibration {
     }
 
     pub fn interrupt(&mut self, message: &'static str) {
-        if self.samples.len() == COUNT || self.waiting_for_lift { return; }
+        if self.samples.len() == COUNT || self.waiting_for_lift {
+            return;
+        }
         self.stroke = None;
         self.message = Some(message);
         self.waiting_for_lift = true;
@@ -63,19 +69,24 @@ impl Calibration {
     // Consume every report, including rejected contacts that could start and
     // finish between two UI polls. Only a clean lift commits a sample.
     pub fn receive(&mut self, frame: &Frame, typing: bool) {
-        if self.samples.len() == COUNT { return; }
+        if self.samples.len() == COUNT {
+            return;
+        }
         if frame.touches.len() > 1 {
             self.interrupt("Second finger detected. Use one finger.");
         } else if frame.blocked {
             self.interrupt("Click or uncertain touch. Swipe without pressing.");
         } else if frame.touches.is_empty() {
             self.waiting_for_lift = false;
-            if self.message == Some(LIFT) { self.message = None; }
+            if self.message == Some(LIFT) {
+                self.message = None;
+            }
             if let Some(Stroke { start, end, max_inset }) = self.stroke.take() {
                 let travel = (end.y - start.y).abs();
                 if (travel * 1_000_000.0).round() < 100_000.0 {
                     self.message = Some("Too short. Glide a little farther.");
-                } else if let Some(min_width) = (6..=22).find(|&w| EdgeSettings::covers_motion(w, max_inset)) {
+                } else if let Some(min_width) = (6..=22).find(|&w| EdgeSettings::covers_motion(w, max_inset))
+                {
                     self.samples.push(Sample { x: start.x, y: start.y, travel, min_width });
                     self.message = None;
                 } else {

@@ -1,7 +1,12 @@
 use crate::gesture::{Action, EdgeSettings, Settings};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use serde::{Deserialize, Serialize};
-use std::{fs, io::{self, ErrorKind, Write}, path::{Path, PathBuf}, sync::Mutex};
+use std::{
+    fs,
+    io::{self, ErrorKind, Write},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 pub struct Config {
     path: PathBuf,
@@ -15,7 +20,8 @@ pub fn sign_in_program() -> Result<AutoLaunch, String> {
     AutoLaunchBuilder::new()
         .set_app_name("Glider")
         .set_app_path(path.to_str().ok_or("Invalid executable path")?)
-        .build().map_err(|err| err.to_string())
+        .build()
+        .map_err(|err| err.to_string())
 }
 
 // The same lock serializes sign-in changes, settings replacement and tray pause.
@@ -26,16 +32,23 @@ pub struct Startup {
 
 impl Startup {
     pub fn save(
-        &mut self, requested: bool, update: impl Fn(bool) -> Result<(), String>,
-        inspect: impl FnOnce() -> Option<bool>, persist: impl FnOnce() -> Result<(), String>,
+        &mut self,
+        requested: bool,
+        update: impl Fn(bool) -> Result<(), String>,
+        inspect: impl FnOnce() -> Option<bool>,
+        persist: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        if self.enabled == Some(requested) { return persist(); }
+        if self.enabled == Some(requested) {
+            return persist();
+        }
         let previous = self.enabled;
         update(requested)?;
         self.enabled = Some(requested);
         if let Err(error) = persist() {
             let Some(prior) = previous else {
-                return Err(format!("{error} The sign-in change was applied, but the old state was unknown."));
+                return Err(format!(
+                    "{error} The sign-in change was applied, but the old state was unknown."
+                ));
             };
             if let Err(rollback) = update(prior) {
                 self.enabled = inspect();
@@ -48,13 +61,19 @@ impl Startup {
     }
 }
 
-fn create_backup(path: &Path, original: &[u8], write: impl FnOnce(&mut fs::File) -> io::Result<()>) -> Result<(), String> {
+fn create_backup(
+    path: &Path,
+    original: &[u8],
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> Result<(), String> {
     match fs::File::create_new(path) {
         Ok(mut file) => {
             if let Err(error) = write(&mut file) {
                 drop(file);
                 if let Err(cleanup) = fs::remove_file(path) {
-                    return Err(format!("Could not back up settings: {error}. Could not remove partial backup: {cleanup}"));
+                    return Err(format!(
+                        "Could not back up settings: {error}. Could not remove partial backup: {cleanup}"
+                    ));
                 }
                 return Err(format!("Could not back up settings: {error}"));
             }
@@ -100,17 +119,29 @@ struct SharedSettings {
     hold: bool,
 }
 
-fn indicator_default() -> bool { true }
+fn indicator_default() -> bool {
+    true
+}
 
 impl From<SharedSettings> for Settings {
     fn from(old: SharedSettings) -> Self {
         let side = |action| EdgeSettings {
-            action, width: old.width, sensitivity: old.sensitivity, reverse: old.reverse,
+            action,
+            width: old.width,
+            sensitivity: old.sensitivity,
+            reverse: old.reverse,
         };
         Self {
-            left: side(old.left), right: side(old.right), linked: true, zones: Default::default(),
-            startup: old.startup, remember_live: old.remember_live, indicator: old.indicator,
-            typing_ms: old.typing_ms, hold: old.hold, cursor: Default::default(),
+            left: side(old.left),
+            right: side(old.right),
+            linked: true,
+            zones: Default::default(),
+            startup: old.startup,
+            remember_live: old.remember_live,
+            indicator: old.indicator,
+            typing_ms: old.typing_ms,
+            hold: old.hold,
+            cursor: Default::default(),
         }
     }
 }
@@ -128,11 +159,22 @@ fn decode(bytes: &[u8]) -> Option<(Settings, bool)> {
             let record = serde_json::from_slice::<Record<SharedSettings>>(bytes).ok()?;
             (Settings::from(record.settings), record.live)
         }
-        Some(version) if matches!(version.as_u64(), Some(3..=5)) && value["settings"].is_object()
-            && value["settings"]["left"].is_object() && value["settings"]["right"].is_object() => {
-            let format = if value["settings"].get("cursor").is_some() { 5 }
-                else if value["settings"].get("zones").is_some() { 4 } else { 3 };
-            if version.as_u64() != Some(format) { return None; }
+        Some(version)
+            if matches!(version.as_u64(), Some(3..=5))
+                && value["settings"].is_object()
+                && value["settings"]["left"].is_object()
+                && value["settings"]["right"].is_object() =>
+        {
+            let format = if value["settings"].get("cursor").is_some() {
+                5
+            } else if value["settings"].get("zones").is_some() {
+                4
+            } else {
+                3
+            };
+            if version.as_u64() != Some(format) {
+                return None;
+            }
             let record = serde_json::from_slice::<Record<Settings>>(bytes).ok()?;
             (record.settings, record.live)
         }
@@ -155,13 +197,20 @@ impl Config {
     }
 
     pub fn save(&self, settings: Settings, live: bool, recover: bool) -> Result<(), String> {
-        if !settings.valid() { return Err("Gesture settings are out of range.".into()); }
+        if !settings.valid() {
+            return Err("Gesture settings are out of range.".into());
+        }
         let prior = self.load();
         if prior.is_none() && !recover {
             return Err("Settings changed on disk. Restart Gliscor to review them.".into());
         }
-        let version = if !settings.cursor.is_default() { 5 }
-            else if settings.zones.is_empty() { 3 } else { 4 };
+        let version = if !settings.cursor.is_default() {
+            5
+        } else if settings.zones.is_empty() {
+            3
+        } else {
+            4
+        };
         let record = Record { version, settings, live: settings.remember_live && live };
         let bytes = serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?;
         let path = &self.path;
@@ -195,10 +244,17 @@ mod tests {
         let mut startup = Startup { enabled: Some(true) };
         let updates = std::cell::RefCell::new(Vec::new());
         for requested in [false, true] {
-            startup.save(requested, |enabled| {
-                updates.borrow_mut().push(enabled);
-                Ok(())
-            }, || panic!("no rollback expected"), || Ok(())).unwrap();
+            startup
+                .save(
+                    requested,
+                    |enabled| {
+                        updates.borrow_mut().push(enabled);
+                        Ok(())
+                    },
+                    || panic!("no rollback expected"),
+                    || Ok(()),
+                )
+                .unwrap();
             assert_eq!(startup.enabled, Some(requested));
         }
         assert_eq!(updates.into_inner(), [false, true]);
@@ -208,17 +264,35 @@ mod tests {
     fn rollback_failure_rechecks_startup_and_retries_if_unknown() {
         for actual in [Some(true), Some(false), None] {
             let mut startup = Startup { enabled: Some(false) };
-            let error = startup.save(true, |on| {
-                if on { Ok(()) } else { Err("denied".into()) }
-            }, || actual, || Err("disk full".into())).unwrap_err();
+            let error = startup
+                .save(
+                    true,
+                    |on| {
+                        if on {
+                            Ok(())
+                        } else {
+                            Err("denied".into())
+                        }
+                    },
+                    || actual,
+                    || Err("disk full".into()),
+                )
+                .unwrap_err();
             assert!(error.contains("disk full") && error.contains("denied"));
             assert_eq!(startup.enabled, actual);
             let called = std::cell::Cell::new(false);
-            startup.save(false, |on| {
-                assert!(!on);
-                called.set(true);
-                Ok(())
-            }, || panic!("no rollback expected"), || Ok(())).unwrap();
+            startup
+                .save(
+                    false,
+                    |on| {
+                        assert!(!on);
+                        called.set(true);
+                        Ok(())
+                    },
+                    || panic!("no rollback expected"),
+                    || Ok(()),
+                )
+                .unwrap();
             assert_eq!(called.get(), actual != Some(false));
             assert_eq!(startup.enabled, Some(false));
         }
@@ -230,7 +304,8 @@ mod tests {
         let error = create_backup(&path, b"original", |file| {
             file.write_all(b"orig")?;
             Err(io::Error::other("disk full"))
-        }).unwrap_err();
+        })
+        .unwrap_err();
         assert!(error.contains("disk full"));
         assert!(!path.exists());
         create_backup(&path, b"original", |file| file.write_all(b"original")).unwrap();
@@ -292,9 +367,9 @@ mod tests {
         let v2 = r#"{"version":2,"live":true,"settings":{
             "left":"brightness","right":"brightness","width":22,"sensitivity":5,"reverse":true,
             "indicator":false,"remember_live":true,"hold":true,"startup":true,"typing_ms":700}}"#;
-        for (text, action, width, speed, remembered) in [
-            (flat, Action::Off, 6, 1, false), (v2, Action::Brightness, 22, 5, true),
-        ] {
+        for (text, action, width, speed, remembered) in
+            [(flat, Action::Off, 6, 1, false), (v2, Action::Brightness, 22, 5, true)]
+        {
             fs::write(&config.path, text).unwrap();
             let (mut settings, live) = config.load().unwrap();
             assert_eq!(settings.left, EdgeSettings { action, width, sensitivity: speed, reverse: true });
@@ -354,8 +429,9 @@ mod tests {
         let load = |value: &serde_json::Value| decode(&serde_json::to_vec(value).unwrap());
         assert_eq!(load(&source), Some((settings, true)));
         for side in ["left", "right"] {
-            for (field, invalid) in [("travel", 21), ("travel", -1), ("delay_ms", 1),
-                                     ("delay_ms", 525), ("unknown", 0)] {
+            for (field, invalid) in
+                [("travel", 21), ("travel", -1), ("delay_ms", 1), ("delay_ms", 525), ("unknown", 0)]
+            {
                 let mut value = source.clone();
                 value["settings"]["cursor"][side][field] = invalid.into();
                 assert!(load(&value).is_none(), "{value}");
@@ -381,7 +457,8 @@ mod tests {
         use crate::gesture::zones::{Binding, Media, Shortcut, Zones};
         let shortcut = Shortcut { ctrl: true, shift: false, alt: false, key: b'K' };
         let zones = Zones {
-            top: Binding::Shortcut { shortcut }, bottom: Binding::Media(Media::Seek),
+            top: Binding::Shortcut { shortcut },
+            bottom: Binding::Media(Media::Seek),
             ..Zones::default()
         };
         let settings = Settings { zones, remember_live: true, ..Settings::default() };
@@ -393,7 +470,9 @@ mod tests {
         assert!(decode(&serde_json::to_vec(&value).unwrap()).is_none());
         value["version"] = 4.into();
         for invalid in [
-            serde_json::Value::Null, serde_json::json!({}), serde_json::json!(""),
+            serde_json::Value::Null,
+            serde_json::json!({}),
+            serde_json::json!(""),
             serde_json::json!({"key":75,"ctrl":true}),
             serde_json::json!(Shortcut { key: 0, ..shortcut }),
             serde_json::json!(Shortcut { ctrl: false, ..shortcut }),
@@ -408,10 +487,9 @@ mod tests {
     #[test]
     fn truncated_or_corrupt_settings_never_restore_live() {
         use crate::gesture::zones::{Binding, Media, Zones};
-        for (version, zones) in [
-            (3, Zones::default()),
-            (4, Zones { top: Binding::Media(Media::Mute), ..Zones::default() }),
-        ] {
+        for (version, zones) in
+            [(3, Zones::default()), (4, Zones { top: Binding::Media(Media::Mute), ..Zones::default() })]
+        {
             let settings = Settings { remember_live: true, zones, ..Settings::default() };
             let mut bytes = serde_json::to_vec(&Record { version, settings, live: true }).unwrap();
             assert_eq!(decode(&bytes), Some((settings, true)));
@@ -429,20 +507,24 @@ mod tests {
     fn saved_shortcuts_accept_only_supported_keys_and_modifier_combinations() {
         use crate::gesture::zones::{Binding, Shortcut, Zones};
         for key in u8::MIN..=u8::MAX {
-            let supported = key.is_ascii_uppercase() || key.is_ascii_digit()
-                || (37..=40).contains(&key) || (112..=123).contains(&key);
+            let supported = key.is_ascii_uppercase()
+                || key.is_ascii_digit()
+                || (37..=40).contains(&key)
+                || (112..=123).contains(&key);
             for mask in 0..8 {
-                let shortcut = Shortcut {
-                    ctrl: mask & 1 != 0, alt: mask & 2 != 0, shift: mask & 4 != 0, key,
-                };
+                let shortcut =
+                    Shortcut { ctrl: mask & 1 != 0, alt: mask & 2 != 0, shift: mask & 4 != 0, key };
                 let binding = Binding::Shortcut { shortcut };
-                let expected = supported && match mask {
-                    1 | 5 => true,                // Ctrl, with or without Shift
-                    2 | 6 => key != 115,          // Alt, except Alt+F4
-                    _ => false,
-                };
-                for zones in [Zones { top: binding, ..Zones::default() },
-                              Zones { bottom: binding, ..Zones::default() }] {
+                let expected = supported
+                    && match mask {
+                        1 | 5 => true,       // Ctrl, with or without Shift
+                        2 | 6 => key != 115, // Alt, except Alt+F4
+                        _ => false,
+                    };
+                for zones in [
+                    Zones { top: binding, ..Zones::default() },
+                    Zones { bottom: binding, ..Zones::default() },
+                ] {
                     let settings = Settings { zones, ..Settings::default() };
                     assert_eq!(settings.valid(), expected, "{zones:?}");
                 }
@@ -481,7 +563,8 @@ mod tests {
             value["settings"][side]["width"] = 8.into();
             rejected(value);
         }
-        for field in ["linked", "left", "right", "remember_live", "startup", "typing_ms", "hold", "indicator"] {
+        for field in ["linked", "left", "right", "remember_live", "startup", "typing_ms", "hold", "indicator"]
+        {
             let mut value = source.clone();
             value["settings"].as_object_mut().unwrap().remove(field);
             rejected(value);

@@ -2,9 +2,18 @@
 pub mod hud;
 mod pointer;
 
-use crate::{gesture::{Frame, Touch}, lifecycle::{Event, Signals}, runtime::Shared};
-use std::{cell::OnceCell, collections::BTreeMap, mem::size_of,
-          sync::{mpsc::SyncSender, Arc}, time::Instant};
+use crate::{
+    gesture::{Frame, Touch},
+    lifecycle::{Event, Signals},
+    runtime::Shared,
+};
+use std::{
+    cell::OnceCell,
+    collections::BTreeMap,
+    mem::size_of,
+    sync::{mpsc::SyncSender, Arc},
+    time::Instant,
+};
 use windows::{
     core::w,
     Win32::{
@@ -63,7 +72,9 @@ impl Batch {
     }
 
     fn accept_tip(&mut self, flags: &[u16], verify_lift: bool) -> bool {
-        if !flags.contains(&TIP) { return false; }
+        if !flags.contains(&TIP) {
+            return false;
+        }
         if verify_lift || !flags.contains(&CONFIDENT) {
             self.frame.blocked = true;
             return false;
@@ -102,18 +113,25 @@ impl Device {
         // Keep descriptor storage aligned and alive as long as the HID parser uses it.
         let mut descriptor = vec![0u64; (bytes as usize).div_ceil(8)];
         let dest = descriptor.as_mut_ptr().cast();
-        if unsafe { GetRawInputDeviceInfoW(Some(handle), RIDI_PREPARSEDDATA, Some(dest), &mut bytes) } == u32::MAX {
+        if unsafe { GetRawInputDeviceInfoW(Some(handle), RIDI_PREPARSEDDATA, Some(dest), &mut bytes) }
+            == u32::MAX
+        {
             return None;
         }
         let data = PHIDP_PREPARSED_DATA(descriptor.as_ptr() as isize);
         let mut caps = HIDP_CAPS::default();
-        if unsafe { HidP_GetCaps(data, &mut caps) } != HIDP_STATUS_SUCCESS ||
-            caps.UsagePage != DIGITIZER || caps.Usage != PAD {
+        if unsafe { HidP_GetCaps(data, &mut caps) } != HIDP_STATUS_SUCCESS
+            || caps.UsagePage != DIGITIZER
+            || caps.Usage != PAD
+        {
             return None;
         }
         let mut n = caps.NumberInputValueCaps;
         let mut fields = vec![HIDP_VALUE_CAPS::default(); n as usize];
-        if n == 0 || unsafe { HidP_GetValueCaps(HidP_Input, fields.as_mut_ptr(), &mut n, data) } != HIDP_STATUS_SUCCESS {
+        if n == 0
+            || unsafe { HidP_GetValueCaps(HidP_Input, fields.as_mut_ptr(), &mut n, data) }
+                != HIDP_STATUS_SUCCESS
+        {
             return None;
         }
         fields.truncate(n as usize);
@@ -123,47 +141,77 @@ impl Device {
             let slot = slots.entry(cap.LinkCollection).or_default();
             slot.link = cap.LinkCollection;
             let range = Some((cap.LogicalMin, cap.LogicalMax));
-            if contains(cap, 0x30) { slot.x = range; }
-            if contains(cap, 0x31) { slot.y = range; }
+            if contains(cap, 0x30) {
+                slot.x = range;
+            }
+            if contains(cap, 0x31) {
+                slot.y = range;
+            }
         }
         let slots: Vec<_> = slots.into_values().filter(|s| s.x.is_some() && s.y.is_some()).collect();
-        if slots.is_empty() { return None; }
+        if slots.is_empty() {
+            return None;
+        }
         Some(Self {
-            handle, descriptor, slots, report, size: caps.InputReportByteLength as usize,
+            handle,
+            descriptor,
+            slots,
+            report,
+            size: caps.InputReportByteLength as usize,
             batch: Batch::default(),
         })
     }
 
     fn read(&mut self, report: &mut [u8]) -> Option<Option<Frame>> {
-        if *report.first()? != self.report { return Some(None); }
-        if report.len() != self.size { return None; }
+        if *report.first()? != self.report {
+            return Some(None);
+        }
+        if report.len() != self.size {
+            return None;
+        }
         let data = PHIDP_PREPARSED_DATA(self.descriptor.as_ptr() as isize);
         let value = |page, link, usage, bytes: &[u8]| {
             let mut v = 0;
-            let status = unsafe {
-                HidP_GetUsageValue(HidP_Input, page, Some(link), usage, &mut v, data, bytes)
-            };
+            let status =
+                unsafe { HidP_GetUsageValue(HidP_Input, page, Some(link), usage, &mut v, data, bytes) };
             (status == HIDP_STATUS_SUCCESS).then_some(v)
         };
         let batch = &mut self.batch;
         batch.begin(value(DIGITIZER, 0, COUNT, report)? as usize)?;
         let mut flags = [0u16; 32];
         let mut n = flags.len() as u32;
-        let buttons = unsafe { HidP_GetUsages(HidP_Input, 9, None, flags.as_mut_ptr(), &mut n, data, report) };
+        let buttons =
+            unsafe { HidP_GetUsages(HidP_Input, 9, None, flags.as_mut_ptr(), &mut n, data, report) };
         batch.frame.blocked |= buttons == HIDP_STATUS_SUCCESS && n > 0;
         // A count of zero with no batch may be an orphaned continuation.
         // Check every slot for a tip before accepting it as a lift.
         let verify_lift = batch.remaining == 0;
         for slot in &self.slots {
-            if !verify_lift && batch.remaining == 0 { break; }
-            if !verify_lift { batch.remaining -= 1; }
+            if !verify_lift && batch.remaining == 0 {
+                break;
+            }
+            if !verify_lift {
+                batch.remaining -= 1;
+            }
             n = flags.len() as u32;
             let status = unsafe {
-                HidP_GetUsages(HidP_Input, DIGITIZER, Some(slot.link), flags.as_mut_ptr(), &mut n, data, report)
+                HidP_GetUsages(
+                    HidP_Input,
+                    DIGITIZER,
+                    Some(slot.link),
+                    flags.as_mut_ptr(),
+                    &mut n,
+                    data,
+                    report,
+                )
             };
-            if status != HIDP_STATUS_SUCCESS { return None; }
+            if status != HIDP_STATUS_SUCCESS {
+                return None;
+            }
             let used = flags.get(..n as usize)?;
-            if !batch.accept_tip(used, verify_lift) { continue; }
+            if !batch.accept_tip(used, verify_lift) {
+                continue;
+            }
             batch.frame.touches.push(Touch {
                 id: value(DIGITIZER, slot.link, CONTACT_ID, report)?,
                 x: position(value(1, slot.link, 0x30, report)?, slot.x)?,
@@ -174,15 +222,26 @@ impl Device {
     }
 }
 
-fn packet(msg: &MSG, device: &mut Option<Device>, state: &Shared, wake: &SyncSender<()>, epoch: u64) -> Option<()> {
+fn packet(
+    msg: &MSG,
+    device: &mut Option<Device>,
+    state: &Shared,
+    wake: &SyncSender<()>,
+    epoch: u64,
+) -> Option<()> {
     // Read the header and HID byte counts separately. RAWINPUT's mouse union can be
     // larger than a valid short HID packet, so never cast the full packet to RAWINPUT.
     let mut storage = [0u64; 2048];
     let mut size = std::mem::size_of_val(&storage) as u32;
     let header_size = size_of::<RAWINPUTHEADER>();
     let got = unsafe {
-        GetRawInputData(HRAWINPUT(msg.lParam.0 as *mut _), RID_INPUT, Some(storage.as_mut_ptr().cast()),
-                        &mut size, header_size as u32)
+        GetRawInputData(
+            HRAWINPUT(msg.lParam.0 as *mut _),
+            RID_INPUT,
+            Some(storage.as_mut_ptr().cast()),
+            &mut size,
+            header_size as u32,
+        )
     };
     if got == u32::MAX || (got as usize) < header_size + 8 || got as usize > std::mem::size_of_val(&storage) {
         return None;
@@ -190,14 +249,18 @@ fn packet(msg: &MSG, device: &mut Option<Device>, state: &Shared, wake: &SyncSen
     // SAFETY: storage is aligned and the returned byte count includes the whole header.
     let header = unsafe { storage.as_ptr().cast::<RAWINPUTHEADER>().read() };
     if header.dwType == RIM_TYPEKEYBOARD.0 {
-        if (got as usize) < header_size + size_of::<RAWKEYBOARD>() { return None; }
+        if (got as usize) < header_size + size_of::<RAWKEYBOARD>() {
+            return None;
+        }
         let key = unsafe { storage.as_ptr().cast::<u8>().add(header_size).cast::<RAWKEYBOARD>().read() };
         if matches!(key.Message, WM_KEYDOWN | WM_SYSKEYDOWN) {
             state.lock().unwrap().key(key.VKey == 0x1b, msg.time);
         }
         return Some(());
     }
-    if header.dwType != RIM_TYPEHID.0 { return Some(()); }
+    if header.dwType != RIM_TYPEHID.0 {
+        return Some(());
+    }
     if device.as_ref().map(|d| d.handle) != Some(header.hDevice) {
         if device.is_some() {
             state.lock().unwrap().receive(Err("Touchpad changed"), Instant::now());
@@ -210,10 +273,14 @@ fn packet(msg: &MSG, device: &mut Option<Device>, state: &Shared, wake: &SyncSen
     let hid = &mut bytes[header_size..];
     let length = u32::from_ne_bytes(hid[0..4].try_into().ok()?) as usize;
     let count = u32::from_ne_bytes(hid[4..8].try_into().ok()?) as usize;
-    if length == 0 || count == 0 || count > (hid.len() - 8) / length { return None; }
+    if length == 0 || count == 0 || count > (hid.len() - 8) / length {
+        return None;
+    }
     for report in hid[8..].chunks_exact_mut(length).take(count) {
         let frame = pad.read(report)?;
-        if frame.is_none() && pad.batch.remaining == 0 { continue; }
+        if frame.is_none() && pad.batch.remaining == 0 {
+            continue;
+        }
         let mut runtime = state.lock().unwrap();
         let tick = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as u32;
         runtime.input_context(tick.wrapping_sub(msg.time));
@@ -232,7 +299,9 @@ thread_local! {
 fn event(message: u32, code: u32) -> Option<Event> {
     Some(match (message, code) {
         (WM_POWERBROADCAST, PBT_APMSUSPEND) => Event::Suspend,
-        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND | PBT_APMRESUMECRITICAL) => Event::Resume,
+        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND | PBT_APMRESUMECRITICAL) => {
+            Event::Resume
+        }
         (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK) => Event::Lock,
         (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK) => Event::Unlock,
         (WM_WTSSESSION_CHANGE, WTS_CONSOLE_DISCONNECT | WTS_REMOTE_DISCONNECT) => Event::Disconnect,
@@ -247,16 +316,21 @@ fn event(message: u32, code: u32) -> Option<Event> {
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if let Some(change) = event(msg, w.0 as u32) {
         SIGNALS.with(|s| {
-            if let Some(signals) = s.get() { signals.notify(change); }
+            if let Some(signals) = s.get() {
+                signals.notify(change);
+            }
         });
-        if msg == WM_POWERBROADCAST { return LRESULT(1); }
+        if msg == WM_POWERBROADCAST {
+            return LRESULT(1);
+        }
     }
     DefWindowProcW(hwnd, msg, w, l)
 }
 
 fn keyboard(hwnd: HWND, enabled: bool) -> windows::core::Result<()> {
     let raw = RAWINPUTDEVICE {
-        usUsagePage: 1, usUsage: 6,
+        usUsagePage: 1,
+        usUsage: 6,
         dwFlags: if enabled { RIDEV_INPUTSINK } else { RIDEV_REMOVE },
         hwndTarget: if enabled { hwnd } else { HWND::default() },
     };
@@ -271,7 +345,9 @@ struct Listener {
 impl Drop for Listener {
     fn drop(&mut self) {
         unsafe {
-            if self.registered { let _ = WTSUnRegisterSessionNotification(self.hwnd); }
+            if self.registered {
+                let _ = WTSUnRegisterSessionNotification(self.hwnd);
+            }
             let _ = KillTimer(Some(self.hwnd), 1);
             let _ = DestroyWindow(self.hwnd);
         }
@@ -280,28 +356,49 @@ impl Drop for Listener {
 
 pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> {
     let signals = state.lock().unwrap().signals.clone();
-    SIGNALS.with(|s| { let _ = s.set(signals.clone()); });
-    STATE.with(|s| { let _ = s.set(state.clone()); });
+    SIGNALS.with(|s| {
+        let _ = s.set(signals.clone());
+    });
+    STATE.with(|s| {
+        let _ = s.set(state.clone());
+    });
     unsafe {
         // Power and display broadcasts require a top-level window. Keep it invisible.
         let instance = HINSTANCE(GetModuleHandleW(None)?.0);
         let class = WNDCLASSW {
-            hInstance: instance, lpfnWndProc: Some(window_proc),
-            lpszClassName: w!("Gliscor.Input.2"), ..Default::default()
+            hInstance: instance,
+            lpfnWndProc: Some(window_proc),
+            lpszClassName: w!("Gliscor.Input.2"),
+            ..Default::default()
         };
-        if RegisterClassW(&class) == 0 { return Err(windows::core::Error::from_thread()); }
+        if RegisterClassW(&class) == 0 {
+            return Err(windows::core::Error::from_thread());
+        }
         let hwnd = CreateWindowExW(
-            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.lpszClassName, w!("Gliscor Input"), WS_POPUP,
-            0, 0, 0, 0, None, None, Some(instance), None,
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class.lpszClassName,
+            w!("Gliscor Input"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance),
+            None,
         )?;
         let target = RAWINPUTDEVICE {
-            usUsagePage: DIGITIZER, usUsage: PAD,
-            dwFlags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, hwndTarget: hwnd,
+            usUsagePage: DIGITIZER,
+            usUsage: PAD,
+            dwFlags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY,
+            hwndTarget: hwnd,
         };
         // Session services can still be starting at sign-in. Pump messages
         // while waiting, and register no input until monitoring is active.
         let mut listener = Listener {
-            hwnd, registered: WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION).is_ok(),
+            hwnd,
+            registered: WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION).is_ok(),
         };
         if listener.registered {
             RegisterRawInputDevices(&[target], size_of::<RAWINPUTDEVICE>() as u32)?;
@@ -324,10 +421,14 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             if !listener.registered {
-                if msg.message == WM_TIMER && WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION).is_ok() {
+                if msg.message == WM_TIMER
+                    && WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION).is_ok()
+                {
                     listener.registered = true;
                     RegisterRawInputDevices(&[target], size_of::<RAWINPUTDEVICE>() as u32)?;
-                    if SetTimer(Some(hwnd), 1, 50, None) == 0 { return Err(windows::core::Error::from_thread()); }
+                    if SetTimer(Some(hwnd), 1, 50, None) == 0 {
+                        return Err(windows::core::Error::from_thread());
+                    }
                     state.lock().unwrap().view.status = "Waiting for touch";
                 }
                 DispatchMessageW(&msg);
@@ -380,9 +481,11 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                         hook = None;
                     }
                 }
-                if let Some(hud) = &mut hud { hud.update(indicator); }
-                let need_keys = !Signals::paused(epoch) &&
-                    (settings.typing_ms > 0 || hold_requested || (live && !settings.zones.is_empty()));
+                if let Some(hud) = &mut hud {
+                    hud.update(indicator);
+                }
+                let need_keys = !Signals::paused(epoch)
+                    && (settings.typing_ms > 0 || hold_requested || (live && !settings.zones.is_empty()));
                 if need_keys != keys {
                     if keyboard(hwnd, need_keys).is_ok() {
                         keys = need_keys;
@@ -402,7 +505,9 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
         }
         state.lock().unwrap().pointer_state(false, false);
         drop(hook);
-        if keys { let _ = keyboard(hwnd, false); }
+        if keys {
+            let _ = keyboard(hwnd, false);
+        }
     }
     Ok(())
 }

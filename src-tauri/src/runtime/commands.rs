@@ -1,7 +1,11 @@
 use super::{Action, Gesture, Runtime, Shared};
 use crate::gesture::zones::{Command, MediaPreview};
 use crate::output::commands::{self, Destination};
-use std::{collections::VecDeque, sync::mpsc, time::{Duration, Instant}};
+use std::{
+    collections::VecDeque,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 const MAX_AGE: Duration = Duration::from_millis(500);
 const MAX_PENDING: usize = 16;
@@ -49,27 +53,38 @@ impl Queue {
     fn push(&mut self, intent: MediaPreview, now: Instant) -> Result<(), &'static str> {
         // A later foreground sample can invalidate a contact, never redirect it.
         let target = self.contact_target.ok_or("No active window for this action.")?;
-        if self.foreground != Some(target) { return Err("Window changed. Lift and try again."); }
+        if self.foreground != Some(target) {
+            return Err("Window changed. Lift and try again.");
+        }
         let remaining = MAX_AGE.saturating_sub(self.input_delay);
-        if remaining.is_zero() { return Err(EXPIRED); }
+        if remaining.is_zero() {
+            return Err(EXPIRED);
+        }
         if intent.count == 0 || intent.count as usize > MAX_PENDING - self.jobs.len() {
             return Err("Too many pending actions. Lift and try again.");
         }
         for _ in 0..intent.count {
             self.serial = self.serial.wrapping_add(1);
             self.jobs.push_back(Job {
-                id: self.serial, contact: self.contact, target, command: intent.command,
+                id: self.serial,
+                contact: self.contact,
+                target,
+                command: intent.command,
                 expires: now + remaining,
             });
         }
-        if let Some(wake) = &self.wake { let _ = wake.try_send(()); }
+        if let Some(wake) = &self.wake {
+            let _ = wake.try_send(());
+        }
         Ok(())
     }
 
     fn expire(&mut self, now: Instant) -> Option<u64> {
         let mut last = None;
         self.jobs.retain(|job| {
-            if now < job.expires { return true; }
+            if now < job.expires {
+                return true;
+            }
             last = Some(job.contact);
             false
         });
@@ -102,13 +117,17 @@ impl Runtime {
     }
 
     fn command_error(&mut self, contact: u64, message: &'static str) {
-        if self.commands.error_contact.is_some_and(|failed| failed > contact) { return; }
+        if self.commands.error_contact.is_some_and(|failed| failed > contact) {
+            return;
+        }
         self.commands.error_contact = Some(contact);
         self.view.command_error = Some(message);
     }
 
     fn expire_commands(&mut self, now: Instant) {
-        if let Some(contact) = self.commands.expire(now) { self.command_error(contact, EXPIRED); }
+        if let Some(contact) = self.commands.expire(now) {
+            self.command_error(contact, EXPIRED);
+        }
     }
 
     pub(super) fn queue_command(&mut self, intent: MediaPreview, now: Instant) {
@@ -120,14 +139,18 @@ impl Runtime {
 
     fn next_command(&mut self, now: Instant) -> Option<Job> {
         self.poll(now);
-        if !self.view.live || self.view.layout.is_none() { return None; }
+        if !self.view.live || self.view.layout.is_none() {
+            return None;
+        }
         self.expire_commands(now);
         self.commands.jobs.front().copied()
     }
 
     fn allowed(&mut self, job: Job, target: Option<Destination>, now: Instant) -> bool {
         // A slow player query may have outlived a focus change and a new swipe.
-        if self.next_command(now).map(|next| next.id) != Some(job.id) { return false; }
+        if self.next_command(now).map(|next| next.id) != Some(job.id) {
+            return false;
+        }
         self.foreground(target);
         target == Some(job.target)
     }
@@ -138,7 +161,9 @@ impl Runtime {
             self.levels.written(Action::Volume);
             self.refresh_levels();
         }
-        if !self.commands.jobs.front().is_some_and(|next| next.id == job.id) { return; }
+        if !self.commands.jobs.front().is_some_and(|next| next.id == job.id) {
+            return;
+        }
         self.commands.jobs.pop_front();
         if let Err(message) = result {
             self.commands.jobs.retain(|next| next.contact != job.contact);
@@ -177,7 +202,10 @@ pub(super) fn start(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gesture::{Frame, Settings, Touch, zones::{Binding, Media, Shortcut, Zones}};
+    use crate::gesture::{
+        zones::{Binding, Media, Shortcut, Zones},
+        Frame, Settings, Touch,
+    };
 
     const APP: Destination = Destination { window: 11, process: 22, generation: 1 };
     const CHORD: Shortcut = Shortcut { ctrl: true, alt: false, shift: true, key: b'K' };
@@ -187,7 +215,8 @@ mod tests {
             zones: Zones {
                 top: Binding::Media(Media::Tracks),
                 bottom: Binding::Shortcut { shortcut: CHORD },
-                corners: true, ..Zones::default()
+                corners: true,
+                ..Zones::default()
             },
             ..Settings::default()
         }
@@ -200,7 +229,9 @@ mod tests {
         state
     }
 
-    fn at(start: Instant, ms: u32) -> Instant { start + Duration::from_millis(u64::from(ms)) }
+    fn at(start: Instant, ms: u32) -> Instant {
+        start + Duration::from_millis(u64::from(ms))
+    }
 
     fn report(state: &mut Runtime, start: Instant, ms: u32, point: Option<(f32, f32)>) {
         let touches = point.into_iter().map(|(x, y)| Touch { id: 1, x, y }).collect();
@@ -233,18 +264,17 @@ mod tests {
             report(&mut state, start, ms, Some((x, 0.95)));
         }
         report(&mut state, start, 150, None);
-        assert_eq!(drain(&mut state, at(start, 160)), [
-            Command::Next, Command::Next, Command::Previous, Command::PlayPause, Command::Shortcut(CHORD),
-        ]);
+        assert_eq!(
+            drain(&mut state, at(start, 160)),
+            [Command::Next, Command::Next, Command::Previous, Command::PlayPause, Command::Shortcut(CHORD),]
+        );
     }
 
     #[test]
     fn a_second_pad_reusing_the_contact_id_cannot_finish_or_replay_a_shortcut() {
         let mut state = live();
         let start = Instant::now();
-        let sample = |x| Frame {
-            touches: vec![Touch { id: 1, x, y: 0.95 }], blocked: false,
-        };
+        let sample = |x| Frame { touches: vec![Touch { id: 1, x, y: 0.95 }], blocked: false };
         for (ms, x) in [(0, 0.30), (10, 0.50)] {
             assert!(!state.receive_touchpad(1, Some(sample(x)), 0, ms, ms, at(start, ms)));
         }
@@ -292,14 +322,20 @@ mod tests {
         let start = Instant::now();
         for (blocked, lift) in [(true, 550), (false, 520), (false, 550)] {
             let mut state = live();
-            for ms in [0, 200, 400] { report(&mut state, start, ms, Some((0.03, 0.05))); }
+            for ms in [0, 200, 400] {
+                report(&mut state, start, ms, Some((0.03, 0.05)));
+            }
             state.input_tick(at(start, 500), 500);
             assert_eq!(state.view.layout.as_ref().unwrap().media.unwrap().command, Command::Mute);
             assert!(drain(&mut state, at(start, 501)).is_empty());
             state.receive_report(Some(Frame { blocked, ..Frame::default() }), 0, lift, at(start, lift));
             report(&mut state, start, 560, None);
             let heard = drain(&mut state, at(start, 561));
-            if blocked { assert!(heard.is_empty()); } else { assert_eq!(heard, [Command::Mute]); }
+            if blocked {
+                assert!(heard.is_empty());
+            } else {
+                assert_eq!(heard, [Command::Mute]);
+            }
         }
     }
 
@@ -343,7 +379,10 @@ mod tests {
             report(&mut state, start, 0, Some((0.30, y)));
             report(&mut state, start, 10, Some((0.50, y)));
             report(&mut state, start, 20, None);
-            assert_eq!(state.view.layout.as_ref().unwrap().media, Some(MediaPreview { command: expected, count: 1 }));
+            assert_eq!(
+                state.view.layout.as_ref().unwrap().media,
+                Some(MediaPreview { command: expected, count: 1 })
+            );
             assert!(state.commands.jobs.is_empty());
             assert!(state.view.command_error.is_none());
         }
@@ -369,11 +408,15 @@ mod tests {
                     report(&mut state, start, 15, None);
                     now = at(start, 510);
                 }
-                _ => { state.receive_report(None, 0, 20, now); }
+                _ => {
+                    state.receive_report(None, 0, 20, now);
+                }
             }
             assert!(!state.allowed(job, Some(app), now), "{reason}");
             assert!(state.commands.jobs.is_empty(), "{reason}");
-            if reason == "timeout" { assert_eq!(state.view.command_error, Some(EXPIRED)); }
+            if reason == "timeout" {
+                assert_eq!(state.view.command_error, Some(EXPIRED));
+            }
         }
     }
 
@@ -467,7 +510,9 @@ mod tests {
     fn completed_mute_after_escape_refreshes_live_audio_without_restoring_commands() {
         let mut state = live();
         let start = Instant::now();
-        for ms in [0, 200, 400] { report(&mut state, start, ms, Some((0.03, 0.05))); }
+        for ms in [0, 200, 400] {
+            report(&mut state, start, ms, Some((0.03, 0.05)));
+        }
         state.input_tick(at(start, 500), 500);
         report(&mut state, start, 520, None);
         let job = state.next_command(at(start, 521)).unwrap();
