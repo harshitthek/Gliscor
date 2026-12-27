@@ -18,8 +18,12 @@ fn is_touchpad(data: &str) -> bool {
     for line in data.lines() {
         match line {
             "E:ID_INPUT_TOUCHPAD=1" => pad = true,
-            "E:ID_INPUT_KEYBOARD=1" | "E:ID_INPUT_TOUCHSCREEN=1" | "E:ID_INPUT_TABLET=1"
-            | "E:ID_INPUT_MOUSE=1" | "E:ID_INPUT_JOYSTICK=1" | "E:ID_INPUT_POINTINGSTICK=1" => return false,
+            "E:ID_INPUT_KEYBOARD=1"
+            | "E:ID_INPUT_TOUCHSCREEN=1"
+            | "E:ID_INPUT_TABLET=1"
+            | "E:ID_INPUT_MOUSE=1"
+            | "E:ID_INPUT_JOYSTICK=1"
+            | "E:ID_INPUT_POINTINGSTICK=1" => return false,
             _ => {}
         }
     }
@@ -64,10 +68,8 @@ fn inspect(event: &str) -> Option<Device> {
 
 pub(super) fn discover() -> Result<Vec<Device>> {
     let entries = fs::read_dir("/sys/class/input").map_err(|_| Error::Unavailable)?;
-    let mut pads: Vec<_> = entries
-        .flatten()
-        .filter_map(|entry| inspect(entry.file_name().to_str()?))
-        .collect();
+    let mut pads: Vec<_> =
+        entries.flatten().filter_map(|entry| inspect(entry.file_name().to_str()?)).collect();
     pads.sort_by(|a, b| a.event.cmp(&b.event));
     Ok(pads)
 }

@@ -7,8 +7,8 @@ fn replay_swipe(side: Edge, tuning: EdgeSettings) -> Result<Swipe, &'static str>
 }
 
 pub fn builder() -> tauri::Builder<tauri::Wry> {
-    let builder = tauri::Builder::default()
-        .append_invoke_initialization_script("window.__GLISCOR_REPLAY__ = true;");
+    let builder =
+        tauri::Builder::default().append_invoke_initialization_script("window.__GLISCOR_REPLAY__ = true;");
     #[cfg(target_os = "macos")]
     let builder = builder.invoke_handler(tauri::generate_handler![replay_swipe]);
     #[cfg(target_os = "linux")]

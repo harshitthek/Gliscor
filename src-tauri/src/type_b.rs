@@ -48,6 +48,8 @@ enum Sync {
 pub struct SlotState {
     pub tracking_id: i32,
     pub tool_type: i32,
+    pub x: i32,
+    pub y: i32,
 }
 
 struct Decoder {
@@ -93,9 +95,15 @@ impl Decoder {
         {
             return false;
         }
-        // The kernel can omit an unchanged tool type on the next contact.
+        // Position and tool type belong to the slot. A fresh query replaces
+        // every cached value, including axes omitted from the next contact.
         for (slot, state) in self.slots.iter_mut().zip(slots) {
-            *slot = Slot { non_finger: state.tool_type != 0, ..Slot::default() };
+            *slot = Slot {
+                id: None,
+                x: normalize(state.x, self.x),
+                y: normalize(state.y, self.y),
+                non_finger: state.tool_type != 0,
+            };
         }
         self.selected = selected as usize;
         self.blocked = false;
@@ -129,13 +137,12 @@ impl Decoder {
             }
             Event::TrackingId(-1) => {
                 // A replacement in the same report is not a clean lift.
-                self.blocked |= slot.id.is_some();
-                *slot = Slot { non_finger: slot.non_finger, ..Slot::default() };
+                self.blocked |= slot.id.take().is_some();
             }
             Event::TrackingId(id) if id >= 0 => {
                 if slot.id != Some(id as u32) {
                     self.blocked |= slot.id.is_some();
-                    *slot = Slot { id: Some(id as u32), non_finger: slot.non_finger, ..Slot::default() };
+                    slot.id = Some(id as u32);
                 }
             }
             Event::X(value) => slot.x = normalize(value, self.x),

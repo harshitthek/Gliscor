@@ -3,8 +3,8 @@ use super::{Decoder, Event, Frame, SlotState, Step, TouchpadPreview, Update};
 use crate::gesture::Settings;
 use crate::replay::Replay;
 
-const IDLE: SlotState = SlotState { tracking_id: -1, tool_type: 0 };
-const DOWN: SlotState = SlotState { tracking_id: 0, tool_type: 0 };
+const IDLE: SlotState = SlotState { tracking_id: -1, tool_type: 0, x: 0, y: 0 };
+const DOWN: SlotState = SlotState { tracking_id: 0, ..IDLE };
 const END: Event = Report { blocked: false };
 
 fn pad() -> Decoder {
@@ -55,17 +55,47 @@ fn tracking_zero_and_omitted_axes_drive_the_existing_recognizer() {
 }
 
 #[test]
-fn a_reused_slot_cannot_borrow_axes_or_continue_a_contact() {
+fn only_a_clean_lift_allows_a_new_swipe_with_an_unchanged_axis() {
     let mut pad = pad();
     assert!(!report(&mut pad, &[TrackingId(3), X(0), Y(800)]).blocked);
     assert!(report(&mut pad, &[TrackingId(-1), TrackingId(3), X(0), Y(750)]).blocked);
     assert!(report(&mut pad, &[TrackingId(-1)]).is_lift());
+    let next = report(&mut pad, &[TrackingId(4), Y(800)]);
+    assert!(!next.blocked);
+    assert_eq!((next.touches[0].x, next.touches[0].y), (0.1, 0.3));
+    assert!(report(&mut pad, &[TrackingId(-1)]).is_lift());
+    let next = report(&mut pad, &[TrackingId(5), X(900)]);
+    assert_eq!((next.touches[0].x, next.touches[0].y), (1.0, 0.3));
+    assert!(report(&mut pad, &[TrackingId(7), X(0), Y(800)]).blocked);
+}
+
+#[test]
+fn attach_and_recovery_use_the_queried_position_for_each_slot() {
+    let mut pad = Decoder::new(2, (-100, 900), (500, 1500)).unwrap();
+    let left = SlotState { x: -100, y: 1250, ..IDLE };
+    let right = SlotState { x: 900, y: 750, ..IDLE };
+    assert!(pad.confirm_idle(1, &[left, right], true));
+    let first = report(&mut pad, &[TrackingId(0)]);
+    assert_eq!((first.touches[0].x, first.touches[0].y), (1.0, 0.25));
+    assert!(matches!(pad.push(Dropped), Update::Cancel));
+    assert!(matches!(pad.push(END), Update::QueryState));
+    assert!(pad.confirm_idle(1, &[right, left], true));
+    let next = report(&mut pad, &[TrackingId(0)]);
+    assert_eq!((next.touches[0].x, next.touches[0].y), (0.0, 0.75));
+}
+
+#[test]
+fn an_invalid_queried_axis_cannot_reuse_the_position_from_before_loss() {
+    let mut pad = pad();
+    report(&mut pad, &[TrackingId(0), X(-40), Y(1250)]);
+    assert!(matches!(pad.push(Dropped), Update::Cancel));
+    assert!(matches!(pad.push(END), Update::QueryState));
+    assert!(pad.confirm_idle(0, &[SlotState { x: -101, ..IDLE }, IDLE], true));
     let partial = report(&mut pad, &[TrackingId(4), Y(800)]);
     assert!(partial.blocked && partial.touches.is_empty());
     assert!(report(&mut pad, &[X(0)]).blocked);
     assert!(report(&mut pad, &[TrackingId(-1)]).is_lift());
-    assert!(!report(&mut pad, &[TrackingId(4), X(0), Y(800)]).blocked);
-    assert!(report(&mut pad, &[TrackingId(7), X(0), Y(800)]).blocked);
+    assert!(!report(&mut pad, &[TrackingId(5), Y(900)]).blocked);
 }
 
 #[test]

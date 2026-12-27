@@ -30,10 +30,12 @@ impl Seat {
 
     fn active(&self) -> bool {
         match self {
-            Self::Login(path) => fs::read_to_string(path)
-                .is_ok_and(|data| data.lines().any(|line| line == "ACTIVE=1")),
-            Self::Console(tty) => fs::read_to_string("/sys/class/tty/tty0/active")
-                .is_ok_and(|active| active.trim() == tty),
+            Self::Login(path) => {
+                fs::read_to_string(path).is_ok_and(|data| data.lines().any(|line| line == "ACTIVE=1"))
+            }
+            Self::Console(tty) => {
+                fs::read_to_string("/sys/class/tty/tty0/active").is_ok_and(|active| active.trim() == tty)
+            }
         }
     }
 }

@@ -94,7 +94,8 @@ impl Picker {
     }
 
     fn poll(&mut self, token: u32) -> Result<Option<Sample>> {
-        let active = self.active.as_mut().filter(|active| active.token == token).ok_or(Error::Disconnected)?;
+        let active =
+            self.active.as_mut().filter(|active| active.token == token).ok_or(Error::Disconnected)?;
         let now = active.session.now()?;
         if !active.reader.poll(now)? {
             return Ok(None);

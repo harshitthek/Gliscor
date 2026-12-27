@@ -32,7 +32,7 @@ fn capabilities_exclude_keyboards_direct_devices_and_incomplete_slots() {
 
 fn input() -> Input {
     let mut preview = TouchpadPreview::new(2, (0, 100), (0, 100), Settings::default()).unwrap();
-    let idle = SlotState { tracking_id: -1, tool_type: 0 };
+    let idle = SlotState { tracking_id: -1, tool_type: 0, x: 0, y: 0 };
     assert!(preview.confirm_idle(0, &[idle; 2], true, 0));
     Input { preview, pressed: [0; 24], needs_query: false }
 }

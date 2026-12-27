@@ -94,12 +94,12 @@ impl Input {
     }
 
     fn packet(&mut self, data: &[u8], now: u32) -> Result<bool> {
-        let mut frames = data.chunks_exact(EVENT_BYTES);
-        if data.is_empty() || !frames.remainder().is_empty() {
+        let (frames, remainder) = data.as_chunks::<EVENT_BYTES>();
+        if frames.is_empty() || !remainder.is_empty() {
             return Err(Error::Disconnected);
         }
         let mut changed = false;
-        for record in &mut frames {
+        for record in frames {
             // Skip the kernel timestamp. The same elapsed clock drives both ticks and reports.
             let tail = &record[EVENT_BYTES - 8..];
             let kind = u16::from_ne_bytes([tail[0], tail[1]]);
@@ -135,24 +135,29 @@ impl Reader {
         Ok(Self { file, count, tools: bit(&axes, TOOL), input })
     }
 
+    fn slots(&self, code: u16) -> Result<[i32; 33]> {
+        let mut words = [0; 33];
+        words[0] = code.into();
+        query(&self.file, 0x0a, &mut words[..=self.count])?;
+        Ok(words)
+    }
+
     fn idle(&mut self, now: u32) -> Result<bool> {
         // If a finger is still down, retry on the next SYN_REPORT.
         self.input.needs_query = false;
-        let mut ids = [-2; 33];
-        let mut tools = [0; 33];
+        let ids = self.slots(ID)?;
+        let xs = self.slots(X)?;
+        let ys = self.slots(Y)?;
+        let tools = if self.tools { self.slots(TOOL)? } else { [0; 33] };
         let mut keys = [0; 24];
-        ids[0] = ID.into();
-        query(&self.file, 0x0a, &mut ids[..=self.count])?;
-        if self.tools {
-            tools[0] = TOOL.into();
-            query(&self.file, 0x0a, &mut tools[..=self.count])?;
-        }
         let selected = axis(&self.file, SLOT)?.0;
         query(&self.file, 0x18, &mut keys)?;
-        let mut slots = [SlotState { tracking_id: -1, tool_type: 0 }; 32];
+        let mut slots = [SlotState { tracking_id: -1, tool_type: 0, x: 0, y: 0 }; 32];
         for (index, slot) in slots[..self.count].iter_mut().enumerate() {
             slot.tracking_id = ids[index + 1];
             slot.tool_type = tools[index + 1];
+            slot.x = xs[index + 1];
+            slot.y = ys[index + 1];
         }
         // A packet arriving between ioctls invalidates the combined sample.
         let mut fd = libc::pollfd { fd: self.file.as_raw_fd(), events: libc::POLLIN, revents: 0 };
