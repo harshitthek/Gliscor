@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -33,6 +34,36 @@ type Props = {
   selected: Edge
   select: (side: Edge) => void
 }
+
+const Assignment = memo(function Assignment({
+  edge,
+  side,
+  settings,
+  update,
+  locked,
+  select,
+}: Omit<Props, 'selected'> & { edge: Edge; side: string }) {
+  return (
+    <label className="assignment">
+      <select
+        disabled={locked}
+        value={settings[edge].action}
+        aria-label={side}
+        onFocus={() => select(edge)}
+        onChange={e =>
+          update({ ...settings, [edge]: { ...settings[edge], action: e.target.value as Action } })
+        }
+      >
+        {Object.entries(actions).map(([key, action]) => (
+          <option key={key} value={key}>
+            {action.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={14} strokeWidth={2.25} />
+    </label>
+  )
+})
 
 export function Channel({
   edge,
@@ -90,24 +121,14 @@ export function Channel({
           {announcement}
         </span>
       </div>
-      <label className="assignment">
-        <select
-          disabled={locked}
-          value={settings[edge].action}
-          aria-label={side}
-          onFocus={() => select(edge)}
-          onChange={e =>
-            update({ ...settings, [edge]: { ...settings[edge], action: e.target.value as Action } })
-          }
-        >
-          {Object.entries(actions).map(([key, action]) => (
-            <option key={key} value={key}>
-              {action.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={14} strokeWidth={2.25} />
-      </label>
+      <Assignment
+        edge={edge}
+        side={side}
+        settings={settings}
+        update={update}
+        locked={locked}
+        select={select}
+      />
     </section>
   )
 }
@@ -154,7 +175,7 @@ function Fader({
   )
 }
 
-export function Controls(props: Props & { calibrate?: () => void; waiting: boolean }) {
+export const Controls = memo(function Controls(props: Props & { calibrate?: () => void; waiting: boolean }) {
   const { settings, update, locked, selected, select } = props
   return (
     <fieldset className="tuning" disabled={locked} aria-label={selected + ' edge settings'}>
@@ -220,4 +241,4 @@ export function Controls(props: Props & { calibrate?: () => void; waiting: boole
       </label>
     </fieldset>
   )
-}
+})

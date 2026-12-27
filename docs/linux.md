@@ -127,11 +127,29 @@ window cancels a replay or mouse drag and keeps the last visible level.
 Replay honors reduced motion. Only physical Preview polls the selected reader.
 The WebKitGTK check opens the picker and cancels without selecting a device.
 
-At launch and after 50 swipes, the check waits two seconds and sums
-[proportional set size](https://docs.kernel.org/filesystems/proc.html)
-for Gliscor and its WebKit helpers. It excludes the driver, reports missing
-samples and checks for open `/dev/input` handles at those two points.
-Compare complete samples on the same host and WebKit version.
+### Read the Linux memory profile
+
+Search the WebDriver log for `GLISCOR_MEMORY`. The check samples Gliscor and
+its helpers at launch, after swipes 1, 2, 3, 10 and 25, and two seconds after
+swipe 50. The first three swipes cover both window sizes and the return to
+920 × 630. A final reading after 12 seconds of idle time shows what stayed
+resident. The tester checks for open `/dev/input` handles at every sample.
+The app itself does no profiling.
+
+Each line lists process roles and integer KiB from
+[`smaps_rollup`](https://docs.kernel.org/filesystems/proc.html).
+`Pss` counts each process's proportional share of resident memory.
+`Pss_Anon`, `Pss_File` and `Pss_Shmem` break down that same total when
+the kernel reports them. The driver is excluded. Compare only complete
+samples (`samples_kib` has `expected` entries) with the same process roles,
+renderer, WebKit version and host.
+
+For a longer run, dispatch **Linux Preview** manually or pass `--repeat`
+before the binary path in the WebDriver command. This adds 50 swipes at
+920 × 630 in the same window, with readings at 75 and 100. Compare 50 and
+100 to separate ongoing growth from startup and resize costs. Repeat the
+experiment before attributing a difference to a change. A higher second
+reading alone cannot establish a leak.
 
 ### Desktop checks outside CI
 

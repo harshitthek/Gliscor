@@ -1,5 +1,6 @@
 """Linux process checks with a temporary /proc tree. No device access required."""
 
+import json
 import subprocess
 import tempfile
 import unittest
@@ -68,11 +69,39 @@ class LinuxPreview(unittest.TestCase):
         self.assertEqual(observed, {11, 12})
         self.assertIn("After 50 swipes PSS 3.0 MiB, sampled 2/2", log.getvalue())
 
+    def test_profile_keeps_process_breakdowns_separate_and_drops_raw_names(self):
+        (self.proc / "11/comm").write_text("gliscor\n")
+        (self.proc / "12/comm").write_text("WebKitWebProces\n")
+        (self.proc / "12/smaps_rollup").write_text(
+            "Pss: 1024 kB\nPss_Anon: 900 kB\nPss_File: 124 kB\nPss_Shmem: 0 kB\n"
+        )
+        (self.proc / "11/task/11/children").write_text("12 13 14 15")
+        for pid, name in [(13, "WebKitNetworkPr"), (14, "WebKitGPUProces"), (15, "private-label")]:
+            self.process(pid, "", 0)
+            (self.proc / f"{pid}/comm").write_text(name)
+        with redirect_stdout(StringIO()) as log:
+            report_usage(10, "Replay 3", self.proc)
+        text = log.getvalue()
+        self.assertIn("Replay 3 PSS 3.0 MiB, sampled 5/5", text)
+        self.assertNotIn("private-label", text)
+        profile = json.loads(text.split("GLISCOR_MEMORY ")[1])
+        self.assertEqual((profile["phase"], profile["expected"]), ("Replay 3", 5))
+        samples = profile["samples_kib"]
+        self.assertEqual([s["role"] for s in samples], ["app", "web", "network", "gpu", "other"])
+        self.assertNotIn("Pss_File", samples[0])
+        self.assertEqual(
+            samples[1], {"role": "web", "Pss": 1024, "Pss_Anon": 900, "Pss_File": 124, "Pss_Shmem": 0}
+        )
+
     def test_partial_sample_is_identified_and_no_sample_fails(self):
         (self.proc / "12/smaps_rollup").write_text("")
         with redirect_stdout(StringIO()) as log:
             self.assertEqual(report_usage(10, "Start", self.proc), {11, 12})
             self.assertIn("sampled 1/2", log.getvalue())
+            profile = json.loads(log.getvalue().split("GLISCOR_MEMORY ")[1])
+            self.assertEqual(profile["expected"], 2)
+            self.assertEqual(len(profile["samples_kib"]), 1)
+            self.assertEqual(profile["samples_kib"][0]["role"], "unknown")
             (self.proc / "10/task/10/children").write_text("")
             with self.assertRaisesRegex(RuntimeError, "No process memory sample"):
                 report_usage(10, "Start", self.proc)
@@ -92,6 +121,46 @@ class LinuxPreview(unittest.TestCase):
 
 
 class LinuxWindow(unittest.TestCase):
+    def test_memory_checkpoints_cover_resize_recovery_and_optional_warm_swipes(self):
+        for repeat in (False, True):
+            checkpoints = []
+            swipes = 0
+
+            def press(session, selector):
+                nonlocal swipes
+                if selector == "header .key":
+                    swipes += 1
+
+            def respond(method, path, data):
+                if ".channel output" in data["script"]:
+                    left = 50 if not swipes else 80 if swipes % 2 else 20
+                    return [f"{left}%", "50%"]
+                return True
+
+            def sample(parent, label):
+                checkpoints.append((swipes, label))
+                return {len(checkpoints)}
+
+            with (
+                self.subTest(repeat=repeat),
+                patch("linux_preview.driver", side_effect=respond),
+                patch("linux_preview.click", side_effect=press),
+                patch("linux_preview.set_viewport") as resize,
+                patch("linux_preview.report_usage", side_effect=sample),
+                patch("linux_preview.time.sleep") as sleep,
+                redirect_stdout(StringIO()),
+            ):
+                observed = check_preview("/session/1", 10, repeat=repeat)
+                expected = [(0, "Fresh launch"), *((n, f"Replay {n}") for n in [1, 2, 3, 10, 25])]
+                expected.append((50, "After 50 swipes"))
+                if repeat:
+                    expected.extend([(75, "Replay 75"), (100, "After 100 swipes")])
+                expected.append((100 if repeat else 50, "Idle 12s"))
+                self.assertEqual(checkpoints, expected)
+                self.assertEqual(observed, set(range(1, len(expected) + 1)))
+                self.assertEqual(resize.call_count, 3)
+                self.assertEqual(sleep.call_args_list, [call(2)] * (3 if repeat else 2) + [call(10)])
+
     def test_corrects_outer_window_size_but_requires_exact_webview_dimensions(self):
         requests = []
 

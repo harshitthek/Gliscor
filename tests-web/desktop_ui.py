@@ -217,6 +217,48 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("calls.at(-1)"), ["stop_touchpad", {"token": 17}])
         self.assertTrue(self.page.evaluate("calls.slice(1).every(([,args]) => args.token === 17)"))
 
+    def test_linux_crosshair_tracks_the_contact_without_expanding_the_pad(self):
+        self.open_touchpad_picker()
+        self.button("Desk pad").click()
+        for width, height, x, y in [(640, 490, 0.04, 0.30), (920, 630, 0.94, 0.70)]:
+            self.page.set_viewport_size({"width": width, "height": height})
+            self.page.evaluate("([x,y]) => point = {...point, touches: [{id: 0, x, y}]}", [x, y])
+            expect(self.page.locator(".coords")).to_contain_text(f"X {x * 100:.1f}% Y {y * 100:.1f}%")
+            geometry = self.page.locator(".pad").evaluate("""pad => {
+                const scan = pad.querySelector('.scan');
+                const h = getComputedStyle(scan, '::before'), v = getComputedStyle(scan, '::after');
+                const {width, height} = pad.getBoundingClientRect();
+                return [pad.scrollWidth - pad.clientWidth, pad.scrollHeight - pad.clientHeight,
+                    parseFloat(h.width) / width, parseFloat(v.height) / height,
+                    parseFloat(v.left) / width, parseFloat(h.top) / height];
+            }""")
+            self.assertEqual(geometry[:2], [0, 0])
+            for actual, expected in zip(geometry[2:], [1, 1, x, y], strict=True):
+                self.assertAlmostEqual(actual, expected, places=3)
+
+    def test_linux_contact_updates_skip_unchanged_form_fields_until_stop(self):
+        self.open_touchpad_picker()
+        self.button("Desk pad").click()
+        expect(self.levels).to_have_text(["71%", "50%"])
+        self.page.evaluate("""() => {
+          window.reads = 0;
+          for (const field of document.querySelectorAll('.assignment select, .fader input')) {
+            const key = field.tagName === 'SELECT' ? 'options' : 'value';
+            const descriptor = Object.getOwnPropertyDescriptor(field, key) ||
+              Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), key);
+            Object.defineProperty(field, key, {...descriptor, get() {
+              reads++;
+              return descriptor.get.call(this);
+            }});
+          }
+          point = {...point, volume: 81};
+        }""")
+        expect(self.levels).to_have_text(["81%", "50%"])
+        self.assertEqual(self.page.evaluate("reads"), 0)
+        self.button("Stop preview").click()
+        self.page.get_by_label("Left edge", exact=True).select_option("off")
+        expect(self.button("Replay swipe")).to_be_disabled()
+
     def test_linux_unplug_returns_to_simulation_and_discards_old_contacts(self):
         play = self.open_touchpad_picker()
         self.button("Desk pad").click()

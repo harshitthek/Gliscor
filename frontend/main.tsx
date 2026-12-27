@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { CircleAlert, Play, RotateCcw, Settings2, X } from 'lucide-react'
@@ -34,10 +34,10 @@ function App() {
   const view = pad ? { ...baseView, ...pad } : baseView
   const [pending, replacePending] = useState<Settings | null>(null)
   const draftRevision = useRef(0)
-  function setPending(value: Settings | null) {
+  const setPending = useCallback((value: Settings | null) => {
     draftRevision.current++
     replacePending(value)
-  }
+  }, [])
   const [selected, select] = useState<Edge>('left')
   const [trial, setTrial] = useState<{ side: Edge; both: boolean } | null>(null)
   const [resizing, resize] = useState<Edge | null>(null)
@@ -172,13 +172,18 @@ function App() {
     }
   }
 
-  function update(settings: Settings) {
-    setTrial(null)
-    if (!desktop) setView({ ...view, settings, touches: [], edge: null })
-    else setPending(sameSettings(view.settings, settings) ? null : settings)
-    setPreviewError('')
-    setError('')
-  }
+  // Keep the form independent of contact positions and changing meter levels.
+  const saved = view.settings
+  const update = useCallback(
+    (settings: Settings) => {
+      setTrial(null)
+      if (!desktop) setView(prev => ({ ...prev, settings, touches: [], edge: null }))
+      else setPending(sameSettings(saved, settings) ? null : settings)
+      setPreviewError('')
+      setError('')
+    },
+    [saved, setPending]
+  )
 
   async function changeGuide(
     request: { side: Edge | null } | { options: Zones | null },
