@@ -44,7 +44,9 @@ on an edge is a [separate experiment](https://github.com/harshitthek/Gliscor/iss
 
 The [workflow](../.github/workflows/macos.yml) inspects the executable,
 icon, license and notices in Gliscor.app. A separate Rust example uses
-the same Preview window and gesture command to check both sizes and
-directions in WKWebView. It closes the window and runs a second time to
-check the initial state. The example drives the controls from JavaScript.
+the same Preview builder and gesture command to check both sizes and
+directions in WKWebView. The example hides the title bar so the runner can
+fit a 920 × 630 content area. Gliscor.app keeps the native title bar.
+The example drives the controls from JavaScript, closes the window and
+runs a second time to check the initial state.
 Keyboard navigation and permission prompts still need the manual checks above.

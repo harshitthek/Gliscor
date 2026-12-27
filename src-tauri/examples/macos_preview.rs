@@ -69,8 +69,12 @@ fn check(window: &tauri::WebviewWindow) -> Result<(), Box<dyn std::error::Error>
         })
     };
     wait("document.querySelector('.status')?.textContent === 'Simulated Preview'")?;
-    window.set_focus()?;
+    // The runner gave the titled window only 602 points of content height.
+    // Reserve the full 630 for WKWebView in this test process.
+    window.set_decorations(false)?;
     window.set_size(tauri::LogicalSize::new(920.0, 630.0))?;
+    window.center()?;
+    window.set_focus()?;
     window.eval(
         r#"window.previewReady = (width, height, level) => {
           const button = document.querySelector('header .key');
@@ -85,7 +89,8 @@ fn check(window: &tauri::WebviewWindow) -> Result<(), Box<dyn std::error::Error>
               innerWidth === width && innerHeight === height && button.contains(hit) && scroll <= width &&
               meters.length === 2 && meters[0] === level + '%' && meters[1] === '50%') return true;
           return {
-            width: innerWidth, height: innerHeight, scroll, meters, hidden: document.hidden,
+            width: innerWidth, height: innerHeight, available: screen.availHeight,
+            scroll, meters, hidden: document.hidden,
             disabled: button.disabled, opacity, hit: hit?.tagName, inside: button.contains(hit),
             unexpected: unexpected?.className
           };
