@@ -9,6 +9,7 @@ name = "trial-iced"
 path = "main.rs"
 
 [dependencies]
+async-channel = "=2.5.0"
 gliscor = { path = "../../../src-tauri", default-features = false }
 iced = { version = "=0.14.0", features = ["canvas", "tokio"] }
 

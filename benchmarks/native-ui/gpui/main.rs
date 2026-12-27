@@ -1,7 +1,7 @@
 #[path = "../scene.rs"]
 mod scene;
 use gpui::*;
-use scene::{COUNT, IDLE, STEP, Trial};
+use scene::{Case, Trial};
 
 struct Preview(Trial);
 
@@ -33,7 +33,8 @@ impl Render for Preview {
 
 fn main() {
     gpui_platform::application().with_quit_mode(QuitMode::LastWindowClosed).run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(920.), px(630.)), cx);
+        let (width, height) = Case::current().size();
+        let bounds = Bounds::centered(None, size(px(width as f32), px(height as f32)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -41,12 +42,11 @@ fn main() {
             },
             |_, cx| {
                 cx.new(|cx: &mut Context<Preview>| {
-                    let executor = cx.background_executor().clone();
                     cx.spawn(async move |this, cx| {
-                        for i in 0..COUNT {
-                            executor.timer(if i == 0 { IDLE } else { STEP }).await;
+                        let ticks = scene::ticks();
+                        while let Ok(deadline) = ticks.recv().await {
                             if this.update(cx, |view, cx| {
-                                view.0.tick();
+                                view.0.tick(deadline);
                                 cx.notify();
                             }).is_err() {
                                 break;

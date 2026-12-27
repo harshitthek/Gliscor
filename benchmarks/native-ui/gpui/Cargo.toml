@@ -9,6 +9,7 @@ name = "trial-gpui"
 path = "main.rs"
 
 [dependencies]
+async-channel = "=2.5.0"
 gliscor = { path = "../../../src-tauri", default-features = false }
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"

@@ -2,11 +2,10 @@
 mod scene;
 use iced::widget::canvas::{Frame, Geometry, Text};
 use iced::widget::canvas;
-use iced::{Color, Element, Fill, Point, Rectangle, Renderer, Size, Subscription, Theme, mouse, time};
-use scene::{COUNT, IDLE, STEP, Trial};
+use iced::{Color, Element, Fill, Point, Rectangle, Renderer, Size, Subscription, Theme, mouse};
+use scene::{Case, Trial};
 
-#[derive(Debug, Clone)]
-struct Tick;
+type Tick = std::time::Instant;
 
 fn color(c: u32) -> Color {
     Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, c as u8)
@@ -41,17 +40,15 @@ fn view(trial: &Trial) -> Element<'_, Tick> {
     canvas(trial).width(Fill).height(Fill).into()
 }
 
-fn ticks(trial: &Trial) -> Subscription<Tick> {
-    if trial.frame == COUNT {
-        return Subscription::none();
-    }
-    time::every(if trial.frame == 0 { IDLE } else { STEP }).map(|_| Tick)
+fn ticks(_: &Trial) -> Subscription<Tick> {
+    Subscription::run(scene::ticks)
 }
 
 fn main() -> iced::Result {
-    iced::application(Trial::new, |trial: &mut Trial, _: Tick| trial.tick(), view)
+    let (width, height) = Case::current().size();
+    iced::application(Trial::new, Trial::tick, view)
         .title("Gliscor")
-        .window_size(Size::new(920., 630.))
+        .window_size(Size::new(width as f32, height as f32))
         .resizable(false)
         .subscription(ticks)
         .run()

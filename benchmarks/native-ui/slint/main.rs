@@ -1,7 +1,7 @@
 #[path = "../scene.rs"]
 mod scene;
-use scene::{COUNT, IDLE, STEP, Trial};
-use slint::{Color, ComponentHandle, ModelRc, Timer, VecModel};
+use scene::{Case, Trial};
+use slint::{Color, ComponentHandle, ModelRc, VecModel};
 
 slint::slint! {
     export struct Block {
@@ -10,8 +10,11 @@ slint::slint! {
     }
     export component Preview inherits Window {
         title: "Gliscor";
-        width: 920px;
-        height: 630px;
+        in property <int> surface-width: 920;
+        in property <int> surface-height: 630;
+        width: surface-width * 1px;
+        height: surface-height * 1px;
+        background: #ebeae5;
         in property <[Block]> items;
         for item in items : Rectangle {
             x: item.xx * 1px;
@@ -42,21 +45,21 @@ fn draw(app: &Preview, trial: &Trial) {
     app.set_items(ModelRc::new(VecModel::from(blocks)));
 }
 
-fn step(weak: slint::Weak<Preview>, mut trial: Trial) {
-    if let Some(app) = weak.upgrade() {
-        trial.tick();
-        draw(&app, &trial);
-        if trial.frame < COUNT {
-            Timer::single_shot(STEP, move || step(weak, trial));
-        }
-    }
-}
-
 fn main() {
     let app = Preview::new().unwrap();
-    let trial = Trial::new();
+    let (width, height) = Case::current().size();
+    app.set_surface_width(width);
+    app.set_surface_height(height);
+    let mut trial = Trial::new();
     draw(&app, &trial);
     let weak = app.as_weak();
-    Timer::single_shot(IDLE, move || step(weak, trial));
+    let _task = slint::spawn_local(async move {
+        let ticks = scene::ticks();
+        while let Ok(deadline) = ticks.recv().await {
+            let Some(app) = weak.upgrade() else { break };
+            trial.tick(deadline);
+            draw(&app, &trial);
+        }
+    }).unwrap();
     app.run().unwrap();
 }
