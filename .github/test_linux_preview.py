@@ -70,15 +70,16 @@ class LinuxPreview(unittest.TestCase):
         self.assertIn("After 50 swipes PSS 3.0 MiB, sampled 2/2", log.getvalue())
 
     def test_profile_keeps_process_breakdowns_separate_and_drops_raw_names(self):
-        (self.proc / "11/comm").write_text("gliscor\n")
-        (self.proc / "12/comm").write_text("WebKitWebProces\n")
+        # Reproduce the kernel's 15-byte comm limit for these ASCII process names.
+        names = ["gliscor", "WebKitWebProcess", "WebKitNetworkProcess", "WebKitGPUProcess", "private-label"]
+        for pid, name in enumerate(names, start=11):
+            if pid > 12:
+                self.process(pid, "", 0)
+            (self.proc / f"{pid}/comm").write_text(name[:15] + "\n")
         (self.proc / "12/smaps_rollup").write_text(
             "Pss: 1024 kB\nPss_Anon: 900 kB\nPss_File: 124 kB\nPss_Shmem: 0 kB\n"
         )
         (self.proc / "11/task/11/children").write_text("12 13 14 15")
-        for pid, name in [(13, "WebKitNetworkPr"), (14, "WebKitGPUProces"), (15, "private-label")]:
-            self.process(pid, "", 0)
-            (self.proc / f"{pid}/comm").write_text(name)
         with redirect_stdout(StringIO()) as log:
             report_usage(10, "Replay 3", self.proc)
         text = log.getvalue()
