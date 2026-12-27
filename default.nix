@@ -1,7 +1,13 @@
-{ pkgs ? import <nixpkgs> { } }:
+{
+  pkgs ? import <nixpkgs> { },
+}:
 let
   inherit (pkgs) lib;
   manifest = lib.importJSON ./package.json;
+  nodeLibs = lib.makeLibraryPath [
+    pkgs.stdenv.cc.cc.lib
+    pkgs.xz
+  ];
 in
 pkgs.rustPlatform.buildRustPackage {
   pname = manifest.name;
@@ -52,7 +58,7 @@ pkgs.rustPlatform.buildRustPackage {
   preBuild = ''
     # Vite and the icon generator load native Node modules during the build.
     (
-      export LD_LIBRARY_PATH="${lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ]}"
+      export LD_LIBRARY_PATH="${nodeLibs}"
       npm run tauri -- icon frontend/mark.svg
       npm run build
     )

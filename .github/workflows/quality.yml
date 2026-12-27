@@ -154,4 +154,10 @@ jobs:
           NIXPKGS_REV: 90465a9eff07498f9617c2a97f2a048a421ea0e7
         run: |
           nix-shell -I "nixpkgs=https://github.com/NixOS/nixpkgs/archive/$NIXPKGS_REV.tar.gz" \
-            -p nixfmt statix --run 'git ls-files -z "*.nix" | xargs -0 -r nixfmt --check && statix check .'
+            -p nixfmt statix --run '
+              set -eo pipefail
+              git ls-files -z "*.nix" | xargs -0 -r nixfmt
+              git diff -- "*.nix"
+              statix check .
+              git diff --quiet -- "*.nix"
+            '
