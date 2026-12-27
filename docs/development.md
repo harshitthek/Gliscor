@@ -41,6 +41,13 @@ npm run tauri -- build --no-bundle -- --locked
 
 The executable is `src-tauri\target\release\gliscor.exe`. The [Windows workflow](../.github/workflows/windows.yml) provides an alternative if local toolchain space is limited.
 
+## Gesture development on other platforms
+
+With Rust installed, run `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --lib`
+from the repository root. On Linux and macOS this tests the recognizer,
+calibration and simulated replay without Tauri, generated icons or access to
+input devices. The desktop app still requires Windows.
+
 ## Find the right file
 
 | Change | Start here |
@@ -50,7 +57,8 @@ The executable is `src-tauri\target\release\gliscor.exe`. The [Windows workflow]
 | Calibration or extra zones | [calibration.tsx](../frontend/calibration.tsx), [zones.tsx](../frontend/zones.tsx) |
 | Browser gesture model | [model.ts](../frontend/model.ts) |
 | Input and gesture rules | [input.rs](../src-tauri/src/input.rs), [gesture.rs](../src-tauri/src/gesture.rs) |
-| Tauri commands, tray and startup | [main.rs](../src-tauri/src/main.rs), [config.rs](../src-tauri/src/config.rs) |
+| Shared frame processing and replay | [preview.rs](../src-tauri/src/preview.rs), [replay.rs](../src-tauri/src/replay.rs) |
+| Tauri commands, tray and startup | [desktop.rs](../src-tauri/src/desktop.rs), [config.rs](../src-tauri/src/config.rs) |
 | Device output and readback | [Architecture](architecture.md) |
 | Snapshot timing, payload size and CPU use | [Windows IPC benchmark](../benchmarks/ipc/README.md) |
 

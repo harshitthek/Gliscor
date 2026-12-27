@@ -1,100 +1,26 @@
-mod calibration;
 mod commands;
 mod delivery;
 mod levels;
 
 use crate::gesture::zones::{ZonePreview, Zones};
-use crate::gesture::{Action, Cancel, Edge, Frame, Gesture, Settings, Touch};
+#[cfg(test)]
+use crate::gesture::Touch;
+use crate::gesture::{Action, Cancel, Edge, Frame, Gesture, Settings};
 use crate::input::hud::Indicator;
 use crate::lifecycle::Signals;
 use crate::output::Outcome;
 use delivery::{Delivery, Ticket, WRITE_INTERVAL};
-use serde::Serialize;
+use gliscor::calibration;
+pub use gliscor::preview::Snapshot;
+use gliscor::preview::{ContactSources, LiveAction, Report, INPUT_TIMEOUT};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
-
-const INPUT_TIMEOUT: Duration = Duration::from_millis(250);
-
-#[derive(Clone, Serialize)]
-pub struct Snapshot {
-    pub settings: Settings,
-    pub preview: Option<Settings>,
-    pub calibration: Option<calibration::Calibration>,
-    pub zones: Option<ZonePreview>,
-    pub layout: Option<ZonePreview>,
-    pub command_error: Option<&'static str>,
-    pub preview_epoch: u64,
-    pub feedback: Option<&'static str>,
-    pub live: bool,
-    pub status: &'static str,
-    pub touches: Vec<Touch>,
-    pub edge: Option<Edge>,
-    pub volume: Option<i32>,
-    pub brightness: Option<i32>,
-    pub reading: bool,
-    pub muted: bool,
-    pub hold_available: bool,
-    pub hold_ready: bool,
-    pub recovery: bool,
-    pub error: Option<&'static str>,
-}
-
-impl Default for Snapshot {
-    fn default() -> Self {
-        Self {
-            settings: Settings::default(),
-            preview: None,
-            calibration: None,
-            zones: None,
-            layout: None,
-            command_error: None,
-            preview_epoch: 0,
-            feedback: None,
-            live: false,
-            status: "Waiting for touch",
-            touches: vec![],
-            edge: None,
-            volume: Some(50),
-            brightness: Some(50),
-            error: None,
-            muted: false,
-            hold_available: false,
-            hold_ready: false,
-            recovery: false,
-            reading: false,
-        }
-    }
-}
-
-impl Snapshot {
-    fn map(&mut self) -> Option<&mut ZonePreview> {
-        self.zones.as_mut().or(self.layout.as_mut())
-    }
-
-    pub fn in_guide(&self) -> bool {
-        self.calibration.is_some() || self.zones.is_some()
-    }
-
-    pub fn can_save_zones(&self, zones: Zones) -> bool {
-        zones.is_empty()
-            || zones == self.settings.zones
-            || (!self.live && self.preview.is_some_and(|draft| draft.zones == zones))
-    }
-
-    fn level(&mut self, action: Action) -> &mut Option<i32> {
-        match action {
-            Action::Brightness => &mut self.brightness,
-            Action::Volume => &mut self.volume,
-            Action::Off => unreachable!("disabled actions produce no adjustments"),
-        }
-    }
-}
 
 #[derive(Default)]
 pub struct Runtime {
     pub view: Snapshot,
     gesture: Gesture,
-    gesture_source: Option<usize>,
+    sources: ContactSources,
     delivery: Delivery,
     commands: commands::Queue,
     levels: levels::Monitor,
@@ -112,7 +38,7 @@ pub type Shared = Arc<Mutex<Runtime>>;
 
 impl Runtime {
     fn cancel(&mut self, until_lift: bool) {
-        self.gesture_source = None;
+        // A cancelled contact still belongs to its original pad until lift.
         self.commands.clear();
         if let Some(map) = &mut self.view.layout {
             map.clear();
@@ -138,6 +64,7 @@ impl Runtime {
         let epoch = self.signals.epoch();
         if self.epoch != epoch {
             self.epoch = epoch;
+            self.sources = ContactSources::default();
             self.cancel(true);
             self.view.status = if Signals::paused(epoch) { "Input paused" } else { "Lift to resume" };
             self.view.error = None;
@@ -177,12 +104,7 @@ impl Runtime {
     pub fn input_tick(&mut self, now: Instant, timestamp: u32) {
         self.poll(now);
         self.expire_stale_input(timestamp);
-        if let Some(map) = self.view.map() {
-            if let Some(hold) = self.gesture.take_hold(timestamp) {
-                map.show_corner(hold);
-                self.view.feedback = None;
-            }
-        }
+        self.view.update_hold(&mut self.gesture, timestamp);
     }
 
     pub fn pointer_candidate(&self) -> bool {
@@ -386,6 +308,10 @@ impl Runtime {
         self.receive_in_epoch(input, self.signals.epoch(), 0, now, Duration::ZERO)
     }
 
+    pub fn foreign_lift(&self, source: usize, frame: Option<&Frame>) -> bool {
+        self.sources.foreign_lift(source, frame)
+    }
+
     pub fn receive_touchpad(
         &mut self,
         source: usize,
@@ -398,17 +324,27 @@ impl Runtime {
         if epoch != self.signals.epoch() || Signals::paused(epoch) {
             return false;
         }
-        if self.view.calibration.as_mut().is_some_and(|session| session.bind_source(source)) {
-            // An already displayed proposal belongs to the previous pad.
+        if self.epoch != epoch {
+            self.poll(now);
+            if self.epoch != epoch {
+                return false;
+            }
+        }
+        // Calibration explicitly starts over when the user changes pads.
+        if !frame.as_ref().is_some_and(Frame::is_lift)
+            && self.view.calibration.as_mut().is_some_and(|session| session.bind_source(source))
+        {
             self.view.preview_epoch += 1;
+            self.sources = ContactSources::default();
             self.cancel(true);
         }
-        if (self.view.zones.is_some() || self.view.layout.is_some() || self.gesture_settings().hold)
-            && self.gesture_source.replace(source).is_some_and(|old| old != source)
-        {
-            // Two touchpads can report the same contact ID. Keep the user's
-            // layout but never carry a pending command or hold across devices.
-            self.cancel(true);
+        match self.sources.observe(source, frame.as_ref()) {
+            Report::Ignore => return false,
+            Report::Interrupt => {
+                self.cancel(true);
+                return false;
+            }
+            Report::Accept => {}
         }
         // MSG.time and the low 32 bits of system uptime wrap together.
         let age = Duration::from_millis(u64::from(tick.wrapping_sub(timestamp)));
@@ -442,19 +378,10 @@ impl Runtime {
         if matches!(self.gesture, Gesture::Idle) {
             self.commands.begin();
         }
-        self.gesture = Gesture::Ignored(Cancel::MultipleContacts);
+        self.view.split_contact(&mut self.gesture);
         self.hold_deadline = None;
-        if let Some(zones) = self.view.map() {
-            zones.clear();
-        }
         self.commands.cancel_contact();
-        if let Some(session) = &mut self.view.calibration {
-            session.interrupt("Second finger detected. Use one finger.");
-        } else if !self.view.live {
-            self.view.feedback = Some(Cancel::MultipleContacts.message());
-        }
         self.delivery.end(true);
-        self.view.edge = None;
         self.indicator = None;
         // Only a complete frame refreshes the timeout. A missing continuation
         // must still clear the last visible contacts after INPUT_TIMEOUT.
@@ -476,6 +403,7 @@ impl Runtime {
         let frame = match input {
             Ok(frame) => frame,
             Err(message) => {
+                self.sources = ContactSources::default();
                 self.cancel(true);
                 self.view.status = message;
                 return false;
@@ -493,12 +421,8 @@ impl Runtime {
         let typing = self.last_key.is_some_and(|t| timestamp.wrapping_sub(t) < u32::from(settings.typing_ms));
         if let Some(session) = &mut self.view.calibration {
             session.receive(&frame, typing);
-            self.gesture = if frame.touches.is_empty() && !frame.blocked {
-                Gesture::Idle
-            } else {
-                Gesture::Ignored(Cancel::Reset)
-            };
-            self.view.touches = frame.touches;
+            self.gesture = if frame.is_lift() { Gesture::Idle } else { Gesture::Ignored(Cancel::Reset) };
+            self.view.touches = if frame.positions_valid() { frame.touches } else { Vec::new() };
             return false;
         }
         if matches!(self.gesture, Gesture::Idle) && (!frame.touches.is_empty() || frame.blocked) {
@@ -507,28 +431,13 @@ impl Runtime {
                 self.gesture = Gesture::Ignored(Cancel::Typing);
             }
         }
-        let mut intent = None;
-        let change = if let Some(zones) = self.view.map() {
-            let change = self.gesture.advance_zones(&frame, settings, zones, timestamp);
-            intent = zones.pending.take();
-            change
-        } else {
-            self.gesture.advance(&frame, settings)
-        };
-        if !self.view.live {
-            match self.gesture {
-                Gesture::Ignored(reason) => self.view.feedback = Some(reason.message()),
-                Gesture::Choosing { .. } => {
-                    self.view.feedback = Some("Swipe straight across or along the side")
-                }
-                Gesture::Tracking { .. } | Gesture::Idle | Gesture::Held { .. } => self.view.feedback = None,
-            }
-        }
+        let action = self.view.advance(&mut self.gesture, frame, timestamp);
         // Latch the first threshold crossing until lift, even across reversals.
         // The hook only compares timestamps and never waits for a timer or a write.
         if let (Gesture::Tracking { .. }, Some(reported)) = (&self.gesture, self.hold_report) {
             if self.hold_deadline.is_none() {
-                self.hold_deadline = frame
+                self.hold_deadline = self
+                    .view
                     .touches
                     .first()
                     .and_then(|&touch| self.gesture.cursor_delay(touch, settings.cursor))
@@ -537,32 +446,23 @@ impl Runtime {
         } else {
             self.hold_deadline = None;
         }
-        self.view.touches = frame.touches;
-        self.view.edge = self.gesture.edge();
         match self.gesture {
             Gesture::Idle => self.delivery.end(false),
-            Gesture::Ignored(reason) => {
+            Gesture::Ignored(_) => {
                 self.commands.cancel_contact();
                 self.delivery.end(true);
                 self.indicator = None;
-                if reason == Cancel::InvalidPosition {
-                    self.view.touches.clear();
-                }
             }
             Gesture::Tracking { .. } | Gesture::Choosing { .. } | Gesture::Held { .. } => {}
         }
-        if let Some(intent) = intent {
-            if self.view.live {
+        let (action, delta) = match action {
+            Some(LiveAction::Command(intent)) => {
                 self.queue_command(intent, now);
+                return false;
             }
-            return false;
-        }
-        let Some((action, delta)) = change else { return false };
-        if !self.view.live {
-            let level = self.view.level(action);
-            *level = Some((level.unwrap_or(50) + delta).clamp(0, 100));
-            return false;
-        }
+            Some(LiveAction::Level(action, delta)) => (action, delta),
+            None => return false,
+        };
         if !self.delivery.push(action, delta, now) {
             self.gesture = Gesture::Ignored(Cancel::Reset);
             self.view.edge = None;

@@ -113,6 +113,16 @@ pub struct Frame {
     pub blocked: bool,
 }
 
+impl Frame {
+    pub fn is_lift(&self) -> bool {
+        self.touches.is_empty() && !self.blocked
+    }
+
+    pub fn positions_valid(&self) -> bool {
+        self.touches.iter().all(|p| (0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cancel {
     Blocked,
@@ -257,6 +267,11 @@ impl Gesture {
         mut zones: Option<&mut ZonePreview>,
         timestamp: u32,
     ) -> Option<(Action, i32)> {
+        // Never publish part of a malformed set as a new one-finger gesture.
+        if !frame.positions_valid() {
+            *self = Self::Ignored(Cancel::InvalidPosition);
+            return None;
+        }
         if frame.blocked || frame.touches.len() > 1 {
             *self = Self::Ignored(if frame.touches.len() > 1 {
                 Cancel::MultipleContacts
@@ -282,10 +297,6 @@ impl Gesture {
             *self = Self::Idle;
             return None;
         };
-        if !(0.0..=1.0).contains(&touch.x) || !(0.0..=1.0).contains(&touch.y) {
-            *self = Self::Ignored(Cancel::InvalidPosition);
-            return None;
-        }
         if matches!(self, Self::Idle) {
             *self = if let Some(map) = zones {
                 Self::begin(touch, &map.regions, map.options.corners, timestamp)

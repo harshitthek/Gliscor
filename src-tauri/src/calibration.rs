@@ -1,3 +1,4 @@
+//! Calibration depends on complete contact frames, independent of the device reader.
 use crate::gesture::{Edge, EdgeSettings, Frame, Touch};
 use serde::Serialize;
 

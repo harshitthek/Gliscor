@@ -286,8 +286,9 @@ mod tests {
         assert!(!state.allowed(first, Some(APP), at(start, 31)));
         assert!(drain(&mut state, at(start, 32)).is_empty());
 
-        // A real lift on the second device must allow a new shortcut.
+        // The second pad cannot supply the original contact's lift.
         assert!(!state.receive_touchpad(2, Some(Frame::default()), 0, 40, 40, at(start, 40)));
+        assert!(!state.receive_touchpad(1, Some(Frame::default()), 0, 45, 45, at(start, 45)));
         for (ms, x) in [(50, 0.30), (60, 0.50)] {
             assert!(!state.receive_touchpad(2, Some(sample(x)), 0, ms, ms, at(start, ms)));
         }

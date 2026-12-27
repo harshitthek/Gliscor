@@ -1,6 +1,6 @@
 //! Conditional reads for the desktop poll. Command receipts remain full snapshots.
 use crate::runtime::{Shared, Snapshot};
-use std::sync::Mutex;
+use std::{sync::Mutex, time::Instant};
 use tauri::{
     ipc::{InvokeResponseBody, Response},
     State,
@@ -33,12 +33,17 @@ impl Cache {
 }
 
 #[tauri::command]
+pub fn snapshot(state: State<'_, Shared>) -> Snapshot {
+    state.lock().unwrap().snapshot(Instant::now())
+}
+
+#[tauri::command]
 pub fn poll_snapshot(
     state: State<'_, Shared>,
     cache: State<'_, Cache>,
     known: Option<u64>,
 ) -> Result<Response, String> {
-    let json = cache.reply(&crate::snapshot(state), known)?;
+    let json = cache.reply(&snapshot(state), known)?;
     Ok(Response::new(InvokeResponseBody::Json(json)))
 }
 

@@ -45,6 +45,31 @@ cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features ta
 
 The [reader integration test](../src-tauri/tests/level_reader.rs) launches the executable in helper mode and checks a reply before any panel subscription exists. The [desktop suite](../tests-web/desktop_ui.py) intercepts the native bridge. Neither proves physical touchpad input.
 
+## Replay without a touchpad
+
+The Ubuntu job runs `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets`.
+The [replay tests](../src-tauri/src/replay/tests.rs) feed the same swipe fixtures
+to both edges and check starts in the center, interrupted contacts and report
+gaps around 250 ms. They also check that saved desktop preferences cannot
+activate Live during replay. The Windows job runs the library tests alongside
+the desktop tests.
+
+Use one clock for all pads in a replay. A split report (`None`) interrupts the
+swipe. Only a complete, unblocked empty frame from the same pad counts as a lift.
+
+An idle report from another pad leaves a fresh swipe and any queued adjustment
+intact. It does not restart the 250 ms timeout. If pad A last reported a contact
+at 80 ms, send empty reports from pad B at 329 ms and 330 ms. The contact should
+still be visible at 329 ms and disappear at 330 ms.
+
+Now touch both pads and lift one finger. Keep moving the remaining finger in
+the trace. The meter must stay put until both pads report a clean lift and a
+new swipe starts. Repeat in reverse lift order with the second finger starting
+in the center and moving to an edge.
+
+For a corner hold, compare a timer tick at 500 ms with the last contact at
+250 ms and at 251 ms. Only the second case has a fresh contact.
+
 ## Reproduce a failing case
 
 The [model tests](../tests-web/properties.test.mjs) use fixed seeds. Run `node --test tests-web/properties.test.mjs` to replay the same swipe paths and calibration samples. A swipe failure includes the trial and segment. Keep the turning points when reducing a failure to a short trace.

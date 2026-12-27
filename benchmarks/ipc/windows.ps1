@@ -26,9 +26,20 @@ if ($LASTEXITCODE) { throw 'Building the benchmark frontend failed' }
 Write-Output "Isolated benchmark workspace $run"
 if ($PrepareOnly) { return }
 
+# The benchmark replaces desktop startup. Keep its dependency list separate too.
+$benchmarkArgs = @(
+    '--locked', '--manifest-path', "$project/Cargo.toml", '--no-default-features',
+    '--features', 'webview,tauri/custom-protocol,windows/Win32_System_Threading'
+)
+$direct = & cargo tree @benchmarkArgs --color never --depth 1 --prefix none --edges normal
+if ($LASTEXITCODE) { throw 'Could not check benchmark dependencies' }
+if ($direct -match '^(auto-launch|tauri-plugin-single-instance) ') {
+    throw 'Desktop startup dependencies leaked into the IPC benchmark'
+}
+
 # A separate target prevents Cargo from overwriting the portable app.
 $timer = [Diagnostics.Stopwatch]::StartNew()
-& cargo build --release --locked --manifest-path "$project/Cargo.toml" --features 'tauri/custom-protocol,windows/Win32_System_Threading' --target-dir "$run/target"
+& cargo build --release @benchmarkArgs --target-dir "$run/target"
 if ($LASTEXITCODE) { throw 'Benchmark build failed' }
 $timer.Stop()
 $exe = Get-Item -LiteralPath "$run/target/release/gliscor.exe"
