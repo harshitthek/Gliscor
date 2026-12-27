@@ -1,3 +1,5 @@
+#![cfg(all(windows, feature = "desktop"))]
+
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Command, Stdio},

@@ -123,6 +123,7 @@ fn changing_touchpads_mid_zone_requires_lift_even_with_the_same_contact_id() {
         let zones = state.view.zones.as_ref().unwrap();
         assert!(zones.active.is_none() && zones.corner.is_none());
         assert_eq!(state.view.volume, Some(50));
+        assert!(!state.receive_touchpad(1, Some(Frame::default()), 0, 85, 85, now + at(85)));
         for x in [0.4, 0.56] {
             assert!(!state.receive_touchpad(2, Some(touch(x, 0.04)), 0, 90, 90, now + at(90)));
         }
@@ -555,6 +556,111 @@ fn deliver(state: &mut Runtime, now: Instant, expected: Action, level: &mut i32)
     assert!((0..=100).contains(&target));
     *level = target;
     state.complete(ticket, Outcome::Level { value: target, observed_mute: Some(false) }, now);
+}
+
+#[test]
+fn a_second_pad_cannot_rearm_the_first_pad_before_its_own_lift() {
+    use gliscor::replay::Replay;
+
+    for live in [false, true] {
+        let mut state = Runtime::default();
+        let mut replay = Replay::new(Settings::default()).unwrap();
+        state.configure(Settings::default(), live);
+        state.view.volume = Some(50);
+        let now = Instant::now();
+        for (source, ms, y) in [
+            (1, 0, Some(0.75)),
+            (2, 10, Some(0.25)),
+            (2, 20, None),
+            (1, 30, Some(0.75)),
+            (2, 40, None),
+            (1, 50, Some(0.25)),
+        ] {
+            let frame = || y.map_or_else(Frame::default, |y| touch(0.04, y));
+            replay.receive(source, ms, Some(frame()));
+            let at_report = now + at(u64::from(ms));
+            assert!(!state.receive_touchpad(source, Some(frame()), 0, ms, ms, at_report));
+            assert_eq!(replay.snapshot().volume, Some(50));
+            assert_eq!(state.view.volume, replay.snapshot().volume);
+            assert!(state.delivery.next(at_report).is_none());
+        }
+        // A genuine lift must allow the very next swipe.
+        for (ms, y) in [(60, None), (70, Some(0.75)), (150, Some(0.25))] {
+            let frame = || y.map_or_else(Frame::default, |y| touch(0.04, y));
+            replay.receive(1, ms, Some(frame()));
+            let woke = state.receive_touchpad(1, Some(frame()), 0, ms, ms, now + at(u64::from(ms)));
+            assert_eq!(woke, live && ms == 150);
+        }
+        assert_eq!(replay.snapshot().volume, Some(80));
+        assert_eq!(state.view.volume, Some(if live { 50 } else { 80 }));
+        assert_eq!(state.delivery.next(now + at(150)).is_some(), live);
+    }
+}
+
+#[test]
+fn unrelated_lifts_preserve_queued_output_without_extending_the_contact() {
+    let now = Instant::now();
+    let mut state = Runtime::default();
+    state.configure(Settings::default(), true);
+    state.receive_touchpad(1, Some(touch(0.04, 0.75)), 0, 0, 0, now);
+    assert!(state.receive_touchpad(1, Some(touch(0.04, 0.25)), 0, 10, 10, now + at(10)));
+    let ticket = state.delivery.next(now + at(10)).unwrap();
+    state.receive_touchpad(2, Some(Frame::default()), 0, 259, 259, now + at(259));
+    assert_eq!(state.delivery.next(now + at(259)), Some(ticket));
+    assert_eq!(state.view.edge, Some(Edge::Left));
+    state.input_tick(now + at(260), 260);
+    assert!(state.delivery.next(now + at(260)).is_none());
+    assert!(state.view.touches.is_empty());
+    state.receive_touchpad(2, Some(Frame::default()), 0, 261, 261, now + at(261));
+    state.receive_touchpad(1, Some(touch(0.04, 0.75)), 0, 262, 262, now + at(262));
+    assert!(!state.receive_touchpad(1, Some(touch(0.04, 0.25)), 0, 263, 263, now + at(263)));
+}
+
+#[test]
+fn ordinary_edge_swipes_cannot_join_contacts_with_the_same_id_on_different_pads() {
+    let now = Instant::now();
+    for live in [false, true] {
+        let mut state = Runtime::default();
+        state.configure(Settings::default(), live);
+        state.view.volume = Some(50);
+        for (source, ms, frame) in [
+            (1, 0, touch(0.04, 0.75)),
+            (2, 10, touch(0.04, 0.25)),
+            (2, 20, Frame::default()),
+        ] {
+            assert!(!state.receive_touchpad(source, Some(frame), 0, ms, ms, now + at(u64::from(ms))));
+        }
+        assert_eq!(state.view.volume, Some(50));
+        assert!(state.delivery.next(now + at(20)).is_none());
+        // Switching pads after a clean lift must allow the very next swipe.
+        assert!(!state.receive_touchpad(1, Some(Frame::default()), 0, 25, 25, now + at(25)));
+        assert!(!state.receive_touchpad(1, Some(touch(0.04, 0.75)), 0, 30, 30, now + at(30)));
+        assert!(!state.receive_touchpad(2, Some(Frame::default()), 0, 40, 40, now + at(40)));
+        assert_eq!(state.receive_touchpad(1, Some(touch(0.04, 0.25)), 0, 50, 50, now + at(50)), live);
+        assert_eq!(state.view.volume, Some(if live { 50 } else { 80 }));
+        assert_eq!(state.delivery.next(now + at(50)).is_some(), live);
+    }
+}
+
+#[test]
+fn only_live_wakes_delivery_for_the_same_half_height_swipe() {
+    let start = Instant::now();
+    let moved = start + at(80);
+    for live in [false, true] {
+        let mut state = Runtime::default();
+        state.configure(Settings::default(), live);
+        state.view.volume = Some(50);
+        assert!(!state.receive(Ok(touch(0.04, 0.75)), start));
+        assert_eq!(state.receive(Ok(touch(0.04, 0.25)), moved), live);
+        let mut device = 50;
+        if live {
+            assert_eq!(state.view.volume, Some(50));
+            deliver(&mut state, moved, Action::Volume, &mut device);
+        }
+        assert_eq!(device, if live { 80 } else { 50 });
+        assert_eq!(state.view.volume, Some(80));
+        assert!(state.delivery.next(moved).is_none());
+    }
 }
 
 #[test]

@@ -31,7 +31,9 @@ Build the usual release first. The benchmark builds a second Cargo target under
 ```
 
 The script copies the backend into a fresh directory, replaces the entry point
-there and launches only that copy. The benchmark has its own application ID.
+there and launches only that copy. It enables the `webview` feature and leaves
+sign-in and single-instance handling to the regular `desktop` build.
+The benchmark has its own application ID.
 It starts no input listeners or output workers, reads no saved preferences and
 sends no shortcuts. Use `-PrepareOnly` to check the TypeScript and build the
 isolated frontend without running Cargo or opening a window.

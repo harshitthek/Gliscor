@@ -45,6 +45,26 @@ cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features ta
 
 The [reader integration test](../src-tauri/tests/level_reader.rs) launches the executable in helper mode and checks a reply before any panel subscription exists. The [desktop suite](../tests-web/desktop_ui.py) intercepts the native bridge. Neither proves physical touchpad input.
 
+## Replay without a touchpad
+
+The Ubuntu job runs `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets`.
+The [replay tests](../src-tauri/src/replay/tests.rs) feed the same swipe fixtures
+to both edges and check starts in the center, interrupted contacts and report
+gaps around 250 ms. They also check that saved desktop preferences cannot
+activate Live during replay. The Windows job runs the library tests alongside
+the desktop tests.
+
+For a new trace, keep one clock across sources. A missing continuation
+(`None`) interrupts the swipe. Only a complete, unblocked empty frame from
+the original source ends that contact. An idle report from a different pad
+must leave the swipe and any queued adjustment intact. Try the opposite case
+with a second touch, then lift only the second pad. The original finger must
+not move the meter until it lifts and starts a fresh swipe.
+Keep the surviving finger in the trace
+after a second finger lifts so the test can catch a false restart.
+For a corner hold, compare a timer tick at 500 ms with the last contact at
+250 ms and at 251 ms. Only the second case has a fresh contact.
+
 ## Reproduce a failing case
 
 The [model tests](../tests-web/properties.test.mjs) use fixed seeds. Run `node --test tests-web/properties.test.mjs` to replay the same swipe paths and calibration samples. A swipe failure includes the trial and segment. Keep the turning points when reducing a failure to a short trace.

@@ -222,9 +222,38 @@ impl Device {
     }
 }
 
+// A second pad may send an idle report in the middle of a split frame.
+// Keep each decoder's batch intact without accumulating old device handles.
+#[derive(Default)]
+struct Readers {
+    current: Option<Device>,
+    previous: Option<Device>,
+}
+
+impl Readers {
+    fn handle(&self) -> Option<HANDLE> {
+        self.current.as_ref().map(|d| d.handle)
+    }
+
+    fn select(&mut self, handle: HANDLE, state: &Shared) -> Option<&mut Device> {
+        if self.handle() != Some(handle) {
+            // Stop suppressing pointer movement immediately. Only a decoded
+            // report can tell the runtime whether the gesture must stop.
+            state.lock().unwrap().pointer_state(false, false);
+            if self.previous.as_ref().is_some_and(|d| d.handle == handle) {
+                std::mem::swap(&mut self.current, &mut self.previous);
+            } else {
+                self.previous = self.current.take();
+                self.current = Device::open(handle);
+            }
+        }
+        self.current.as_mut()
+    }
+}
+
 fn packet(
     msg: &MSG,
-    device: &mut Option<Device>,
+    readers: &mut Readers,
     state: &Shared,
     wake: &SyncSender<()>,
     epoch: u64,
@@ -261,14 +290,7 @@ fn packet(
     if header.dwType != RIM_TYPEHID.0 {
         return Some(());
     }
-    if device.as_ref().map(|d| d.handle) != Some(header.hDevice) {
-        if device.is_some() {
-            state.lock().unwrap().receive(Err("Touchpad changed"), Instant::now());
-        }
-        state.lock().unwrap().pointer_state(false, false);
-        *device = Device::open(header.hDevice);
-    }
-    let pad = device.as_mut()?;
+    let pad = readers.select(header.hDevice, state)?;
     let bytes = unsafe { std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), got as usize) };
     let hid = &mut bytes[header_size..];
     let length = u32::from_ne_bytes(hid[0..4].try_into().ok()?) as usize;
@@ -283,8 +305,11 @@ fn packet(
         }
         let mut runtime = state.lock().unwrap();
         let tick = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as u32;
-        runtime.input_context(tick.wrapping_sub(msg.time));
-        if runtime.receive_touchpad(pad.handle.0 as usize, frame, epoch, msg.time, tick, Instant::now()) {
+        let source = pad.handle.0 as usize;
+        if !runtime.foreign_lift(source, frame.as_ref()) {
+            runtime.input_context(tick.wrapping_sub(msg.time));
+        }
+        if runtime.receive_touchpad(source, frame, epoch, msg.time, tick, Instant::now()) {
             let _ = wake.try_send(());
         }
     }
@@ -416,7 +441,7 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
         let mut checked = None;
         let mut isolated = false;
         let mut monitoring_contact = false;
-        let mut device: Option<Device> = None;
+        let mut readers = Readers::default();
         let mut epoch = signals.epoch();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
@@ -437,7 +462,7 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
             let current = signals.epoch();
             if current != epoch {
                 epoch = current;
-                device = None;
+                readers = Readers::default();
                 checked = None;
                 isolated = false;
                 monitoring_contact = false;
@@ -446,13 +471,13 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
             }
             let mut refresh = msg.message == WM_TIMER;
             if msg.message == WM_INPUT && !Signals::paused(epoch) && signals.fresh(msg.time) {
-                if packet(&msg, &mut device, &state, &wake, epoch).is_none() {
-                    device = None;
+                if packet(&msg, &mut readers, &state, &wake, epoch).is_none() {
+                    readers = Readers::default();
                     state.lock().unwrap().receive(Err("Unreadable touchpad report"), Instant::now());
                 }
                 let runtime = state.lock().unwrap();
                 let candidate = runtime.pointer_candidate();
-                refresh = device.as_ref().map(|d| d.handle) != checked
+                refresh = readers.handle() != checked
                     || (hold_requested && candidate && !monitoring_contact)
                     || (runtime.view.live && runtime.view.settings.needs_pointer_hook()) != hold_requested;
                 monitoring_contact = candidate;
@@ -472,7 +497,7 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                 // Plugging in a mouse need not change the touchpad handle.
                 // Recheck on contact and every 50 ms during a possible hold,
                 // outside the runtime lock and the low-level mouse hook.
-                let handle = device.as_ref().map(|d| d.handle);
+                let handle = readers.handle();
                 if handle != checked || (hold_requested && monitoring_contact) {
                     checked = handle;
                     isolated = handle.is_some_and(pointer::isolated);
@@ -515,6 +540,48 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_decoders_preserves_the_swipe_and_each_pads_unfinished_batch() {
+        use crate::gesture::Edge;
+
+        let device = |handle| Device {
+            handle,
+            descriptor: vec![],
+            slots: vec![],
+            size: 0,
+            report: 1,
+            batch: Batch::default(),
+        };
+        let mut tags = [0u8; 2];
+        let a = HANDLE((&raw mut tags[0]).cast());
+        let b = HANDLE((&raw mut tags[1]).cast());
+        let mut readers = Readers { current: Some(device(a)), previous: Some(device(b)) };
+        let state = Shared::default();
+        let point = |y| Frame { touches: vec![Touch { id: 1, x: 0.04, y }], blocked: false };
+        let now = Instant::now();
+        {
+            let mut runtime = state.lock().unwrap();
+            runtime.pointer_state(true, true);
+            runtime.receive_touchpad(a.0 as usize, Some(point(0.75)), 0, 0, 0, now);
+        }
+        readers.select(b, &state).unwrap();
+        {
+            let mut runtime = state.lock().unwrap();
+            assert!(!runtime.view.hold_available);
+            runtime.receive_touchpad(b.0 as usize, Some(Frame::default()), 0, 10, 10, now);
+            assert_eq!(runtime.view.edge, Some(Edge::Left));
+        }
+        readers.select(a, &state).unwrap();
+        {
+            let mut runtime = state.lock().unwrap();
+            runtime.receive_touchpad(a.0 as usize, Some(point(0.25)), 0, 20, 20, now);
+            assert_eq!(runtime.view.volume, Some(80));
+        }
+        readers.select(a, &state).unwrap().batch.begin(2).unwrap();
+        assert_eq!(readers.select(b, &state).unwrap().batch.remaining, 0);
+        assert_eq!(readers.select(a, &state).unwrap().batch.remaining, 2);
+    }
 
     #[test]
     fn coordinates_are_relative_to_device_bounds() {
