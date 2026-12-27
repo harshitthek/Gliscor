@@ -18,6 +18,8 @@ The [workflow](../../.github/workflows/native-ui-trial.yml) runs on pushes that 
 
 The observer starts a fresh process for each case and rotates the order over four rounds. Each configuration goes first once per case. The observer verifies the window size, background and both 50% meters before timing 1.8 seconds of idle CPU. A dedicated producer waits for the observer, then sends each event at an absolute deadline with at most one pending event. The UI never skips an input update. A renderer can still combine several updates into one display frame.
 
+Before each capture, the observer centers the window in the Windows work area without resizing it. If only the client fits, it centers the client. A client larger than the work area fails the round. The log records the work area and any moves. Verified window time includes positioning and repainting.
+
 The observer requires both meters to finish at 80%. It retries the visual checks for up to 3.5 seconds and saves client images for diagnosis. A bad frame, incorrect count or missing process fails the round. Only successful rounds go in `samples.csv`. Report the success count alongside medians. The first trial used different timers and a longer replay. Keep those results separate.
 
 - Compare private working set in KiB before, during and after the replay. Samples cover the benchmark process and exclude shared pages and GPU device memory.

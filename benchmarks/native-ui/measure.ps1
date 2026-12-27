@@ -9,6 +9,11 @@ using System;
 using System.Runtime.InteropServices;
 public static class TrialWindow {
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint param, out Rect rect, uint flags);
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] public static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -16,6 +21,42 @@ public static class TrialWindow {
     public struct Point { public int X, Y; }
 }
 '@
+
+function Get-TrialWindowStart([int]$Start, [int]$End, [int]$OuterSize, [int]$ClientSize, [int]$Inset) {
+    $available = $End - $Start
+    if ($ClientSize -le 0 -or $ClientSize -gt $available) {
+        throw "Cannot fit $ClientSize client pixels into $available working pixels"
+    }
+    # Center the frame if it fits. Otherwise keep the complete client visible.
+    if ($OuterSize -le $available) {
+        return $Start + [math]::Floor(($available - $OuterSize) / 2)
+    }
+    return $Start + [math]::Floor(($available - $ClientSize) / 2) - $Inset
+}
+
+function Set-TrialPlacement($Handle, $Width, $Height, $File) {
+    $frame = [TrialWindow+Rect]::new()
+    $origin = [TrialWindow+Point]::new()
+    if (![TrialWindow]::GetWindowRect($Handle, [ref]$frame) -or
+        ![TrialWindow]::ClientToScreen($Handle, [ref]$origin)) { return $false }
+
+    $x = Get-TrialWindowStart $work.Left $work.Right ($frame.Right - $frame.Left) $Width ($origin.X - $frame.Left)
+    $y = Get-TrialWindowStart $work.Top $work.Bottom ($frame.Bottom - $frame.Top) $Height ($origin.Y - $frame.Top)
+    if ($frame.Left -ne $x -or $frame.Top -ne $y) {
+        # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+        if (![TrialWindow]::SetWindowPos($Handle, [IntPtr]::Zero, $x, $y, 0, 0, 0x15)) {
+            throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
+        }
+        # ClientToScreen transforms its input in place. Recheck client (0, 0).
+        $origin = [TrialWindow+Point]::new()
+        # Repaint pixels the software renderer may have clipped on first show.
+        if (![TrialWindow]::InvalidateRect($Handle, [IntPtr]::Zero, $false) -or
+            ![TrialWindow]::ClientToScreen($Handle, [ref]$origin)) { return $false }
+        Write-Host "Placed $File from frame ($($frame.Left),$($frame.Top)) at client ($($origin.X),$($origin.Y))"
+    }
+    return $origin.X -ge $work.Left -and $origin.Y -ge $work.Top -and
+        $origin.X + $Width -le $work.Right -and $origin.Y + $Height -le $work.Bottom
+}
 
 function Get-TrialMemory($App) {
     $sample = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $($App.Id)"
@@ -60,6 +101,7 @@ function Save-TrialFrame($App, $File, $Lit, $Width, $Height) {
     $rect = [TrialWindow+Rect]::new()
     if (!$handle -or ![TrialWindow]::GetClientRect($handle, [ref]$rect)) { return $false }
     if ($rect.Right -ne $Width -or $rect.Bottom -ne $Height) { return $false }
+    if (!(Set-TrialPlacement $handle $Width $Height $File)) { return $false }
     $bitmap = [Drawing.Bitmap]::new($rect.Right, $rect.Bottom)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
     try {
@@ -97,7 +139,7 @@ function Wait-TrialFrame($App, $File, $Lit, $Width, $Height) {
         if ($App.HasExited) { throw "Exited waiting for $Lit segments" }
         Start-Sleep -Milliseconds 100
     } while ($wait.ElapsedMilliseconds -lt 3500)
-    throw "Could not verify $Lit segments on ${Width}x$Height"
+    throw "Could not verify a fully visible ${Width}x$Height client, background and $Lit segments for $File"
 }
 
 function Invoke-TrialRound($Ui, $Case, $Round, $Exe, $Dir) {
@@ -186,6 +228,10 @@ function Invoke-TrialRound($Ui, $Case, $Round, $Exe, $Dir) {
     }
 }
 
+# The hosted runner has one display. SPI_GETWORKAREA excludes its taskbar.
+$work = [TrialWindow+Rect]::new()
+if (![TrialWindow]::SystemParametersInfoW(0x30, 0, [ref]$work, 0)) { throw 'Cannot read the Windows work area' }
+Write-Host "Work area ($($work.Left),$($work.Top)) to ($($work.Right),$($work.Bottom))"
 $folder = (New-Item -ItemType Directory -Path trial-results -Force).FullName
 Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-Table
 $null = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $PID"
