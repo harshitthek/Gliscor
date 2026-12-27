@@ -1,16 +1,11 @@
 name: Dependency audits
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - package.json
-      - package-lock.json
-      - tools/quality/package.json
-      - tools/quality/package-lock.json
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - .github/workflows/dependencies.yml
+  workflow_call:
+    inputs:
+      checks:
+        type: string
+        required: true
   push:
     branches: [main]
     paths:
@@ -34,6 +29,8 @@ concurrency:
 
 jobs:
   npm:
+    name: npm audit
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').npm_audit
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -47,6 +44,8 @@ jobs:
       - run: npm --prefix tools/quality audit --audit-level=high --ignore-scripts
 
   rust:
+    name: Cargo audit
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').cargo_audit
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

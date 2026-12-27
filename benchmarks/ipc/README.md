@@ -14,7 +14,8 @@ Settings, backups and recovery still use the same JSON format.
 ## Run on Windows
 
 The [Windows workflow](../../.github/workflows/windows.yml) runs the experiment on pull
-requests that change `benchmarks/ipc/`. For a manual run, select **Replay synthetic
+requests that change benchmark code, fixtures or the Windows workflow.
+Editing this README alone skips the experiment. For a manual run, select **Replay synthetic
 snapshots in an isolated WebView2 window**. Download the **Gliscor-IPC** artifact.
 It contains the raw JSON Lines log and a CSV with one row per measured block.
 Hosted runners check the protocol and give a first timing sample. Repeat on a

@@ -57,9 +57,11 @@ For keyboard regressions, the Edge tests emulate forced colors and reduced motio
 
 ## CI and security checks
 
+- [Pull request checks](../.github/workflows/pr.yml) compares the proposed merge with its first parent. The **Select checks** summary lists what will run. Unrelated jobs appear as **Skipped**. Renames count as a deletion and an addition. Changes to the [selection rules](../.github/pr_checks.py) and unfamiliar paths run the full suite. The Nix job needs a tracked Nix file.
+- Ordinary Markdown edits run Markdown lint and spelling. Changes to `docs/portable.md`, `LICENSE` or `THIRD-PARTY-NOTICES.txt` also require the Windows package check. Frontend and Rust changes both require the Windows build, with lint and scans selected by language.
 - The [Windows workflow](../.github/workflows/windows.yml) checks the frontend, builds the app, runs Clippy and the native and Edge suites, then [checks the portable folder](releasing.md#verify-the-package). Pull requests can reuse compiled dependencies from `main`. Only pushes to `main` save the Rust build cache.
 - The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
-- [CodeQL](../.github/workflows/codeql.yml) scans Rust, JavaScript and TypeScript, Python and GitHub Actions on pull requests, pushes to `main` and a weekly schedule. Changes confined to Markdown and `docs/` skip the push and pull request scans.
+- [CodeQL](../.github/workflows/codeql.yml) lists GitHub Actions, JavaScript and TypeScript, Python and Rust separately. Pull requests run the relevant scans. Weekly and manual runs scan all four languages. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.
 
 ## Add a swipe regression
 

@@ -1,8 +1,11 @@
 name: Code quality
 
 on:
-  pull_request:
-    branches: [main]
+  workflow_call:
+    inputs:
+      checks:
+        type: string
+        required: true
   push:
     branches: [main]
   workflow_dispatch:
@@ -16,7 +19,8 @@ concurrency:
 
 jobs:
   frontend:
-    name: TypeScript, React, CSS and documentation
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').frontend
+    name: TypeScript, React and CSS
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -45,15 +49,30 @@ jobs:
       - name: Check CSS with Stylelint
         if: ${{ !cancelled() }}
         run: npm --prefix tools/quality run css
-      - name: Check Markdown
-        if: ${{ !cancelled() }}
-        run: npm --prefix tools/quality run markdown
       - name: Check unused files, exports and dependencies with Knip
         if: ${{ !cancelled() }}
         run: npm --prefix tools/quality run dead-code
 
+  markdown:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').markdown
+    name: Markdown
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/quality/package-lock.json
+      - run: npm --prefix tools/quality ci --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix tools/quality run markdown
+
   python:
-    name: Python and spelling
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').python
+    name: Python lint and types
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -65,17 +84,30 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/quality"
           echo "$RUNNER_TEMP/quality/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/quality/bin/pip" install --only-binary=:all: \
-            ruff==0.15.22 mypy==2.3.1 playwright==1.62.0 typos==1.53.0
+            ruff==0.15.22 mypy==2.3.1 playwright==1.62.0
       - run: ruff check .github tests-web benchmarks/ipc
       - if: ${{ !cancelled() }}
         run: ruff format --check .github tests-web benchmarks/ipc
       - if: ${{ !cancelled() }}
         run: mypy .github tests-web benchmarks/ipc
+
+  spelling:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').spelling
+    name: Spelling
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check spelling in tracked sources and documentation
-        if: ${{ !cancelled() }}
-        run: typos --hidden --exclude .git
+        run: |
+          python3 -m venv "$RUNNER_TEMP/spelling"
+          "$RUNNER_TEMP/spelling/bin/pip" install --only-binary=:all: typos==1.53.0
+          "$RUNNER_TEMP/spelling/bin/typos" --hidden --exclude .git
 
   rust:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').rustfmt
     name: Rust formatting
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -103,6 +135,7 @@ jobs:
           retention-days: 7
 
   nix:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').nix
     name: Nix formatting and static checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -3,8 +3,11 @@ name: Windows build
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_call:
+    inputs:
+      checks:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       ipc_benchmark:
@@ -21,23 +24,16 @@ concurrency:
 
 jobs:
   checks:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').windows
     name: Workflow, versions and frontend
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    outputs:
-      ipc: ${{ steps.changes.outputs.ipc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - name: Check for IPC benchmark changes
-        id: changes
-        if: github.event_name == 'pull_request'
-        run: |
-          paths=$(git diff --name-only HEAD^1 HEAD -- benchmarks/ipc)
-          if [[ -n "$paths" ]]; then echo 'ipc=true' >> "$GITHUB_OUTPUT"; fi
       - name: Lint workflows
+        if: github.event_name != 'pull_request'
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Check release versions
         run: python3 .github/check_versions.py
@@ -56,6 +52,8 @@ jobs:
       - run: npm run build
 
   build:
+    if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').windows
+    name: Windows build, Clippy, tests and portable package
     needs: checks
     runs-on: windows-2025
     timeout-minutes: 45
@@ -97,7 +95,7 @@ jobs:
         run: python -B tests-web/desktop_ui.py
       - name: Measure snapshot delivery in WebView2
         id: bench
-        if: inputs.ipc_benchmark || needs.checks.outputs.ipc == 'true'
+        if: inputs.ipc_benchmark || fromJSON(inputs.checks || '{}').ipc
         shell: pwsh
         run: ./benchmarks/ipc/windows.ps1
       - name: Save IPC samples and per-round results

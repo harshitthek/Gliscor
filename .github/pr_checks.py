@@ -1,0 +1,117 @@
+"""Select PR jobs from the merged diff. Keep unfamiliar changes covered."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+QUALITY = {"frontend", "markdown", "python", "rustfmt", "spelling", "nix"}
+SCANS = {"actions", "javascript", "python_scan", "rust_scan"}
+ALL = QUALITY | SCANS | {"windows", "ipc", "npm_audit", "cargo_audit"}
+
+# Files outside the source directories that affect the portable app or its checks.
+PACKAGING = {
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.txt",
+    "docs/portable.md",
+    ".github/check_versions.py",
+    ".github/check_portable.py",
+    ".github/test_portable.py",
+}
+
+
+def checks_for(path: str) -> set[str]:
+    if path in {".github/pr_checks.py", ".github/test_pr_checks.py", ".github/workflows/pr.yml"}:
+        return ALL
+    if path.startswith(".github/workflows/"):
+        workflows = {
+            "windows.yml": {"windows", "ipc"},
+            "dependencies.yml": {"npm_audit", "cargo_audit"},
+            "quality.yml": QUALITY,
+            "codeql.yml": SCANS,
+        }
+        return {"actions"} | workflows.get(path.removeprefix(".github/workflows/"), ALL)
+    if path.endswith(".md"):
+        return {"markdown", "windows"} if path in PACKAGING else {"markdown"}
+    if path.endswith(".nix"):
+        return {"nix"}
+    if path in {"package.json", "package-lock.json"}:
+        return {"npm_audit", "frontend", "javascript", "windows"}
+    if path in {"tools/quality/package.json", "tools/quality/package-lock.json"}:
+        return {"npm_audit", "frontend", "javascript", "markdown"}
+    if path in {"src-tauri/Cargo.toml", "src-tauri/Cargo.lock"}:
+        return {"cargo_audit", "rust_scan", "rustfmt", "windows"}
+    if path == "rustfmt.toml":
+        return {"rustfmt"}
+    if path == "pyproject.toml":
+        return {"python"}
+    if path == ".markdownlint-cli2.jsonc":
+        return {"markdown"}
+    if path in {".prettierrc.json", ".stylelintrc.json", "knip.json"}:
+        return {"frontend"}
+    if path.startswith("tools/quality/"):
+        return {"frontend", "javascript"}
+    if path in PACKAGING:
+        return {"windows", "python", "python_scan"} if path.endswith(".py") else {"windows"}
+    if (
+        path.startswith(("frontend/", "tests-web/", "benchmarks/ipc/", "src-tauri/"))
+        or path == "tsconfig.json"
+    ):
+        jobs = {"windows"}
+        if path.startswith("benchmarks/ipc/"):
+            jobs.add("ipc")
+        if path.endswith(".py"):
+            jobs.update({"python", "python_scan"})
+        elif path.endswith(".rs"):
+            jobs.update({"rustfmt", "rust_scan"})
+        elif path.endswith((".ts", ".tsx", ".js", ".mjs", ".jsx", ".html", "tsconfig.json")):
+            jobs.update({"frontend", "javascript"})
+        elif path.endswith(".css"):
+            jobs.add("frontend")
+        return jobs
+    if path.startswith("docs/assets/") and path.endswith((".gif", ".png", ".jpg", ".webp")):
+        return set()
+    if path.startswith(".github/ISSUE_TEMPLATE/") or path in {
+        "_typos.toml",
+        ".github/dependabot.yml",
+    }:
+        return set()
+    return ALL
+
+
+def select_checks(paths: list[str], *, has_nix: bool) -> set[str]:
+    selected = set()
+    for path in paths:
+        selected.update(checks_for(path))
+        if not path.startswith("docs/assets/") and path not in {
+            "package-lock.json",
+            "tools/quality/package-lock.json",
+            "src-tauri/Cargo.lock",
+            "THIRD-PARTY-NOTICES.txt",
+        }:
+            selected.add("spelling")
+    if not has_nix:
+        selected.discard("nix")
+    return selected
+
+
+def main() -> None:
+    # The first parent of GitHub's test merge is the PR base. Include both sides
+    # of renames and handle spaces, newlines and non-UTF-8 names without shell parsing.
+    diff = subprocess.check_output(
+        ["git", "diff", "--name-only", "-z", "--no-renames", "HEAD^1", "HEAD", "--"]
+    )
+    paths = [os.fsdecode(path) for path in diff.split(b"\0") if path]
+    has_nix = bool(subprocess.check_output(["git", "ls-files", "--", "*.nix"]))
+    selected = select_checks(paths, has_nix=has_nix)
+    plan = {job: job in selected for job in sorted(ALL)}
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        print("checks=" + json.dumps(plan), file=output)
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+        print(f"### CI selection for {len(paths)} changed paths\n", file=summary)
+        print("**Run**", ", ".join(sorted(selected)) or "none", file=summary)
+        print("\n**Skip**", ", ".join(sorted(ALL - selected)) or "none", file=summary)
+
+
+if __name__ == "__main__":
+    main()
