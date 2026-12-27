@@ -192,7 +192,25 @@ def check_preview(session: str, parent: int) -> set[int]:
             print(f"Replay passed at {width} by {height}")
     print(f"50 replays in {time.monotonic() - start:.1f}s including driver and resize time")
     time.sleep(2)
-    return observed | report_usage(parent, "After 50 swipes")
+    observed |= report_usage(parent, "After 50 swipes")
+    # Exercise native discovery, without selecting a device or printing any device names.
+    click(session, 'footer [aria-haspopup="dialog"]')
+    wait_for(
+        lambda: execute("""
+          const dialog = document.querySelector('dialog[open][aria-labelledby="pad-title"]');
+          return !!dialog && (!!dialog.querySelector('.pad-choices button') ||
+            dialog.textContent.includes('No compatible touchpad'));
+        """),
+        "Linux touchpad discovery did not finish",
+    )
+    click(session, '[aria-label="Cancel selection"]')
+    wait_for(
+        lambda: execute(
+            "return !document.querySelector('dialog[open]') && !document.querySelector('header .key').disabled"
+        ),
+        "Replay unavailable after closing the picker",
+    )
+    return observed
 
 
 def check_native_close(binary: Path) -> None:

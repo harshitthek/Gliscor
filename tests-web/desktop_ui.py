@@ -135,7 +135,7 @@ class DesktopUI(unittest.TestCase):
     def button(self, name):
         return self.page.get_by_role("button", name=name, exact=True)
 
-    def open_linux(self, setup=""):
+    def open_simulated(self, setup=""):
         self.page.add_init_script(
             """
         window.isTauri = true;
@@ -158,14 +158,97 @@ class DesktopUI(unittest.TestCase):
         self.levels = self.page.locator(".channel output")
         return self.button("Replay swipe")
 
-    def test_linux_uses_one_request_and_never_polls_or_writes(self):
+    def open_touchpad_picker(self, setup=""):
         self.page.set_viewport_size({"width": 640, "height": 490})
-        play = self.open_linux()
+        play = self.open_simulated(
+            """
+            window.__GLISCOR_TOUCHPAD__ = true;
+            window.pads = [{token: 4, name: 'Desk pad'}, {token: 17, name: 'Built-in pad'}];
+            window.point = {volume: 71, brightness: 50, edge: 'left', feedback: null,
+                            touches: [{id: 0, x: .04, y: .3}]};
+            window.readPad = () => point;
+            window.startPad = () => {};
+            window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+              calls.push([cmd, args]);
+              if (cmd === 'list_touchpads') return pads;
+              if (cmd === 'start_touchpad') return startPad();
+              if (cmd === 'poll_touchpad') return readPad();
+              if (cmd === 'stop_touchpad') return;
+              if (cmd === 'replay_swipe') return trial(args);
+              throw Error(cmd);
+            };
+            """
+            + setup
+        )
+        self.assertEqual(self.page.evaluate("calls"), [])
+        self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        self.button("Choose touchpad").click()
+        expect(self.page.get_by_role("dialog")).to_be_visible()
+        return play
+
+    def test_linux_denied_access_explains_failure_and_replay_still_works(self):
+        play = self.open_touchpad_picker("startPad = () => {throw 'denied'}")
+        self.button("Built-in pad").click()
+        expect(self.page.locator(".note")).to_contain_text("can’t read this touchpad")
+        expect(play).to_be_enabled()
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        self.assertNotIn("poll_touchpad", self.page.evaluate("calls.map(c => c[0])"))
+
+    def test_linux_empty_picker_can_be_dismissed_without_opening_input(self):
+        play = self.open_touchpad_picker("pads = []")
+        expect(self.page.get_by_role("dialog")).to_contain_text("No compatible touchpad")
+        self.page.keyboard.press("Escape")
+        expect(self.page.get_by_role("dialog")).to_have_count(0)
+        expect(play).to_be_enabled()
+        self.assertEqual(self.page.evaluate("calls.map(c => c[0])"), ["list_touchpads"])
+
+    def test_linux_preview_reads_only_the_chosen_token_and_stops_on_blur(self):
+        play = self.open_touchpad_picker()
+        self.button("Built-in pad").click()
+        expect(self.levels).to_have_text(["71%", "50%"])
+        expect(play).to_be_disabled()
+        expect(self.button("Live")).to_have_count(0)
+        expect(self.page.locator(".contact")).to_have_count(1)
+        self.page.evaluate("window.dispatchEvent(new Event('blur'))")
+        expect(self.page.locator(".contact")).to_have_count(0)
+        expect(play).to_be_enabled()
+        expect(self.levels).to_have_text(["50%", "50%"])
+        self.assertEqual(self.page.evaluate("calls.at(-1)"), ["stop_touchpad", {"token": 17}])
+        self.assertTrue(self.page.evaluate("calls.slice(1).every(([,args]) => args.token === 17)"))
+
+    def test_linux_unplug_returns_to_simulation_and_discards_old_contacts(self):
+        play = self.open_touchpad_picker()
+        self.button("Desk pad").click()
+        expect(self.page.locator(".contact")).to_have_count(1)
+        self.page.evaluate("() => {readPad = () => {throw 'disconnected'}}")
+        expect(self.page.locator(".note")).to_contain_text("disconnected")
+        expect(self.page.locator(".contact")).to_have_count(0)
+        expect(play).to_be_enabled()
+
+    def test_linux_stop_discards_late_poll_while_replay_is_available(self):
+        play = self.open_touchpad_picker("readPad = () => new Promise(resolve => window.reply = resolve)")
+        self.button("Desk pad").click()
+        self.page.wait_for_function("typeof reply === 'function'")
+        self.button("Stop preview").click()
+        self.page.evaluate("reply(point)")
+        play.click()
+        expect(self.levels).to_have_text(["80%", "50%"])
+        expect(self.page.locator(".contact")).to_have_count(0)
+        self.assertEqual(self.page.evaluate("calls.filter(c => c[0] === 'poll_touchpad').length"), 1)
+
+    def test_simulated_uses_one_request_and_never_polls_or_writes(self):
+        self.page.set_viewport_size({"width": 640, "height": 490})
+        play = self.open_simulated()
+        expect(self.button("Choose touchpad")).to_have_count(0)
         expect(self.button("Live")).to_have_count(0)
         expect(self.button("Windows settings")).to_have_count(0)
         self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         self.button("About Gliscor").click()
-        self.assertNotIn("Windows", " ".join(self.page.locator("dialog p").all_text_contents()))
+        help_text = " ".join(self.page.locator("dialog p").all_text_contents())
+        self.assertNotIn("Windows", help_text)
+        self.assertNotIn("Linux", help_text)
+        self.assertIn("simulated swipes", help_text)
         self.button("Close").click()
         self.assertEqual(self.page.evaluate("calls"), [])
         play.click()
@@ -186,9 +269,9 @@ class DesktopUI(unittest.TestCase):
             ],
         )
 
-    def test_linux_reduced_motion_uses_right_edge_settings_and_skips_intermediate_frames(self):
+    def test_simulated_reduced_motion_uses_right_edge_settings_and_skips_intermediate_frames(self):
         self.page.emulate_media(reduced_motion="reduce")
-        play = self.open_linux()
+        play = self.open_simulated()
         self.button("Right edge").click()
         self.page.get_by_label("Right edge", exact=True).select_option("off")
         expect(play).to_be_disabled()
@@ -205,8 +288,8 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("calls[0][1].side"), "right")
         self.assertTrue(self.page.evaluate("calls[0][1].tuning.reverse"))
 
-    def test_linux_hidden_window_ignores_an_old_reply_after_retry(self):
-        play = self.open_linux("""
+    def test_simulated_hidden_window_ignores_an_old_reply_after_retry(self):
+        play = self.open_simulated("""
         window.normalTrial = trial;
         window.trial = () => new Promise(resolve => window.complete = resolve);
         """)
@@ -226,8 +309,8 @@ class DesktopUI(unittest.TestCase):
         expect(self.levels).to_have_text(["80%", "50%"])
         self.assertEqual(self.page.evaluate("calls.length"), 2)
 
-    def test_linux_hide_discards_a_drag_even_when_mouse_up_never_arrives(self):
-        play = self.open_linux()
+    def test_simulated_hide_discards_a_drag_even_when_mouse_up_never_arrives(self):
+        play = self.open_simulated()
         pad = self.page.locator(".pad")
         box = pad.bounding_box()
         if box is None:
@@ -254,9 +337,9 @@ class DesktopUI(unittest.TestCase):
         expect(self.levels).to_have_text(["80%", "50%"])
         self.assertEqual(self.page.evaluate("calls.length"), 1)
 
-    def test_linux_rejects_wrong_strip_and_wrong_start_before_rendering(self):
+    def test_simulated_rejects_wrong_strip_and_wrong_start_before_rendering(self):
         self.page.emulate_media(reduced_motion="reduce")
-        play = self.open_linux("window.good = trial;")
+        play = self.open_simulated("window.good = trial;")
         for side, x, start in [
             ("Left", 0.94, 50),
             ("Left", 0.13, 50),
@@ -280,8 +363,8 @@ class DesktopUI(unittest.TestCase):
         play.click()
         expect(self.levels).to_have_text(["50%", "80%"])
 
-    def test_linux_bad_or_missing_replies_unlock_replay(self):
-        play = self.open_linux("""
+    def test_simulated_bad_or_missing_replies_unlock_replay(self):
+        play = self.open_simulated("""
         window.good = trial;
         window.trial = () => ({x: 0, levels: []});
         """)
@@ -296,8 +379,8 @@ class DesktopUI(unittest.TestCase):
         expect(self.levels).to_have_text(["80%", "50%"])
         expect(self.page.locator(".note.error")).to_have_count(0)
 
-    def test_linux_hide_during_motion_cancels_the_next_frame_and_releases_the_controls(self):
-        play = self.open_linux("""
+    def test_simulated_hide_during_motion_cancels_the_next_frame_and_releases_the_controls(self):
+        play = self.open_simulated("""
         const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
         const frames = new Map();
         let id = 0;

@@ -33,7 +33,7 @@ mypy .github tests-web benchmarks/ipc
 typos --hidden --exclude .git
 ```
 
-CI also checks Rust formatting, including the standalone benchmark modules. On a formatting mismatch, the failed job provides a `rustfmt-patch` artifact. Inspect its diff before applying it. The workflow never pushes changes. The Nix job runs `nixfmt --check` and `statix check` when the checkout contains Nix files.
+CI also checks Rust formatting, including the standalone benchmark modules. On a formatting mismatch, the failed job provides a `rustfmt-patch` artifact. Inspect its diff before applying it. The workflow never pushes changes. The Nix job runs `nixfmt` and `statix check` when the checkout contains Nix files. It prints any formatting diff and fails if the formatter changed a tracked Nix file.
 
 After generating the icon and building the frontend, these are the Windows runner’s native checks.
 
@@ -50,6 +50,8 @@ The [reader integration test](../src-tauri/tests/level_reader.rs) launches the e
 The Ubuntu checks job runs `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets`.
 The [Linux workflow](../.github/workflows/linux.yml) also builds the desktop feature
 and checks the [packaged app in WebKitGTK](linux.md#verification).
+The [macOS workflow](../.github/workflows/macos.yml) checks the app bundle
+and runs [two WKWebView sessions](macos.md#automated-checks) on Apple Silicon.
 The [replay tests](../src-tauri/src/replay/tests.rs) feed the same swipe fixtures
 to both edges and check starts in the center, interrupted contacts and report
 gaps around 250 ms. They also check that saved desktop preferences cannot
@@ -86,7 +88,7 @@ For keyboard regressions, the Edge tests emulate forced colors and reduced motio
 
 - [Pull request checks](../.github/workflows/pr.yml) compares the proposed merge with its first parent. The **Select checks** summary lists what will run. Unrelated jobs appear as **Skipped**. Renames count as a deletion and an addition. Changes to the [selection rules](../.github/pr_checks.py) and unfamiliar paths run the full suite. The Nix job needs a tracked Nix file.
 - Ordinary Markdown edits run Markdown lint and spelling. Changes to `docs/portable.md` also require the Windows package check.
-- Shared Rust code, frontend assets, app lockfiles and license files trigger both desktop builds. Linux-only code runs the [DEB, RPM and Nix checks](linux.md#verification). A change to `default.nix` alone runs the Nix checks and spelling. Windows input and output changes skip Linux builds.
+- Shared Rust code, frontend assets, app lockfiles and license files trigger all three desktop builds. Changes to the simulated Preview backend run the Linux and macOS jobs. Platform-specific code runs its own checks. A change to `default.nix` alone runs the Nix checks and spelling.
 - The [Windows workflow](../.github/workflows/windows.yml) checks the frontend, builds the app, runs Clippy and the native and Edge suites, then [checks the portable folder](releasing.md#verify-the-package). Pull requests can reuse compiled dependencies from `main`. Only pushes to `main` save the Rust build cache.
 - The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
 - [CodeQL](../.github/workflows/codeql.yml) lists GitHub Actions, JavaScript and TypeScript, Python and Rust separately. Pull requests run the relevant scans. Weekly and manual runs scan all four languages. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.

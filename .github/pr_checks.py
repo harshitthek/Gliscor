@@ -8,12 +8,13 @@ from pathlib import Path
 QUALITY = {"frontend", "markdown", "python", "rustfmt", "spelling", "nix"}
 SCANS = {"actions", "javascript", "python_scan", "rust_scan"}
 LINUX = {"linux", "nix_build"}
-DESKTOP = LINUX | {"windows"}
+DESKTOP = LINUX | {"windows", "macos"}
 ALL = QUALITY | SCANS | DESKTOP | {"ipc", "npm_audit", "cargo_audit"}
 APP_NPM = {"package.json", "package-lock.json"}
 TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
 CARGO = {"src-tauri/Cargo.toml", "src-tauri/Cargo.lock"}
-LINUX_ONLY = {"src-tauri/src/linux.rs", "src-tauri/tauri.linux.conf.json"}
+LINUX_ONLY = {"src-tauri/tauri.linux.conf.json"}
+MAC_ONLY = {"src-tauri/tauri.macos.conf.json", "src-tauri/examples/macos_preview.rs"}
 WINDOWS_ONLY = {
     "src-tauri/src/config.rs",
     "src-tauri/src/desktop.rs",
@@ -47,6 +48,7 @@ def checks_for(path: str) -> set[str]:
             "labels.yml": {"python"},
             "windows.yml": {"windows", "ipc"},
             "linux.yml": LINUX,
+            "macos.yml": {"macos"},
             "dependencies.yml": {"npm_audit", "cargo_audit"},
             "quality.yml": QUALITY,
             "codeql.yml": SCANS,
@@ -88,6 +90,10 @@ def checks_for(path: str) -> set[str]:
     ):
         jobs = DESKTOP.copy()
         if path in LINUX_ONLY:
+            jobs = LINUX.copy()
+        elif path in MAC_ONLY:
+            jobs = {"macos"}
+        elif path == "src-tauri/src/simulated.rs":
             jobs.discard("windows")
         elif (
             path in WINDOWS_ONLY

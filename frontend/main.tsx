@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { CircleAlert, Play, RotateCcw, Settings2, X } from 'lucide-react'
 import { Preferences } from './preferences'
+import { Touchpad, previewReply, previewTimeout, type Sample } from './touchpad'
 import {
   defaults,
   demoEdge,
@@ -24,23 +25,13 @@ import './style.css'
 
 const simulated = isTauri() && '__GLISCOR_REPLAY__' in window
 const desktop = isTauri() && !simulated
-const previewTimeout = 4000
+const linuxPreview = simulated && '__GLISCOR_TOUCHPAD__' in window
 type DisplayedRead = { sequence: number; data: Snapshot; revision?: number }
 
-async function previewReply<T>(request: Promise<T>) {
-  let timer = 0
-  const timeout = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new Error('Preview timed out. Try again.')), previewTimeout)
-  })
-  try {
-    return await Promise.race([request, timeout])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 function App() {
-  const [view, setView] = useState<Snapshot>(initial)
+  const [baseView, setView] = useState<Snapshot>(initial)
+  const [pad, setPad] = useState<Sample | null>(null)
+  const view = pad ? { ...baseView, ...pad } : baseView
   const [pending, replacePending] = useState<Settings | null>(null)
   const draftRevision = useRef(0)
   function setPending(value: Settings | null) {
@@ -238,15 +229,17 @@ function App() {
     : previewError ||
       error ||
       (view.recovery ? 'Saved settings unavailable. Using Preview.' : view.command_error || view.error)
-  const status = simulated
-    ? 'Simulated Preview'
-    : !desktop
-      ? 'Mouse demo'
-      : offline
-        ? 'Disconnected'
-        : view.status
-  const connected = desktop && !offline && view.status === 'Touchpad connected'
-  const locked = busy || !ready || offline
+  const status = pad
+    ? 'Touchpad Preview'
+    : simulated
+      ? 'Simulated Preview'
+      : !desktop
+        ? 'Mouse demo'
+        : offline
+          ? 'Disconnected'
+          : view.status
+  const connected = !!pad || (desktop && !offline && view.status === 'Touchpad connected')
+  const locked = busy || !ready || offline || !!pad
   const waiting = locked || !!resizing || syncing || needsPreview || inGuide
   const settings = pending ?? view.settings
   useEffect(() => {
@@ -330,15 +323,17 @@ function App() {
       ? { ...view, hold_ready: false }
       : view
   const controls = { settings, update, locked: locked || !!resizing || inGuide, selected, select }
-  const tip = simulated
-    ? settings[selected].action === 'off'
-      ? 'Choose an action to replay this edge.'
-      : 'Drag a strip or replay an upward swipe from 50%. System levels stay unchanged.'
-    : !desktop
-      ? 'Drag either strip to test it.'
-      : view.live
-        ? 'Swipes adjust Windows, even when minimized.'
-        : 'Slide a finger along either edge to try it.'
+  const tip = pad
+    ? pad.feedback || 'Swipe along an edge. System levels stay unchanged.'
+    : simulated
+      ? settings[selected].action === 'off'
+        ? 'Choose an action to replay this edge.'
+        : 'Drag a strip or replay an upward swipe from 50%. System levels stay unchanged.'
+      : !desktop
+        ? 'Drag either strip to test it.'
+        : view.live
+          ? 'Swipes adjust Windows, even when minimized.'
+          : 'Slide a finger along either edge to try it.'
   const hint = view.zones
     ? 'Keep zones to preview your draft. Done or Esc discards these edits.'
     : session
@@ -436,7 +431,7 @@ function App() {
             <Channel edge="left" view={view} {...controls} />
             <Surface
               view={display}
-              demo={!desktop && !busy}
+              demo={!desktop && !busy && !pad}
               change={setView}
               {...controls}
               locked={locked}
@@ -482,6 +477,15 @@ function App() {
             Retry
           </button>
         )}
+        {linuxPreview && (
+          <Touchpad
+            disabled={waiting || !!view.touches.length}
+            settings={settings}
+            sample={pad}
+            show={setPad}
+            report={setError}
+          />
+        )}
         {desktop && !view.live && !inGuide && !trial && !view.recovery && (
           <button
             className="text try-zones"
@@ -491,7 +495,7 @@ function App() {
             Try zones
           </button>
         )}
-        {inGuide ? null : view.recovery ? (
+        {inGuide || pad ? null : view.recovery ? (
           <button
             className="key apply"
             disabled={waiting}
@@ -562,10 +566,17 @@ function App() {
             changes.
           </p>
         )}
-        {simulated && (
+        {linuxPreview ? (
           <p>
-            Linux Preview simulates touch. Gliscor does not read touchpad devices or change system levels.
+            Choose a touchpad to preview physical swipes. Switching windows stops the preview. You can still
+            use simulated swipes if access is denied.
           </p>
+        ) : (
+          simulated && (
+            <p>
+              Preview uses simulated swipes. Gliscor does not read touchpad devices or change system levels.
+            </p>
+          )
         )}
         {desktop && (
           <p>

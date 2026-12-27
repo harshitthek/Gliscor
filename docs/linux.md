@@ -5,10 +5,30 @@ default tuning the selected meter moves from 50% to 80%. Turn on **Reverse
 direction** and replay it to reach 20%. Drag either strip to try your own
 motion. Closing the window resets the controls.
 
-The replay button uses the shared Rust recognizer. Mouse dragging uses the
-browser demo. Both stay inside the window. Gliscor does not open touchpad
-devices, hold the pointer, send shortcuts, change system levels or start a
-background service on Linux. Leave device permissions and groups alone.
+Replay and physical Preview use the same Rust recognizer. Mouse dragging
+uses the browser demo. Linux Preview never changes system levels, holds
+the pointer, sends shortcuts or starts a background service.
+
+## Preview a physical swipe
+
+1. Set the edge width and sensitivity, then choose **Choose touchpad**.
+2. Select one touchpad and lift all fingers. Swipe along either edge.
+   The dot follows your finger and the meters start at 50%.
+3. Choose **Stop preview** to edit settings or use **Replay swipe** again.
+   Switching windows also stops physical Preview.
+
+Gliscor lists devices using Linux input and udev metadata. It opens only
+the selected device, read-only, with your existing permissions. The device
+must report independent contact slots (Type B). If two devices have the
+same name, disconnect one and reopen the picker.
+
+Access varies by desktop. If the touchpad is unavailable, keep using
+**Replay swipe**. Leave device permissions and groups alone. Gliscor needs
+an active login session or a verifiable active virtual terminal. After an
+unplug, session change or suspend, choose the device again.
+
+Report physical results for [Wayland and X11 in #48](https://github.com/harshitthek/Gliscor/issues/48).
+Leave out device paths, serial numbers and raw events.
 
 ## Experimental targets
 
@@ -102,7 +122,8 @@ Each replay sends one command. Rust reuses a one-contact buffer and returns
 31 levels and one horizontal position. The window rejects a series that starts
 away from 50% or places the contact outside the selected strip. Hiding the
 window cancels a replay or mouse drag and keeps the last visible level.
-Preview honors reduced motion and never polls for desktop snapshots.
+Replay honors reduced motion. Only physical Preview polls the selected reader.
+The WebKitGTK check opens the picker and cancels without selecting a device.
 
 At launch and after 50 swipes, the check waits two seconds and sums
 [proportional set size](https://docs.kernel.org/filesystems/proc.html)

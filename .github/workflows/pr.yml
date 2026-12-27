@@ -55,6 +55,13 @@ jobs:
     with:
       checks: ${{ needs.changes.outputs.checks }}
 
+  macos:
+    name: macOS Preview
+    needs: changes
+    uses: ./.github/workflows/macos.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}
+
   quality:
     name: Quality
     needs: changes

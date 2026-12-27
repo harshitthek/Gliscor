@@ -1,5 +1,15 @@
 # Privacy and permissions
 
+## Linux and macOS Preview
+
+Simulated replay needs no device access. On Linux, **Choose touchpad** lists
+candidate names. Selecting one starts read-only Preview until you stop it,
+leave the window or the session ends. Contact positions and meter values
+stay in memory. The app does not save your device choice. macOS uses
+simulated swipes only.
+
+## Windows
+
 Gliscor needs to see touchpad contacts when another application has focus. Minimize the window to keep it running. **Preview** pauses system adjustments while keeping touch input available for the meters and guides. **Quit** in the tray stops the app.
 
 | Data | Purpose | Lifetime |
