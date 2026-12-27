@@ -23,8 +23,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Test PR selection
-        run: python3 -B -m unittest discover -s .github -p test_pr_checks.py -v
+      - name: Test check selection and automatic labels
+        run: python3 -B -m unittest discover -s .github -p 'test_pr_*.py' -v
       - name: Compare the test merge with its base
         id: plan
         run: python3 -B .github/pr_checks.py

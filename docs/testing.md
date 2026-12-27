@@ -63,6 +63,14 @@ For keyboard regressions, the Edge tests emulate forced colors and reduced motio
 - The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
 - [CodeQL](../.github/workflows/codeql.yml) lists GitHub Actions, JavaScript and TypeScript, Python and Rust separately. Pull requests run the relevant scans. Weekly and manual runs scan all four languages. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.
 
+### Automatic pull request labels
+
+The [label workflow](../.github/workflows/labels.yml) updates `docs`, `frontend`, `backend`, `rust`, `dependencies` and `ci` when a PR opens or its commits change. A PR can have several of these labels. The workflow creates missing labels as needed and leaves unrelated labels alone.
+
+`skip:ci` means only Markdown or documentation images changed and the app build can be skipped. Markdown and spelling checks still run for ordinary Markdown edits. The packaged help in `docs/portable.md` requires a Windows build. Adding code removes `skip:ci` on the next update. Adding the label by hand cannot suppress any checks.
+
+The [label script](../.github/pr_labels.py) runs from `main` with permission to write PR labels. It reads file names from GitHub, including both sides of renames. It never runs code from the PR. The checks select their own jobs from the Git diff, so a labeling failure cannot block or bypass them.
+
 ## Add a swipe regression
 
 The browser and Rust suites both read [swipes.json](../tests-web/swipes.json). A path is a sequence of vertical positions from 0 at the top to 1 at the bottom. Each entry starts from an explicit level.

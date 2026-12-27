@@ -8,6 +8,9 @@ from pathlib import Path
 QUALITY = {"frontend", "markdown", "python", "rustfmt", "spelling", "nix"}
 SCANS = {"actions", "javascript", "python_scan", "rust_scan"}
 ALL = QUALITY | SCANS | {"windows", "ipc", "npm_audit", "cargo_audit"}
+APP_NPM = {"package.json", "package-lock.json"}
+TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
+CARGO = {"src-tauri/Cargo.toml", "src-tauri/Cargo.lock"}
 
 # Files outside the source directories that affect the portable app or its checks.
 PACKAGING = {
@@ -20,11 +23,16 @@ PACKAGING = {
 }
 
 
+def doc_image(path: str) -> bool:
+    return path.startswith("docs/assets/") and path.endswith((".gif", ".png", ".jpg", ".webp"))
+
+
 def checks_for(path: str) -> set[str]:
     if path in {".github/pr_checks.py", ".github/test_pr_checks.py", ".github/workflows/pr.yml"}:
         return ALL
     if path.startswith(".github/workflows/"):
         workflows = {
+            "labels.yml": {"python"},
             "windows.yml": {"windows", "ipc"},
             "dependencies.yml": {"npm_audit", "cargo_audit"},
             "quality.yml": QUALITY,
@@ -35,14 +43,16 @@ def checks_for(path: str) -> set[str]:
         return {"markdown", "windows"} if path in PACKAGING else {"markdown"}
     if path.endswith(".nix"):
         return {"nix"}
-    if path in {"package.json", "package-lock.json"}:
+    if path in APP_NPM:
         return {"npm_audit", "frontend", "javascript", "windows"}
-    if path in {"tools/quality/package.json", "tools/quality/package-lock.json"}:
+    if path in TOOLS_NPM:
         return {"npm_audit", "frontend", "javascript", "markdown"}
-    if path in {"src-tauri/Cargo.toml", "src-tauri/Cargo.lock"}:
+    if path in CARGO:
         return {"cargo_audit", "rust_scan", "rustfmt", "windows"}
     if path == "rustfmt.toml":
         return {"rustfmt"}
+    if path in {".github/pr_labels.py", ".github/test_pr_labels.py"}:
+        return {"python", "python_scan"}
     if path == "pyproject.toml":
         return {"python"}
     if path == ".markdownlint-cli2.jsonc":
@@ -69,7 +79,7 @@ def checks_for(path: str) -> set[str]:
         elif path.endswith(".css"):
             jobs.add("frontend")
         return jobs
-    if path.startswith("docs/assets/") and path.endswith((".gif", ".png", ".jpg", ".webp")):
+    if doc_image(path):
         return set()
     if path.startswith(".github/ISSUE_TEMPLATE/") or path in {
         "_typos.toml",
