@@ -1,0 +1,16 @@
+[package]
+name = "trial-iced"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "trial-iced"
+path = "main.rs"
+
+[dependencies]
+gliscor = { path = "../../../src-tauri", default-features = false }
+iced = { version = "=0.14.0", features = ["canvas", "tokio"] }
+
+[profile.release]
+strip = true

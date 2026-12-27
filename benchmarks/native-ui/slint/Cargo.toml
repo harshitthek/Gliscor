@@ -1,0 +1,16 @@
+[package]
+name = "trial-slint"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "trial-slint"
+path = "main.rs"
+
+[dependencies]
+gliscor = { path = "../../../src-tauri", default-features = false }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+
+[profile.release]
+strip = true

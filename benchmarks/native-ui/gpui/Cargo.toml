@@ -1,0 +1,17 @@
+[package]
+name = "trial-gpui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "trial-gpui"
+path = "main.rs"
+
+[dependencies]
+gliscor = { path = "../../../src-tauri", default-features = false }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+
+[profile.release]
+strip = true

@@ -1,0 +1,78 @@
+name: Native UI comparison
+
+on:
+  push:
+    branches: [perf/native-ui-trial]
+    paths:
+      - .github/workflows/native-ui-trial.yml
+      - benchmarks/native-ui/**
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.ui }} on Windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ui: [gpui, slint, iced]
+    env:
+      CARGO_INCREMENTAL: '0'
+      UI: ${{ matrix.ui }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: benchmarks/native-ui/${{ matrix.ui }}
+          key: trial-${{ matrix.ui }}
+      - name: Resolve trial dependencies outside the production package
+        working-directory: benchmarks/native-ui/${{ matrix.ui }}
+        run: |
+          rustc -Vv
+          cargo generate-lockfile
+      - name: Build and check the common replay
+        working-directory: benchmarks/native-ui/${{ matrix.ui }}
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path out | Out-Null
+          Copy-Item "target/release/trial-$env:UI.exe", Cargo.lock out/
+          Get-FileHash "out/trial-$env:UI.exe" | Format-List
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial-${{ matrix.ui }}
+          path: benchmarks/native-ui/${{ matrix.ui }}/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  measure:
+    name: Replay on one Windows machine
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect trial executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$env:GITHUB_RUN_ID" --pattern 'trial-*' --dir trials
+      - name: Rotate the run order and measure each completed build
+        run: ./benchmarks/native-ui/measure.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: native-ui-results
+          path: trial-results/
+          if-no-files-found: warn
+          retention-days: 7
