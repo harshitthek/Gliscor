@@ -564,7 +564,7 @@ function App() {
         )}
         {simulated && (
           <p>
-            Linux Preview simulates touch. Gliscor does not read touchpad devices or change system levels.
+            Preview uses simulated swipes. Gliscor does not read touchpad devices or change system levels.
           </p>
         )}
         {desktop && (

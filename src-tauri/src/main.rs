@@ -22,16 +22,16 @@ fn main() {
     desktop::run();
 }
 
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-mod linux;
+#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
+mod simulated;
 
-#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 fn main() {
-    linux::run();
+    simulated::builder().run(tauri::generate_context!()).expect("could not start Gliscor Preview");
 }
 
-#[cfg(not(all(feature = "desktop", any(windows, target_os = "linux"))))]
+#[cfg(not(all(feature = "desktop", any(windows, target_os = "linux", target_os = "macos"))))]
 fn main() -> std::process::ExitCode {
-    eprintln!("Build with the desktop feature on Windows or Linux to open Gliscor.");
+    eprintln!("Build with the desktop feature on Windows, Linux or macOS to open Gliscor.");
     std::process::ExitCode::FAILURE
 }

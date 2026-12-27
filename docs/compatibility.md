@@ -13,7 +13,7 @@ These are requirements and limitations of the current Windows build. A visible t
 
 External monitors are outside the current brightness implementation. An external mouse, virtual pointer or built-in pointing stick can disable pointer hold while volume and brightness still work. The browser demo accepts mouse drags and cannot establish hardware compatibility.
 
-[Linux Preview](linux.md) runs synthetic swipes in a native window on x86-64. Its packages are experimental. Linux physical gestures, macOS and Windows on ARM remain outside this release channel. See [the roadmap](roadmap.md).
+[Linux Preview](linux.md) on x86-64 and [macOS Preview](macos.md) on Apple Silicon are experimental build targets. Both replay simulated swipes inside a native window. Physical gestures and Live controls remain Windows-only. See [the roadmap](roadmap.md).
 
 ## Report a device
 

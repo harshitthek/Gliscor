@@ -31,7 +31,7 @@
   <sub>Gliscor on main · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
 </p>
 
-On Linux, [try simulated swipes in Preview](docs/linux.md). The experimental packages target Debian, antiX, Fedora and NixOS on x86-64. Physical touchpad control still requires Windows.
+Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or build [macOS Preview](docs/macos.md) on a Mac. Both use the same gesture recognizer. Physical touchpad control still requires Windows.
 
 ## Get the Windows app
 
