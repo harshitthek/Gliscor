@@ -5,7 +5,7 @@ let
 in
 pkgs.rustPlatform.buildRustPackage {
   pname = manifest.name;
-  version = manifest.version;
+  inherit (manifest) version;
 
   # Keep checkout metadata, local builds and dependency caches out of the store.
   src = lib.fileset.toSource {

@@ -8,7 +8,30 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import call, patch
 
-from linux_preview import check_exit, check_native_close, check_preview, main, report_usage
+from linux_preview import check_exit, check_native_close, check_preview, compare_packages, main, report_usage
+
+
+class LinuxPackages(unittest.TestCase):
+    deb = b"__TAURI_BUNDLE_TYPE_VAR_DEB"
+    rpm = b"__TAURI_BUNDLE_TYPE_VAR_RPM"
+
+    def test_only_the_patched_token_may_differ_even_with_embedded_constants(self):
+        prefix = b"\x7fELF\0" + self.deb + self.rpm
+        compare_packages(prefix + self.deb + b"\0code", prefix + self.rpm + b"\0code")
+
+    def test_rejects_wrong_markers_truncation_and_other_binary_changes(self):
+        for deb, rpm in [
+            (b"", b""),
+            (self.deb, self.deb),
+            (self.rpm, self.deb),
+            (self.deb, b"\0" + self.rpm),
+            (self.deb + self.deb, self.rpm + self.rpm),
+            (b"a" + self.deb, b"b" + self.rpm),
+            (self.deb + b"\x00", self.rpm + b"\x01"),
+            (self.deb + b"x", self.rpm),
+        ]:
+            with self.subTest(deb=deb, rpm=rpm), self.assertRaises(ValueError):
+                compare_packages(deb, rpm)
 
 
 class LinuxPreview(unittest.TestCase):
@@ -110,6 +133,7 @@ class LinuxWindow(unittest.TestCase):
             check_preview("/session/1", 10)
 
     def set_up_window(self):
+        self.enterContext(patch("linux_preview.sys.platform", "linux"))
         process = self.enterContext(patch("linux_preview.subprocess.Popen"))
         self.app = process.return_value.__enter__.return_value
         self.app.pid = 11
@@ -120,7 +144,11 @@ class LinuxWindow(unittest.TestCase):
         self.run_command.return_value.stdout = (
             "0x01 0 33 host Gliscor\n0x02 0 11 host Unrelated\n0x03 0 11 host Gliscor\n"
         )
-        self.enterContext(patch("linux_preview.descendants", return_value={12}))
+        self.children = self.enterContext(patch("linux_preview.descendants", return_value={12}))
+        self.pidfd = self.enterContext(patch("linux_preview.os.pidfd_open", create=True, return_value=112))
+        self.close_fd = self.enterContext(patch("linux_preview.os.close"))
+        self.send = self.enterContext(patch("linux_preview.signal.pidfd_send_signal", create=True))
+        self.enterContext(patch("linux_preview.signal.SIGKILL", 9, create=True))
         self.check_helpers = self.enterContext(patch("linux_preview.check_exit"))
 
     def test_close_targets_the_launched_window_and_waits_for_a_clean_exit(self):
@@ -139,6 +167,8 @@ class LinuxWindow(unittest.TestCase):
         self.app.wait.assert_called_once_with(timeout=10)
         self.app.kill.assert_not_called()
         self.check_helpers.assert_called_once_with(11, {12})
+        self.send.assert_not_called()
+        self.close_fd.assert_called_once_with(112)
 
     def test_a_forced_exit_does_not_count_as_normal_shutdown(self):
         self.set_up_window()
@@ -148,8 +178,26 @@ class LinuxWindow(unittest.TestCase):
 
     def test_an_unresponsive_app_fails_before_cleanup(self):
         self.set_up_window()
+        self.children.side_effect = [{12}, {12, 13}]
+        self.pidfd.side_effect = [112, 113]
+        self.send.side_effect = [ProcessLookupError(), None]
         self.app.wait.side_effect = subprocess.TimeoutExpired("gliscor", 10)
         with self.assertRaises(subprocess.TimeoutExpired):
             check_native_close(Path("/bin/gliscor"))
         self.app.kill.assert_called_once_with()
+        self.assertEqual(self.pidfd.call_args_list, [call(12), call(13)])
+        self.assertEqual(self.send.call_args_list, [call(112, 9), call(113, 9)])
+        self.assertEqual(self.close_fd.call_args_list, [call(113), call(112)])
         self.check_helpers.assert_not_called()
+
+    def test_reparented_helper_is_cleaned_up_without_hiding_failure(self):
+        self.set_up_window()
+        self.app.returncode = 0
+        self.app.poll.side_effect = [None, 0]
+        self.app.wait.return_value = 0
+        self.check_helpers.side_effect = RuntimeError("Processes still present")
+        with self.assertRaisesRegex(RuntimeError, "Processes still present"):
+            check_native_close(Path("/bin/gliscor"))
+        self.send.assert_called_once_with(112, 9)
+        self.close_fd.assert_called_once_with(112)
+        self.app.kill.assert_not_called()

@@ -1,13 +1,32 @@
-"""Run the packaged Preview under WebKitGTK and check its process tree."""
+"""Compare packaged executables and check Preview under WebKitGTK."""
 
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
 import time
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+
+def compare_packages(deb: bytes, rpm: bytes) -> None:
+    # Tauri patches one bundle token per executable. Other copies may be
+    # constants in the runtime, so match the changed token at the same offset.
+    rpm_tag = b"__TAURI_BUNDLE_TYPE_VAR_RPM"
+    for marker in re.finditer(b"__TAURI_BUNDLE_TYPE_VAR_DEB", deb):
+        if rpm.startswith(rpm_tag, marker.start()):
+            left, right = memoryview(deb), memoryview(rpm)
+            if (
+                left[: marker.start()] == right[: marker.start()]
+                and left[marker.end() :] == right[marker.end() :]
+            ):
+                return
+            raise ValueError("Package executables differ outside the Tauri bundle marker")
+    raise ValueError("Expected matching Tauri DEB and RPM marker positions")
 
 
 def driver(method, path, data=None):
@@ -151,9 +170,19 @@ def check_preview(session: str, parent: int) -> set[int]:
 
 
 def check_native_close(binary: Path) -> None:
+    if sys.platform != "linux":
+        raise RuntimeError("The native window check requires Linux")
     # The driver can kill its application when the last window closes. Start a
     # separate process and require it to exit cleanly on a window manager request.
-    with subprocess.Popen([str(binary)]) as app:
+    with subprocess.Popen([str(binary)]) as app, ExitStack() as handles:
+        # Keep stable references even if helpers change process groups or the app exits.
+        helper_fds: dict[int, int] = {}
+
+        def observe_helpers() -> None:
+            for pid in descendants(app.pid, Path("/proc")) - helper_fds.keys():
+                with suppress(ProcessLookupError):
+                    helper_fds[pid] = os.pidfd_open(pid)
+                    handles.callback(os.close, helper_fds[pid])
 
         def window_id() -> str | None:
             if app.poll() is not None:
@@ -169,17 +198,24 @@ def check_native_close(binary: Path) -> None:
 
         try:
             window = wait_for(window_id, "Could not find the Gliscor window for the launched process")
-            helpers = descendants(app.pid, Path("/proc"))
+            observe_helpers()
             subprocess.run(["wmctrl", "-i", "-c", window], check=True, timeout=5)
             status = app.wait(timeout=10)
             if status != 0:
                 raise RuntimeError(f"Gliscor exited with status {status} after a normal close request")
-            check_exit(app.pid, helpers)
+            check_exit(app.pid, set(helper_fds))
             print("Standalone Preview exited normally")
-        finally:
-            # On timeout, preserve the failure and clean up only our own test process.
+        except BaseException:
+            # Catch helpers started while waiting for a window or a close reply.
             if app.poll() is None:
-                app.kill()
+                try:
+                    observe_helpers()
+                finally:
+                    app.kill()
+            for fd in helper_fds.values():
+                with suppress(ProcessLookupError):
+                    signal.pidfd_send_signal(fd, signal.SIGKILL)
+            raise
 
 
 def main(binary: Path) -> None:
@@ -236,4 +272,9 @@ def main(binary: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    if len(sys.argv) == 4 and sys.argv[1] == "--compare-packages":
+        compare_packages(Path(sys.argv[2]).read_bytes(), Path(sys.argv[3]).read_bytes())
+    elif len(sys.argv) == 2:
+        main(Path(sys.argv[1]))
+    else:
+        sys.exit("Usage: linux_preview.py BINARY | --compare-packages DEB_BINARY RPM_BINARY")

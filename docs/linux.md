@@ -75,7 +75,9 @@ the executable. Launch the wrapper to get the GTK and WebKit environment.
 
 The [Linux workflow](../.github/workflows/linux.yml) checks package contents
 and runs separate desktop tests. Debian and Fedora containers install the
-packages and check for missing libraries. Neither container opens a window.
+packages and check for missing libraries. Tauri stamps each executable with
+its package type. CI checks that the DEB and RPM markers occupy the same
+offset and every other byte matches. Neither container opens a window.
 
 The [desktop check](../.github/linux_preview.py) uses
 [WebKitWebDriver](https://github.com/tauri-apps/tauri/tree/dev/crates/tauri-driver)
@@ -107,8 +109,25 @@ Compare complete samples on the same host and WebKit version.
 
 ### Desktop checks outside CI
 
-Repeat the steps on Debian, Fedora Wayland, antiX Full on X11 and NixOS.
+Repeat the two window sizes and 50 swipes on the installed desktop build.
 Record the commit, distribution, session type, WebKit version, both memory
-readings, any stalls and any processes still running after exit.
-Keep these results separate from the Ubuntu Xvfb and container checks in
-[issue #22](https://github.com/harshitthek/Gliscor/issues/22).
+readings, any stalls and any processes still running after exit. Use the
+[testing tracker](https://github.com/harshitthek/Gliscor/issues/41) for
+[Debian](https://github.com/harshitthek/Gliscor/issues/43),
+[Fedora](https://github.com/harshitthek/Gliscor/issues/44),
+[antiX](https://github.com/harshitthek/Gliscor/issues/45) and
+[NixOS](https://github.com/harshitthek/Gliscor/issues/46).
+
+**X11.** Use the Openbox and `wmctrl` check above on the isolated X display.
+In an existing X11 session, use the window manager's close button instead
+of starting a second window manager.
+
+**Native Wayland.** In a Fedora Wayland session, launch
+`GDK_BACKEND=wayland gliscor &` in a terminal and run `app=$!` immediately.
+Record the app and WebKit helper PIDs with `pstree -p "$app"` before closing.
+Use the window's close button or the compositor's close shortcut. Check that
+the app exits within ten seconds, then run `wait "$app"` and `echo "$?"`.
+Expect status zero. Within another ten seconds, check each recorded PID with
+`ps -p PID -o pid,ppid,comm` and report any surviving process. If the app
+hangs, report the timeout before forcing it to quit. Record an XWayland run
+separately if the native launch fails.

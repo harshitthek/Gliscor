@@ -143,12 +143,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        if: hashFiles('**/*.nix') != ''
+        with:
+          enable_kvm: false
+          set_as_trusted_user: false
       - name: Run nixfmt and statix when Nix files are present
         if: hashFiles('**/*.nix') != ''
         env:
           NIXPKGS_REV: 90465a9eff07498f9617c2a97f2a048a421ea0e7
         run: |
-          sudo apt-get update
-          sudo apt-get install -y nix-bin
           nix-shell -I "nixpkgs=https://github.com/NixOS/nixpkgs/archive/$NIXPKGS_REV.tar.gz" \
             -p nixfmt statix --run 'git ls-files -z "*.nix" | xargs -0 -r nixfmt --check && statix check .'

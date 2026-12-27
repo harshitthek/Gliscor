@@ -63,7 +63,8 @@ jobs:
           dpkg-deb -x deb/*.deb extracted
           mkdir fedora
           rpm2cpio rpm/*.rpm | (cd fedora && cpio -id --quiet)
-          cmp extracted/usr/bin/gliscor fedora/usr/bin/gliscor
+          python3 -B "$GITHUB_WORKSPACE/.github/linux_preview.py" --compare-packages \
+            extracted/usr/bin/gliscor fedora/usr/bin/gliscor
           for root in extracted fedora; do
             test -x "$root/usr/bin/gliscor"
             grep -E '^Exec=gliscor( |$)' "$root"/usr/share/applications/*.desktop
@@ -111,12 +112,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          enable_kvm: false
+          set_as_trusted_user: false
       - name: Build with Nix and check the desktop entry
         env:
           NIXPKGS_ALLOW_UNFREE: "1"
         run: |
           sudo apt-get update
-          sudo apt-get install -y nix-bin xvfb xauth dbus-x11 openbox wmctrl
+          sudo apt-get install -y xvfb xauth dbus-x11 openbox wmctrl
           source_url="nixpkgs=https://github.com/NixOS/nixpkgs/archive/$NIXPKGS_REV.tar.gz"
           nix-build -I "$source_url" default.nix
           test -x result/bin/gliscor
