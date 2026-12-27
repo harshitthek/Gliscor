@@ -43,6 +43,7 @@ class PullRequestChecks(unittest.TestCase):
         for name, jobs in {
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
+            "engine": {"engine"},
             "linux": {"linux", "nix_build"},
             "macos": {"macos"},
             "dependencies": {"npm_audit", "cargo_audit"},
@@ -56,6 +57,18 @@ class PullRequestChecks(unittest.TestCase):
             selected = select_checks(["benchmarks/ipc/" + path], has_nix=False)
             self.assertTrue({"ipc", "windows"} <= selected)
         self.assertNotIn("ipc", select_checks(["frontend/main.tsx"], has_nix=True))
+
+    def test_standalone_engine_does_not_schedule_desktop_builds(self):
+        paths = ["src-tauri/examples/gesture_engine.rs", ".github/gesture_engine.py"]
+        self.assertEqual(
+            select_checks(paths, has_nix=True),
+            {"engine", "rustfmt", "rust_scan", "python", "python_scan", "spelling"},
+        )
+        for path in ("src-tauri/src/gesture/zones.rs", "src-tauri/src/replay.rs", "src-tauri/Cargo.toml"):
+            jobs = select_checks([path], has_nix=True)
+            self.assertTrue({"engine", "linux", "macos", "windows", "nix_build"} <= jobs)
+        for path in ("docs/testing.md", "frontend/main.tsx", "src-tauri/src/input.rs", "default.nix"):
+            self.assertNotIn("engine", select_checks([path], has_nix=True))
 
     def test_shared_inputs_rebuild_all_desktop_targets(self):
         for path in (

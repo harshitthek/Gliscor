@@ -1,0 +1,32 @@
+name: Standalone gesture engine
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Linux memory and replay timings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the observer and the standalone workload
+        run: |
+          python3 -B -m unittest discover -s .github -p 'test_gesture_engine.py' -v
+          cd src-tauri
+          cargo clippy --locked --no-default-features --example gesture_engine -- -D warnings
+          cargo test --locked --no-default-features --example gesture_engine
+      - name: Build without desktop dependencies
+        working-directory: src-tauri
+        run: cargo build --release --locked --no-default-features --example gesture_engine
+      - name: Measure the engine outside Cargo
+        shell: bash
+        run: |
+          python3 -B .github/gesture_engine.py src-tauri/target/release/examples/gesture_engine \
+            | tee -a "$GITHUB_STEP_SUMMARY"
