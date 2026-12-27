@@ -19,7 +19,9 @@ pub enum Event {
     Y(i32),
     ToolType(i32),
     /// SYN_REPORT with the adapter's current click and extra-finger state.
-    Report { blocked: bool },
+    Report {
+        blocked: bool,
+    },
     Dropped,
 }
 
