@@ -8,7 +8,15 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import call, patch
 
-from linux_preview import check_exit, check_native_close, check_preview, compare_packages, main, report_usage
+from linux_preview import (
+    check_exit,
+    check_native_close,
+    check_preview,
+    compare_packages,
+    main,
+    report_usage,
+    set_viewport,
+)
 
 
 class LinuxPackages(unittest.TestCase):
@@ -84,6 +92,30 @@ class LinuxPreview(unittest.TestCase):
 
 
 class LinuxWindow(unittest.TestCase):
+    def test_corrects_outer_window_size_but_requires_exact_webview_dimensions(self):
+        requests = []
+
+        def respond(method, path, data):
+            if path.endswith("/window/rect"):
+                requests.append(data)
+                return data
+            self.assertEqual(data["script"], "return [innerWidth, innerHeight]")
+            return [requests[-1]["width"] - 2, requests[-1]["height"] - 28]
+
+        with patch("linux_preview.driver", side_effect=respond), patch("linux_preview.time.sleep"):
+            set_viewport("/session/1", 640, 490)
+        self.assertEqual(requests, [{"width": 640, "height": 490}, {"width": 642, "height": 518}])
+
+    def test_zero_or_clamped_viewport_never_passes(self):
+        for size in ([0, 0], [920, 629]):
+            with (
+                self.subTest(size=size),
+                patch("linux_preview.driver", return_value=size),
+                patch("linux_preview.time.sleep"),
+                self.assertRaisesRegex(TimeoutError, "Expected WebKit viewport"),
+            ):
+                set_viewport("/session/1", 920, 630)
+
     def test_both_launches_use_the_same_local_binary_even_with_a_bare_name(self):
         with (
             tempfile.TemporaryDirectory() as directory,
@@ -113,6 +145,8 @@ class LinuxWindow(unittest.TestCase):
             if path.endswith("/execute/sync"):
                 script = data["script"]
                 self.assertNotIn(".click()", script)
+                if "return [innerWidth, innerHeight]" in script:
+                    return [920, 630]
                 if ".channel output" in script:
                     return ["50%", "50%"]
                 return True

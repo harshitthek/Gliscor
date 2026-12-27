@@ -116,6 +116,29 @@ def click(session: str, selector: str) -> None:
     driver("POST", f"{session}/element/{handle}/click", {})
 
 
+def set_viewport(session: str, width: int, height: int) -> None:
+    # WebDriver sizes the outer window. GTK decorations can reduce the space
+    # available to the webview. Only the content size counts for this check.
+    target = [width, height]
+    request = {"width": width, "height": height}
+    measure = {"script": "return [innerWidth, innerHeight]", "args": []}
+    for _ in range(3):
+        rect = driver("POST", session + "/window/rect", request)
+        for _ in range(50):
+            actual = driver("POST", session + "/execute/sync", measure)
+            if actual == target:
+                return
+            time.sleep(0.1)
+        print(f"WebKit viewport {actual}, requested {request}, window {rect}", flush=True)
+        if min(actual) <= 0:
+            continue
+        request = {
+            "width": max(width, request["width"] + width - actual[0]),
+            "height": max(height, request["height"] + height - actual[1]),
+        }
+    raise TimeoutError(f"Expected WebKit viewport {target}, got {actual} in window {rect}")
+
+
 def check_preview(session: str, parent: int) -> set[int]:
     def execute(script):
         return driver("POST", session + "/execute/sync", {"script": script, "args": []})
@@ -141,11 +164,7 @@ def check_preview(session: str, parent: int) -> set[int]:
         if index < 3:
             # Return to the original dimensions before comparing memory.
             width, height = (640, 490) if index == 1 else (920, 630)
-            driver("POST", session + "/window/rect", {"width": width, "height": height})
-            wait_for(
-                lambda: execute(f"return innerWidth === {width} && innerHeight === {height}"),
-                f"WebKit did not resize to {width} by {height}",
-            )
+            set_viewport(session, width, height)
         ready = execute("""
           const play = document.querySelector('header .key');
           const rect = play.getBoundingClientRect();

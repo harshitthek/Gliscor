@@ -84,6 +84,9 @@ The [desktop check](../.github/linux_preview.py) uses
 under Xvfb on Ubuntu. It tests the executable from the DEB and the Nix
 launcher separately. Each starts with both meters at 50%. WebDriver clicks
 the controls and checks that the center of the Replay button is reachable.
+The check measures the webview's content area and compensates for window
+borders. The Nix job disables compositing and DMA-BUF for its virtual display.
+Keep its memory readings separate from runs with the default renderer.
 
 1. Replay an upward swipe at 920 × 630. The left meter should reach 80%.
 2. Reverse the direction at 640 × 490. The left meter should reach 20%.

@@ -135,4 +135,7 @@ jobs:
         env:
           GDK_BACKEND: x11
           GTK_CSD: "0"
+          # Xvfb has no GPU. Keep the packaged app's normal renderer on real desktops.
+          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
         run: xvfb-run -a dbus-run-session -- python3 .github/linux_preview.py result/bin/gliscor
