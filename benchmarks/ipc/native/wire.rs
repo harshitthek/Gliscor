@@ -48,7 +48,9 @@ pub fn msgpack(out: &mut Vec<u8>, value: &Value) {
         Value::String(s) => string(out, s),
         Value::Array(items) => {
             count(out, items.len(), 0x90, 15, 0xdc);
-            for item in items { msgpack(out, item); }
+            for item in items {
+                msgpack(out, item);
+            }
         }
         Value::Object(fields) => {
             count(out, fields.len(), 0x80, 15, 0xde);
@@ -86,7 +88,9 @@ fn proto_value(value: &Value) -> Vec<u8> {
         Value::Object(_) => field(&mut out, 42, &protobuf(value)),
         Value::Array(items) => {
             let mut list = Vec::new();
-            for item in items { field(&mut list, 10, &proto_value(item)); }
+            for item in items {
+                field(&mut list, 10, &proto_value(item));
+            }
             field(&mut out, 50, &list);
         }
     }

@@ -12,11 +12,18 @@ function keyName(key: number) {
 
 export function chordName(chord: Shortcut) {
   return [chord.ctrl ? 'Ctrl' : 'Alt', chord.shift && 'Shift', chord.key && keyName(chord.key)]
-    .filter(Boolean).join(' + ')
+    .filter(Boolean)
+    .join(' + ')
 }
 
-export function ShortcutEditor({ side, initial, close }: {
-  side: string; initial?: Shortcut; close: (value?: Shortcut | null) => void
+export function ShortcutEditor({
+  side,
+  initial,
+  close,
+}: {
+  side: string
+  initial?: Shortcut
+  close: (value?: Shortcut | null) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [chord, setChord] = useState<Shortcut>(initial ?? { ctrl: true, alt: false, shift: false, key: 0 })
@@ -28,33 +35,74 @@ export function ShortcutEditor({ side, initial, close }: {
     return () => el.close()
   }, [])
 
-  return <dialog className="shortcut-editor" ref={dialog} aria-labelledby="shortcut-title"
-    onCancel={e => { e.preventDefault(); close() }}>
-    <h2 id="shortcut-title">{side} shortcut</h2>
-    <output aria-live="polite">{chordName(chord)}{!chord.key && ' + …'}</output>
-    <div className="chord-fields">
-      <label>Modifier
-        <select value={chord.ctrl ? 'ctrl' : 'alt'} onChange={e => setChord({
-          ...chord, ctrl: e.target.value === 'ctrl', alt: e.target.value === 'alt',
-        })}><option value="ctrl">Ctrl</option><option value="alt">Alt</option></select>
-      </label>
-      <label>Key
-        <select value={chord.key} onChange={e => setChord({ ...chord, key: Number(e.target.value) })}>
-          <option value={0}>Choose a key</option>
-          {keys.map(key => <option key={key} value={key}>{keyName(key)}</option>)}
-        </select>
-      </label>
-      <label className="direction">
-        <input type="checkbox" checked={chord.shift} onChange={e => setChord({ ...chord, shift: e.target.checked })} />
-        Shift
-      </label>
-    </div>
-    <p role="status">{reserved ? 'Alt + F4 closes a window. Choose another key.' :
-      'In Live, swipe either way to send this shortcut once to the active app. Lift to repeat.'}</p>
-    <div className="buttons">
-      <button className="text" onClick={() => close(null)}>Clear</button>
-      <button className="text" onClick={() => close()}>Cancel</button>
-      <button className="key apply" disabled={!valid} onClick={() => close(chord)}>Preview shortcut</button>
-    </div>
-  </dialog>
+  return (
+    <dialog
+      className="shortcut-editor"
+      ref={dialog}
+      aria-labelledby="shortcut-title"
+      onCancel={e => {
+        e.preventDefault()
+        close()
+      }}
+    >
+      <h2 id="shortcut-title">{side} shortcut</h2>
+      <output aria-live="polite">
+        {chordName(chord)}
+        {!chord.key && ' + …'}
+      </output>
+      <div className="chord-fields">
+        <label>
+          Modifier
+          <select
+            value={chord.ctrl ? 'ctrl' : 'alt'}
+            onChange={e =>
+              setChord({
+                ...chord,
+                ctrl: e.target.value === 'ctrl',
+                alt: e.target.value === 'alt',
+              })
+            }
+          >
+            <option value="ctrl">Ctrl</option>
+            <option value="alt">Alt</option>
+          </select>
+        </label>
+        <label>
+          Key
+          <select value={chord.key} onChange={e => setChord({ ...chord, key: Number(e.target.value) })}>
+            <option value={0}>Choose a key</option>
+            {keys.map(key => (
+              <option key={key} value={key}>
+                {keyName(key)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="direction">
+          <input
+            type="checkbox"
+            checked={chord.shift}
+            onChange={e => setChord({ ...chord, shift: e.target.checked })}
+          />
+          Shift
+        </label>
+      </div>
+      <p role="status">
+        {reserved
+          ? 'Alt + F4 closes a window. Choose another key.'
+          : 'In Live, swipe either way to send this shortcut once to the active app. Lift to repeat.'}
+      </p>
+      <div className="buttons">
+        <button className="text" onClick={() => close(null)}>
+          Clear
+        </button>
+        <button className="text" onClick={() => close()}>
+          Cancel
+        </button>
+        <button className="key apply" disabled={!valid} onClick={() => close(chord)}>
+          Preview shortcut
+        </button>
+      </div>
+    </dialog>
+  )
 }

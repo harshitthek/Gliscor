@@ -11,12 +11,19 @@ pub enum Binding {
 }
 
 impl Default for Binding {
-    fn default() -> Self { Self::Level(Action::Off) }
+    fn default() -> Self {
+        Self::Level(Action::Off)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Media { Tracks, PlayPause, Mute, Seek }
+pub enum Media {
+    Tracks,
+    PlayPause,
+    Mute,
+    Seek,
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -31,14 +38,23 @@ impl Shortcut {
     pub fn valid(self) -> bool {
         // A single Ctrl or Alt chord, optionally with Shift. No raw scan codes,
         // system keys, bare text, Alt+F4 or Ctrl+Alt (AltGr).
-        self.ctrl != self.alt && !(self.alt && self.key == 0x73)
+        self.ctrl != self.alt
+            && !(self.alt && self.key == 0x73)
             && matches!(self.key, 0x25..=0x28 | b'0'..=b'9' | b'A'..=b'Z' | 0x70..=0x7b)
     }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Command { Previous, Next, PlayPause, Mute, SeekBack, SeekForward, Shortcut(Shortcut) }
+pub enum Command {
+    Previous,
+    Next,
+    PlayPause,
+    Mute,
+    SeekBack,
+    SeekForward,
+    Shortcut(Shortcut),
+}
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 pub struct MediaPreview {
@@ -58,7 +74,9 @@ pub struct Zones {
 }
 
 impl Zones {
-    pub fn is_empty(&self) -> bool { *self == Self::default() }
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 
     pub fn valid(self) -> bool {
         [self.top, self.bottom].into_iter().all(|binding| match binding {
@@ -70,15 +88,27 @@ impl Zones {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Strip { Left, Right, Top, Bottom }
+pub enum Strip {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Segment { Whole, Upper, Lower }
+pub enum Segment {
+    Whole,
+    Upper,
+    Lower,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Axis { Horizontal, Vertical }
+pub enum Axis {
+    Horizontal,
+    Vertical,
+}
 
 // The UI draws these integer percentages directly. In particular the right
 // and bottom cutoffs are evaluated as (100 - width) / 100, not 1 - width/100.
@@ -113,16 +143,23 @@ impl Region {
     fn horizontal(strip: Strip, action: Binding) -> Self {
         let height = 12;
         Self {
-            strip, segment: Segment::Whole, axis: Axis::Horizontal, x: 0,
-            y: if strip == Strip::Top { 0 } else { 100 - height }, width: 100, height,
+            strip,
+            segment: Segment::Whole,
+            axis: Axis::Horizontal,
+            x: 0,
+            y: if strip == Strip::Top { 0 } else { 100 - height },
+            width: 100,
+            height,
             tuning: EdgeSettings { action, width: height, sensitivity: 3, reverse: false },
         }
     }
 
     pub fn contains(self, p: Touch) -> bool {
         let fraction = |percent: u8| f32::from(percent) / 100.0;
-        p.x >= fraction(self.x) && p.x <= fraction(self.x + self.width)
-            && p.y >= fraction(self.y) && p.y <= fraction(self.y + self.height)
+        p.x >= fraction(self.x)
+            && p.x <= fraction(self.x + self.width)
+            && p.y >= fraction(self.y)
+            && p.y <= fraction(self.y + self.height)
             && !(self.segment == Segment::Upper && p.y >= 0.5)
     }
 
@@ -155,7 +192,10 @@ impl Region {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum CornerKind { Tap, Hold }
+pub enum CornerKind {
+    Tap,
+    Hold,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Corner {
@@ -209,7 +249,9 @@ impl ZonePreview {
         let command = match binding {
             Binding::Media(Media::Tracks) => {
                 let moved = (travel - *steps * STEP) / STEP;
-                if moved == 0 { return; }
+                if moved == 0 {
+                    return;
+                }
                 *steps += moved;
                 let command = if moved > 0 { Command::Next } else { Command::Previous };
                 let previous = self.media.filter(|m| m.command == command).map_or(0, |m| m.count);

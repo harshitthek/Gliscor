@@ -14,8 +14,10 @@ export function equal(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
   if (Array.isArray(a) !== Array.isArray(b)) return false
   const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length &&
+  return (
+    keys.length === Object.keys(b).length &&
     keys.every(k => Object.hasOwn(b, k) && equal(Reflect.get(a, k), Reflect.get(b, k)))
+  )
 }
 
 type Driver = {
@@ -44,8 +46,15 @@ export async function replay(codec: Codec, frames: Snapshot[], count: number, dr
     const ready = performance.now()
     if (!skipped) driver.render(previous)
     const rendered = performance.now()
-    samples.push({ index, frame: previous, skipped, ready: ready - start,
-      bridge: received - start, decode: ready - received, render: rendered - ready })
+    samples.push({
+      index,
+      frame: previous,
+      skipped,
+      ready: ready - start,
+      bridge: received - start,
+      decode: ready - received,
+      render: rendered - ready,
+    })
     if (i + 1 < count) await driver.pause()
   }
   return samples

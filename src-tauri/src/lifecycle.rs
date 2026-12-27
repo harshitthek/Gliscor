@@ -87,7 +87,9 @@ fn concurrent_notifications_preserve_all_pauses_and_count_each_event() {
             let (signals, start) = (&signals, &start);
             scope.spawn(move || {
                 start.wait();
-                for _ in 0..100 { signals.notify(event); }
+                for _ in 0..100 {
+                    signals.notify(event);
+                }
             });
         }
     });

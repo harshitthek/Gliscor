@@ -6,10 +6,16 @@ fn point(x: f32, y: f32) -> Frame {
 }
 
 fn trial() -> ZonePreview {
-    ZonePreview::new(Settings::default(), Zones {
-        top: Binding::Level(Action::Brightness), bottom: Binding::Level(Action::Volume),
-        lower_left: Action::Brightness, lower_right: Action::Volume, corners: true,
-    })
+    ZonePreview::new(
+        Settings::default(),
+        Zones {
+            top: Binding::Level(Action::Brightness),
+            bottom: Binding::Level(Action::Volume),
+            lower_left: Action::Brightness,
+            lower_right: Action::Volume,
+            corners: true,
+        },
+    )
 }
 
 fn send(g: &mut Gesture, map: &mut ZonePreview, frame: Frame, ms: u32) -> Option<(Action, i32)> {
@@ -90,8 +96,12 @@ fn seek_uses_the_first_full_step_in_either_direction_until_lift() {
 
 #[test]
 fn media_bindings_are_only_valid_on_horizontal_strips() {
-    for (name, media) in [("tracks", Media::Tracks), ("play_pause", Media::PlayPause),
-                          ("mute", Media::Mute), ("seek", Media::Seek)] {
+    for (name, media) in [
+        ("tracks", Media::Tracks),
+        ("play_pause", Media::PlayPause),
+        ("mute", Media::Mute),
+        ("seek", Media::Seek),
+    ] {
         let mut value = serde_json::to_value(Zones::default()).unwrap();
         value["top"] = serde_json::json!(name);
         let options: Zones = serde_json::from_value(value.clone()).unwrap();
@@ -174,12 +184,12 @@ fn exact_horizontal_boundaries_are_inclusive_and_motion_cannot_switch_strips() {
 
 #[test]
 fn midpoint_belongs_to_lower_segment_and_crossing_keeps_the_original_action() {
-    for (x, upper, lower) in [(0.12, Action::Volume, Action::Brightness),
-                              (0.88, Action::Brightness, Action::Volume)] {
-        for (y, travel, segment, expected) in [
-            (0.5, 0.16, Segment::Lower, (lower, 10)),
-            (0.4999, -0.16, Segment::Upper, (upper, -10)),
-        ] {
+    for (x, upper, lower) in
+        [(0.12, Action::Volume, Action::Brightness), (0.88, Action::Brightness, Action::Volume)]
+    {
+        for (y, travel, segment, expected) in
+            [(0.5, 0.16, Segment::Lower, (lower, 10)), (0.4999, -0.16, Segment::Upper, (upper, -10))]
+        {
             let mut map = trial();
             let mut g = Gesture::Idle;
             send(&mut g, &mut map, point(x, y), 0);
@@ -195,7 +205,9 @@ fn midpoint_belongs_to_lower_segment_and_crossing_keeps_the_original_action() {
 fn corner_tap_waits_for_lift_and_hold_latches_even_across_clock_wrap() {
     let mut map = trial();
     let mut g = Gesture::Idle;
-    for (length, expected) in [(220, Some(CornerKind::Tap)), (221, None), (499, None), (500, Some(CornerKind::Hold))] {
+    for (length, expected) in
+        [(220, Some(CornerKind::Tap)), (221, None), (499, None), (500, Some(CornerKind::Hold))]
+    {
         send(&mut g, &mut map, point(0.05, 0.04), 0);
         assert!(map.corner.is_none());
         send(&mut g, &mut map, Frame::default(), length);
@@ -291,12 +303,20 @@ fn serialized_map_matches_the_recognizer_for_asymmetric_drafts() {
     let json = serde_json::to_value(&map).unwrap();
     assert_eq!(json["regions"][0]["width"], 6);
     let active = &json["regions"][json["active"].as_u64().unwrap() as usize];
-    assert_eq!(active, &serde_json::json!({
-        "strip": "right", "segment": "lower", "axis": "vertical",
-        "x": 78, "y": 50, "width": 22, "height": 50,
-        "tuning": { "action": "volume", "width": 22, "sensitivity": 3, "reverse": false }
-    }));
-    for invalid in ["", "null", "{}", r#"{"top":"volume","bottom":"off","lower_left":"off","lower_right":"off","corners":true,"live":true}"#] {
+    assert_eq!(
+        active,
+        &serde_json::json!({
+            "strip": "right", "segment": "lower", "axis": "vertical",
+            "x": 78, "y": 50, "width": 22, "height": 50,
+            "tuning": { "action": "volume", "width": 22, "sensitivity": 3, "reverse": false }
+        })
+    );
+    for invalid in [
+        "",
+        "null",
+        "{}",
+        r#"{"top":"volume","bottom":"off","lower_left":"off","lower_right":"off","corners":true,"live":true}"#,
+    ] {
         assert!(serde_json::from_str::<Zones>(invalid).is_err());
     }
 }

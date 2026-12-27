@@ -1,0 +1,92 @@
+"""Regression tests for visible, path-specific pull request checks."""
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pr_checks import ALL, SCANS, main, select_checks
+
+
+class PullRequestChecks(unittest.TestCase):
+    def test_empty_diff_and_images_do_not_request_runners(self):
+        for paths in ([], ["docs/assets/screenshots/preview.png"]):
+            self.assertEqual(select_checks(paths, has_nix=True), set())
+
+    def test_docs_skip_build_but_packaged_help_requires_it(self):
+        paths = ["README.md", "benchmarks/ipc/README.md", "docs/testing.md"]
+        self.assertEqual(select_checks(paths, has_nix=True), {"markdown", "spelling"})
+        for path in ("docs/portable.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"):
+            self.assertIn("windows", select_checks([path], has_nix=False))
+
+    def test_languages_are_independent_and_mixed_changes_take_the_union(self):
+        rust = {"windows", "rustfmt", "rust_scan", "spelling"}
+        web = {"windows", "javascript", "frontend", "spelling"}
+        python = {"windows", "python", "python_scan", "spelling"}
+        paths = ["src-tauri/src/main.rs", "frontend/main.tsx", "tests-web/desktop_ui.py"]
+        for path, expected in zip(paths, [rust, web, python], strict=True):
+            self.assertEqual(select_checks([path], has_nix=True), expected)
+        self.assertEqual(select_checks(paths, has_nix=True), rust | web | python)
+
+    def test_lockfiles_select_only_the_corresponding_audits(self):
+        for path in ("package-lock.json", "tools/quality/package-lock.json", "src-tauri/Cargo.lock"):
+            jobs = select_checks([path], has_nix=False)
+            audit = "cargo_audit" if path.endswith("Cargo.lock") else "npm_audit"
+            self.assertEqual(jobs & {"npm_audit", "cargo_audit"}, {audit})
+            self.assertEqual("windows" in jobs, not path.startswith("tools/"))
+            self.assertNotIn("spelling", jobs)
+
+    def test_workflows_validate_the_jobs_they_define(self):
+        for name, jobs in {
+            "codeql": SCANS,
+            "windows": {"windows", "ipc"},
+            "dependencies": {"npm_audit", "cargo_audit"},
+            "quality": {"frontend", "python", "rustfmt", "markdown", "nix"},
+        }.items():
+            selected = select_checks([f".github/workflows/{name}.yml"], has_nix=True)
+            self.assertEqual(selected, jobs | {"actions", "spelling"})
+
+    def test_benchmark_runs_with_windows_and_never_for_app_only_changes(self):
+        for path in ("native/main.rs", "windows.ps1", "report.py", "replay.ts"):
+            selected = select_checks(["benchmarks/ipc/" + path], has_nix=False)
+            self.assertTrue({"ipc", "windows"} <= selected)
+        self.assertNotIn("ipc", select_checks(["frontend/main.tsx"], has_nix=True))
+
+    def test_router_changes_and_unknown_files_default_to_full_coverage(self):
+        for path in (".github/pr_checks.py", ".github/workflows/pr.yml", "unknown/build.conf"):
+            self.assertEqual(select_checks([path], has_nix=True), ALL)
+            self.assertEqual(select_checks([path], has_nix=False), ALL - {"nix"})
+
+    def test_nix_requires_a_remaining_source(self):
+        self.assertEqual(select_checks(["default.nix"], has_nix=True), {"nix", "spelling"})
+        self.assertEqual(select_checks(["default.nix"], has_nix=False), {"spelling"})
+
+    def test_merge_diff_accounts_for_both_sides_of_renames_and_embedded_newlines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            summary = Path(tmp) / "summary"
+            with (
+                patch.dict(os.environ, GITHUB_OUTPUT=str(out), GITHUB_STEP_SUMMARY=str(summary)),
+                patch(
+                    "subprocess.check_output", side_effect=[b"src-tauri/src/old.rs\0docs/a\nb.md\0", b""]
+                ) as git,
+            ):
+                main()
+            self.assertEqual(
+                git.call_args_list[0].args[0],
+                ["git", "diff", "--name-only", "-z", "--no-renames", "HEAD^1", "HEAD", "--"],
+            )
+            plan = json.loads(out.read_text().removeprefix("checks="))
+            self.assertEqual(set(plan), ALL)
+            enabled = {name for name, run in plan.items() if run}
+            self.assertEqual(enabled, {"rust_scan", "windows", "rustfmt", "markdown", "spelling"})
+            self.assertIn("2 changed paths", summary.read_text())
+            self.assertNotIn("old.rs", summary.read_text())
+
+    def test_git_errors_fail_the_job_instead_of_skipping_checks(self):
+        with patch("subprocess.check_output", side_effect=subprocess.CalledProcessError(1, "git")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                main()

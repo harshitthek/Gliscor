@@ -6,11 +6,17 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 // An unknown, virtual or separate mouse keeps all movement available.
 fn collection(path: &str) -> Option<(&str, &str)> {
     let mut parts = path.split('#');
-    if parts.next()? != r"\\?\HID" { return None; }
+    if parts.next()? != r"\\?\HID" {
+        return None;
+    }
     let (device, col) = parts.next()?.rsplit_once("&COL")?;
     let (instance, number) = parts.next()?.rsplit_once('&')?;
-    if device.is_empty() || instance.is_empty() || col.len() != 2 || number.len() != 4 ||
-        !col.bytes().chain(number.bytes()).all(|c| c.is_ascii_hexdigit()) {
+    if device.is_empty()
+        || instance.is_empty()
+        || col.len() != 2
+        || number.len() != 4
+        || !col.bytes().chain(number.bytes()).all(|c| c.is_ascii_hexdigit())
+    {
         return None;
     }
     Some((device, instance))
@@ -32,24 +38,31 @@ pub(super) fn isolated(pad: HANDLE) -> bool {
     let mut devices = [RAWINPUTDEVICELIST::default(); 128];
     let mut capacity = devices.len() as u32;
     let count = unsafe {
-        GetRawInputDeviceList(Some(devices.as_mut_ptr()), &mut capacity,
-                              size_of::<RAWINPUTDEVICELIST>() as u32)
+        GetRawInputDeviceList(
+            Some(devices.as_mut_ptr()),
+            &mut capacity,
+            size_of::<RAWINPUTDEVICELIST>() as u32,
+        )
     };
     let Some(devices) = devices.get(..count as usize) else { return false };
-    devices.iter().any(|d| d.hDevice == pad) &&
-        devices.iter().filter(|d| d.dwType == RIM_TYPEMOUSE).all(|mouse| {
-            device_name(mouse.hDevice).is_some_and(|other| collection(&other) == Some(identity))
-        })
+    devices.iter().any(|d| d.hDevice == pad)
+        && devices
+            .iter()
+            .filter(|d| d.dwType == RIM_TYPEMOUSE)
+            .all(|mouse| device_name(mouse.hDevice).is_some_and(|other| collection(&other) == Some(identity)))
 }
 
 unsafe extern "system" fn movement(code: i32, event: WPARAM, data: LPARAM) -> LRESULT {
     if code == 0 && event.0 == WM_MOUSEMOVE as usize && data.0 != 0 {
         // WH_MOUSE_LL provides a live MSLLHOOKSTRUCT for HC_ACTION.
         let mouse = &*(data.0 as *const MSLLHOOKSTRUCT);
-        let hold = mouse.flags & LLMHF_INJECTED == 0 && STATE.with(|slot| {
-            slot.get().and_then(|s| s.try_lock().ok()).is_some_and(|s| s.holding(Instant::now()))
-        });
-        if hold { return LRESULT(1); }
+        let hold = mouse.flags & LLMHF_INJECTED == 0
+            && STATE.with(|slot| {
+                slot.get().and_then(|s| s.try_lock().ok()).is_some_and(|s| s.holding(Instant::now()))
+            });
+        if hold {
+            return LRESULT(1);
+        }
     }
     CallNextHookEx(None, code, event, data)
 }
@@ -64,7 +77,9 @@ impl Hook {
 
 impl Drop for Hook {
     fn drop(&mut self) {
-        unsafe { let _ = UnhookWindowsHookEx(self.0); }
+        unsafe {
+            let _ = UnhookWindowsHookEx(self.0);
+        }
     }
 }
 

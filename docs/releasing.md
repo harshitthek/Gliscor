@@ -9,7 +9,7 @@
 
 ## Verify the package
 
-The Windows job assembles the portable folder for pull requests targeting `main`, pushes to `main` and manual runs. It checks the executable version, compares all four copied files with their sources and verifies the SHA-256 file. Missing or extra files fail the build.
+The Windows job assembles the portable folder for [pull requests that affect the app or package](testing.md#ci-and-security-checks), pushes to `main` and manual runs. It checks the executable version, compares all four copied files with their sources and verifies the SHA-256 file. Missing or extra files fail the build.
 
 To repeat the file checks locally, run `python -B .github/check_portable.py` from the checkout that staged `portable/`. Keep the original `src-tauri/target/release/gliscor.exe`, `docs/portable.md`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in that checkout. Rebuilding the executable can change the bytes the verifier compares.
 

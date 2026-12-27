@@ -5,18 +5,30 @@ const utf8 = new TextDecoder('utf-8', { fatal: true })
 class Reader {
   data: DataView
   pos = 0
-  constructor(data: DataView) { this.data = data }
-  get left() { return this.data.byteLength - this.pos }
-  byte() { return this.data.getUint8(this.pos++) }
+  constructor(data: DataView) {
+    this.data = data
+  }
+  get left() {
+    return this.data.byteLength - this.pos
+  }
+  byte() {
+    return this.data.getUint8(this.pos++)
+  }
   take(n: number) {
     if (n > this.left) throw Error('Short field')
     const view = new DataView(this.data.buffer, this.data.byteOffset + this.pos, n)
     this.pos += n
     return view
   }
-  text(n: number) { return utf8.decode(this.take(n)) }
-  end() { if (this.left) throw Error('Trailing bytes') }
-  expect(tag: number) { if (this.byte() !== tag) throw Error('Unexpected field') }
+  text(n: number) {
+    return utf8.decode(this.take(n))
+  }
+  end() {
+    if (this.left) throw Error('Trailing bytes')
+  }
+  expect(tag: number) {
+    if (this.byte() !== tag) throw Error('Unexpected field')
+  }
 
   length() {
     let size = 0
@@ -28,7 +40,9 @@ class Reader {
     throw Error('Oversize length')
   }
 
-  sub() { return new Reader(this.take(this.length())) }
+  sub() {
+    return new Reader(this.take(this.length()))
+  }
 
   struct(): Record<string, unknown> {
     const result = Object.create(null)
@@ -48,16 +62,25 @@ class Reader {
   value(): unknown {
     let value: unknown
     switch (this.byte()) {
-      case 8: this.expect(0); value = null; break
-      case 17: value = this.take(8).getFloat64(0, true); break
-      case 26: value = this.text(this.length()); break
+      case 8:
+        this.expect(0)
+        value = null
+        break
+      case 17:
+        value = this.take(8).getFloat64(0, true)
+        break
+      case 26:
+        value = this.text(this.length())
+        break
       case 32: {
         const b = this.byte()
         if (b > 1) throw Error('Invalid boolean')
         value = Boolean(b)
         break
       }
-      case 42: value = this.sub().struct(); break
+      case 42:
+        value = this.sub().struct()
+        break
       case 50: {
         const list = this.sub()
         const items = []
@@ -68,7 +91,8 @@ class Reader {
         value = items
         break
       }
-      default: throw Error('Unknown protobuf Value')
+      default:
+        throw Error('Unknown protobuf Value')
     }
     this.end()
     return value
@@ -103,7 +127,7 @@ class Reader {
 }
 
 export const codecs = ['json', 'unchanged', 'msgpack', 'protobuf'] as const
-export type Codec = typeof codecs[number]
+export type Codec = (typeof codecs)[number]
 
 export function decode(codec: Codec, payload: unknown): unknown {
   const binary = codec === 'msgpack' || codec === 'protobuf'

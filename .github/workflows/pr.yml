@@ -1,0 +1,73 @@
+name: Pull request checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Select checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Test check selection and automatic labels
+        run: python3 -B -m unittest discover -s .github -p 'test_pr_*.py' -v
+      - name: Compare the test merge with its base
+        id: plan
+        run: python3 -B .github/pr_checks.py
+
+  workflows:
+    name: Workflow lint
+    needs: changes
+    if: fromJSON(needs.changes.outputs.checks).actions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+  windows:
+    name: Windows
+    needs: changes
+    uses: ./.github/workflows/windows.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}
+
+  quality:
+    name: Quality
+    needs: changes
+    uses: ./.github/workflows/quality.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}
+
+  audits:
+    name: Dependencies
+    needs: changes
+    uses: ./.github/workflows/dependencies.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}
+
+  codeql:
+    name: CodeQL
+    needs: changes
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
+    with:
+      checks: ${{ needs.changes.outputs.checks }}

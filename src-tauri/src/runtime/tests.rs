@@ -18,7 +18,8 @@ fn zone_edits_require_lift_and_keep_the_edge_draft_without_dispatching() {
     draft.right.width = 22;
     draft.right.reverse = true;
     state.preview_settings(Some(draft)).unwrap();
-    let mut options = Zones { top: Binding::Level(Action::Volume), lower_right: Action::Volume, ..Zones::default() };
+    let mut options =
+        Zones { top: Binding::Level(Action::Volume), lower_right: Action::Volume, ..Zones::default() };
     state.request_zones(Some(options), 0, 1000, 0, true).unwrap();
     assert!(state.preview_settings(None).is_err());
     assert!(state.calibrate(Some(Edge::Left)).is_err());
@@ -55,8 +56,11 @@ fn reloading_settings_discards_the_zone_map_and_restores_two_vertical_sides() {
     let now = Instant::now();
     let saved = Settings::default();
     let options = Zones {
-        top: Binding::Level(Action::Volume), bottom: Binding::Level(Action::Brightness),
-        lower_left: Action::Brightness, lower_right: Action::Volume, corners: true,
+        top: Binding::Level(Action::Volume),
+        bottom: Binding::Level(Action::Brightness),
+        lower_left: Action::Brightness,
+        lower_right: Action::Volume,
+        corners: true,
     };
     state.request_zones(Some(options), 0, 1000, 0, true).unwrap();
     let old_epoch = state.view.preview_epoch;
@@ -111,9 +115,9 @@ fn changing_touchpads_mid_zone_requires_lift_even_with_the_same_contact_id() {
         let mut state = Runtime::default();
         let options = Zones { top: Binding::Level(Action::Volume), corners: true, ..Zones::default() };
         state.request_zones(Some(options), 0, 1000, 0, true).unwrap();
-        for (source, ms, frame) in [
-            (1, 0, touch(x, 0.04)), (2, 50, touch(x + 0.16, 0.04)), (2, 80, Frame::default()),
-        ] {
+        for (source, ms, frame) in
+            [(1, 0, touch(x, 0.04)), (2, 50, touch(x + 0.16, 0.04)), (2, 80, Frame::default())]
+        {
             assert!(!state.receive_touchpad(source, Some(frame), 0, ms, ms, now + at(u64::from(ms))));
         }
         let zones = state.view.zones.as_ref().unwrap();
@@ -199,7 +203,8 @@ fn queued_zone_input_checks_the_last_report_time_before_a_hold() {
     for gap in [249, 250, 500] {
         for timer in [false, true] {
             let mut state = Runtime::default();
-            let options = Zones { top: Binding::Level(Action::Brightness), corners: true, ..Zones::default() };
+            let options =
+                Zones { top: Binding::Level(Action::Brightness), corners: true, ..Zones::default() };
             state.request_zones(Some(options), 0, 1000, 0, true).unwrap();
             // Drain all queued messages at one processing instant, across tick rollover.
             for ms in [0, 150, 300] {
@@ -242,7 +247,8 @@ fn escape_split_reports_and_timeouts_cancel_the_zone_until_lift() {
     for x in [0.03, 0.35] {
         for interruption in ["escape", "split", "timeout"] {
             let mut state = Runtime::default();
-            let options = Zones { top: Binding::Level(Action::Brightness), corners: true, ..Zones::default() };
+            let options =
+                Zones { top: Binding::Level(Action::Brightness), corners: true, ..Zones::default() };
             state.request_zones(Some(options), 0, 1000, 0, true).unwrap();
             state.receive_report(Some(touch(x, 0.05)), 0, 0, now);
             match interruption {
@@ -251,7 +257,8 @@ fn escape_split_reports_and_timeouts_cancel_the_zone_until_lift() {
                 _ => state.poll(now + INPUT_TIMEOUT),
             }
             assert!(matches!(state.gesture, Gesture::Ignored(_)));
-            for (i, frame) in [touch(0.55, 0.05), touch(0.65, 0.05), Frame::default()].into_iter().enumerate() {
+            for (i, frame) in [touch(0.55, 0.05), touch(0.65, 0.05), Frame::default()].into_iter().enumerate()
+            {
                 let ms = 260 + i as u32;
                 assert!(!state.receive_report(Some(frame), 0, ms, now + at(u64::from(ms))));
                 let map = state.view.zones.as_ref().unwrap();
@@ -306,9 +313,12 @@ fn calibration_collects_three_clean_lifts_and_never_dispatches_a_level() {
         }
         let data = serde_json::to_value(state.view.calibration.as_ref().unwrap()).unwrap();
         assert_eq!(data["samples"].as_array().unwrap().len(), 3);
-        assert_eq!(data["samples"][0], serde_json::json!({
-            "x": x, "y": 0.8_f32, "travel": 0.4_f32, "min_width": 20,
-        }));
+        assert_eq!(
+            data["samples"][0],
+            serde_json::json!({
+                "x": x, "y": 0.8_f32, "travel": 0.4_f32, "min_width": 20,
+            })
+        );
         assert!(data.get("stroke").is_none());
         assert_eq!((state.view.volume, state.view.brightness), (Some(50), Some(50)));
         assert!(state.delivery.next(now).is_none());
@@ -453,8 +463,11 @@ fn rejected_samples_require_lift_and_leave_room_for_a_retry() {
     multi.touches.push(Touch { id: 8, x: 0.4, y: 0.1 });
     let click = Frame { blocked: true, ..touch(0.04, 0.5) };
     for (frame, reason) in [
-        (Some(multi), "Second finger"), (None, "Second finger"), (Some(click), "Click"),
-        (Some(other), "Touch interrupted"), (Some(touch(f32::NAN, 0.2)), "Touch interrupted"),
+        (Some(multi), "Second finger"),
+        (None, "Second finger"),
+        (Some(click), "Click"),
+        (Some(other), "Touch interrupted"),
+        (Some(touch(f32::NAN, 0.2)), "Touch interrupted"),
         (Some(touch(0.12, 0.68)), "Moved sideways"),
     ] {
         let mut state = Runtime::default();
@@ -483,7 +496,9 @@ fn calibration_discards_short_outside_paused_and_interrupted_swipes() {
     let mut state = Runtime::default();
     state.preview_settings(Some(Settings { typing_ms: 100, ..Settings::default() })).unwrap();
     state.calibrate(Some(Edge::Right)).unwrap();
-    for (x, end, reason) in [(0.9, 0.8, "Too short"), (0.9, 0.71, "Too short"), (0.7799, 0.2, "Started outside")] {
+    for (x, end, reason) in
+        [(0.9, 0.8, "Too short"), (0.9, 0.71, "Too short"), (0.7799, 0.2, "Started outside")]
+    {
         for frame in [touch(x, 0.8), touch(x, end), Frame::default()] {
             state.receive(Ok(frame), now);
         }
@@ -619,8 +634,9 @@ fn irregular_reports_match_on_both_edges_for_every_tuning() {
                     preview.configure(settings, false);
                     let mut live = Runtime::default();
                     live.configure(settings, true);
-                    for (ms, travel) in [(0, 0.0), (1, 0.003), (1, 0.04), (9, 0.12),
-                                         (86, 0.12), (111, 0.257), (201, 0.36)] {
+                    for (ms, travel) in
+                        [(0, 0.0), (1, 0.003), (1, 0.04), (9, 0.12), (86, 0.12), (111, 0.257), (201, 0.36)]
+                    {
                         let y = 0.5 - direction as f32 * travel;
                         assert!(!preview.receive(Ok(touch(x, y)), start + at(ms)));
                         live.receive(Ok(touch(x, y)), start + at(ms));
@@ -651,8 +667,7 @@ fn preview_draft_isolated_from_saved_settings_and_live_output() {
     draft.right.sensitivity = 5;
     state.preview_settings(Some(draft)).unwrap();
     assert_eq!(state.view.settings, saved);
-    for (x, edge) in [(0.06, Some(Edge::Left)), (0.0601, None),
-                      (0.7799, None), (0.78, Some(Edge::Right))] {
+    for (x, edge) in [(0.06, Some(Edge::Left)), (0.0601, None), (0.7799, None), (0.78, Some(Edge::Right))] {
         assert!(!state.receive(Ok(touch(x, 0.6)), now));
         assert_eq!(state.view.edge, edge);
         assert!(!state.receive(Ok(touch(x, 0.24)), now));
@@ -834,7 +849,9 @@ fn missing_readback_preserves_later_movement_without_confirming_or_repeating_the
         let mut state = live_swipe(now);
         let ticket = state.delivery.next(now).unwrap();
         assert_eq!(state.target(ticket, 50, false, now), Some(56));
-        if more { state.receive(Ok(touch(0.02, 0.25)), now + at(1)); }
+        if more {
+            state.receive(Ok(touch(0.02, 0.25)), now + at(1));
+        }
         state.receive(Ok(Frame::default()), now + at(2));
         state.complete(ticket, Outcome::Unverified, now + at(3));
         assert_eq!(state.view.volume, None);
@@ -1164,8 +1181,9 @@ fn delay_starts_at_vertical_threshold_and_does_not_restart_on_reversal() {
     settings.cursor.left.delay_ms = 100;
     state.configure(settings, true);
     state.pointer_state(true, true);
-    for (ms, x, y) in [(0, 0.02, 0.75), (10, 0.04, 0.73), (20, 0.02, 0.73001),
-                       (30, 0.02, 0.73), (40, 0.02, 0.75)] {
+    for (ms, x, y) in
+        [(0, 0.02, 0.75), (10, 0.04, 0.73), (20, 0.02, 0.73001), (30, 0.02, 0.73), (40, 0.02, 0.75)]
+    {
         assert!(!state.receive(Ok(touch(x, y)), now + at(ms)));
     }
     assert!(!state.holding(now + at(129)));
@@ -1212,11 +1230,21 @@ fn an_interrupted_contact_cannot_rearm_a_pending_hold_until_lift() {
         let later = now + at(10);
         match cause {
             "escape" => state.key(true, 10),
-            "click" => { state.receive(Ok(Frame { blocked: true, ..finger() }), later); }
-            "split" => { state.receive_report(None, 0, 10, later); }
-            "pad" => { state.receive_touchpad(2, Some(finger()), 0, 10, 10, later); }
-            "drift" => { state.receive(Ok(touch(0.5, 0.74)), later); }
-            "gap" => { state.receive_touchpad(1, Some(finger()), 0, 250, 250, later); }
+            "click" => {
+                state.receive(Ok(Frame { blocked: true, ..finger() }), later);
+            }
+            "split" => {
+                state.receive_report(None, 0, 10, later);
+            }
+            "pad" => {
+                state.receive_touchpad(2, Some(finger()), 0, 10, 10, later);
+            }
+            "drift" => {
+                state.receive(Ok(touch(0.5, 0.74)), later);
+            }
+            "gap" => {
+                state.receive_touchpad(1, Some(finger()), 0, 250, 250, later);
+            }
             _ => unreachable!(),
         }
         state.receive(Ok(finger()), now + at(30));
@@ -1318,14 +1346,16 @@ fn split_reports_publish_only_complete_sets_and_immediately_stop_live_output() {
             let ms = cycle * 10 + count;
             let frame = Frame {
                 blocked: true,
-                touches: (0..count).map(|id| Touch {
-                    id, x: id as f32 * 0.15, y: 0.5 + cycle as f32 * 0.05,
-                }).collect(),
+                touches: (0..count)
+                    .map(|id| Touch { id, x: id as f32 * 0.15, y: 0.5 + cycle as f32 * 0.05 })
+                    .collect(),
             };
             assert!(!state.receive_report(Some(frame), 0, ms, start + at(ms.into())));
             assert_eq!(state.view.touches.len(), count as usize);
             let rendered = serde_json::to_value(&state.view.touches).unwrap();
-            for id in 0..count { assert_eq!(rendered[id as usize]["id"], id); }
+            for id in 0..count {
+                assert_eq!(rendered[id as usize]["id"], id);
+            }
         }
         assert!(!state.receive(Ok(touch(0.02, 0.4)), start + at(32)));
         assert!(!state.receive(Ok(touch(0.02, 0.1)), start + at(33)));
@@ -1376,8 +1406,8 @@ fn missing_lift_releases_even_if_output_is_blocked() {
 
 #[test]
 fn quiet_period_blocks_only_new_contacts_until_lift() {
-    for (interval, elapsed, allowed) in [(0, 0, true), (350, 349, false),
-                                         (350, 350, true), (350, 351, true)] {
+    for (interval, elapsed, allowed) in [(0, 0, true), (350, 349, false), (350, 350, true), (350, 351, true)]
+    {
         let start = Instant::now();
         let mut state = Runtime::default();
         state.configure(Settings { typing_ms: interval, ..Settings::default() }, true);
@@ -1391,7 +1421,12 @@ fn quiet_period_blocks_only_new_contacts_until_lift() {
         assert_eq!(state.receive_report(Some(touch(0.02, 0.25)), 0, down + 50, now + at(50)), allowed);
         if !allowed {
             for offset in [200u32, 351] {
-                assert!(!state.receive_report(Some(touch(0.02, 0.15)), 0, down + offset, now + at(offset.into())));
+                assert!(!state.receive_report(
+                    Some(touch(0.02, 0.15)),
+                    0,
+                    down + offset,
+                    now + at(offset.into())
+                ));
                 assert!(matches!(state.gesture, Gesture::Ignored(Cancel::Typing)));
             }
             state.receive_report(Some(Frame::default()), 0, down + 401, now + at(401));

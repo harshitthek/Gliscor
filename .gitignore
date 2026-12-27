@@ -3,6 +3,9 @@
 /Gliscor.exe
 /dist/
 /node_modules/
+/tools/quality/node_modules/
+/.mypy_cache/
+/.ruff_cache/
 /src-tauri/target/
 /src-tauri/gen/
 /src-tauri/icons/

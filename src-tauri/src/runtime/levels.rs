@@ -1,6 +1,9 @@
 use super::{Action, Runtime, Shared, Signals};
 use crate::output::probe::Probe;
-use std::sync::{mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender}, Arc};
+use std::sync::{
+    mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender},
+    Arc,
+};
 use std::time::{Duration, Instant};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -51,8 +54,12 @@ impl Runtime {
         self.levels.retry_brightness = false;
         self.levels.sample.request = self.levels.sample.request.wrapping_add(1);
         self.view.reading = self.can_read_levels();
-        if !self.view.reading { self.levels.settle_until = None; }
-        if let Some(wake) = &self.levels.wake { let _ = wake.try_send(()); }
+        if !self.view.reading {
+            self.levels.settle_until = None;
+        }
+        if let Some(wake) = &self.levels.wake {
+            let _ = wake.try_send(());
+        }
     }
 
     // The input timer also runs after cancellation, a timeout, or the
@@ -62,20 +69,24 @@ impl Runtime {
         // available. Schedule one measurement after the final write instead
         // of sleeping on the action worker or repeating the write.
         if self.levels.settle_until.is_some_and(|deadline| now >= deadline)
-            && !self.delivery.busy(Action::Brightness) {
+            && !self.delivery.busy(Action::Brightness)
+        {
             self.levels.settle_until = None;
             self.refresh_levels();
             return;
         }
         if (self.levels.retry_volume && !self.delivery.busy(Action::Volume))
-            || (self.levels.retry_brightness && !self.delivery.busy(Action::Brightness)) {
+            || (self.levels.retry_brightness && !self.delivery.busy(Action::Brightness))
+        {
             self.refresh_levels();
         }
     }
 
     fn accept_levels(&mut self, sample: Sample, volume: Option<(i32, bool)>, brightness: Option<i32>) {
         let current = self.levels.sample;
-        if !self.can_read_levels() || sample.request != current.request { return; }
+        if !self.can_read_levels() || sample.request != current.request {
+            return;
+        }
         self.view.reading = false;
         // A newer write supersedes this sample. If a swipe is still pending,
         // read again once it completes or is cancelled.
@@ -94,8 +105,13 @@ impl Runtime {
     // is a failed measurement, not an instruction to keep the previous value.
     fn accept_brightness(&mut self, sample: Sample, brightness: Option<i32>) {
         let current = self.levels.sample;
-        if !self.can_read_levels() || sample.request != current.request
-            || sample.brightness != current.brightness || self.levels.settle_until.is_some() { return; }
+        if !self.can_read_levels()
+            || sample.request != current.request
+            || sample.brightness != current.brightness
+            || self.levels.settle_until.is_some()
+        {
+            return;
+        }
         self.levels.retry_brightness = self.delivery.busy(Action::Brightness);
         if !self.levels.retry_brightness {
             self.view.brightness = brightness.filter(|level| (0..=100).contains(level));
@@ -122,7 +138,9 @@ pub(super) fn start(shared: &Shared) {
     }
     let weak = Arc::downgrade(shared);
     std::thread::spawn(move || {
-        if requests.recv().is_err() { return; }
+        if requests.recv().is_err() {
+            return;
+        }
         let mut reader = Probe::default();
         let mut session = None;
         'request: loop {
@@ -136,34 +154,45 @@ pub(super) fn start(shared: &Shared) {
             let Some((sample, settings)) = setup else {
                 reader = Probe::default();
                 drop(shared);
-                if requests.recv().is_err() { return; }
+                if requests.recv().is_err() {
+                    return;
+                }
                 continue;
             };
             use crate::gesture::zones::{Binding, Media};
             let z = settings.zones;
             let actions = [settings.left.action, settings.right.action, z.lower_left, z.lower_right];
             let strips = [z.top, z.bottom];
-            let audio = actions.contains(&Action::Volume) || strips.contains(&Binding::Level(Action::Volume))
-                || strips.contains(&Binding::Media(Media::Mute)) || z.corners;
-            let panel = actions.contains(&Action::Brightness) || strips.contains(&Binding::Level(Action::Brightness));
+            let audio = actions.contains(&Action::Volume)
+                || strips.contains(&Binding::Level(Action::Volume))
+                || strips.contains(&Binding::Media(Media::Mute))
+                || z.corners;
+            let panel =
+                actions.contains(&Action::Brightness) || strips.contains(&Binding::Level(Action::Brightness));
             if session != Some(sample.request) {
                 reader = Probe::default();
                 session = Some(sample.request);
             }
             let volume = if audio { reader.volume() } else { None };
-            if shared.lock().unwrap().levels.sample.request != sample.request { continue; }
+            if shared.lock().unwrap().levels.sample.request != sample.request {
+                continue;
+            }
             let brightness = if panel { reader.brightness() } else { None };
             shared.lock().unwrap().accept_levels(sample, volume, brightness);
             drop(shared);
             if (audio && volume.is_none()) || (panel && brightness.is_none()) {
                 // Reuse the helper on unsupported hardware. A timeout has
                 // already discarded the stalled process inside Probe.
-                if requests.recv_timeout(POLL_INTERVAL) == Err(RecvTimeoutError::Disconnected) { return; }
+                if requests.recv_timeout(POLL_INTERVAL) == Err(RecvTimeoutError::Disconnected) {
+                    return;
+                }
                 continue;
             }
             if !panel {
                 reader = Probe::default();
-                if requests.recv().is_err() { return; }
+                if requests.recv().is_err() {
+                    return;
+                }
                 continue;
             }
             loop {
@@ -240,8 +269,10 @@ mod tests {
         state.accept_levels(sample, None, Some(70));
         assert_eq!(state.levels.sample.request, sample.request);
         assert_eq!(state.view.brightness, Some(65));
-        assert_eq!(state.indicator(now + PANEL_SETTLE),
-            Some(Indicator::confirmed(Action::Brightness, Some((65, false)))));
+        assert_eq!(
+            state.indicator(now + PANEL_SETTLE),
+            Some(Indicator::confirmed(Action::Brightness, Some((65, false))))
+        );
     }
 
     #[test]
@@ -344,9 +375,7 @@ mod tests {
         assert_eq!((state.view.volume, state.view.brightness), (None, Some(70)));
         let ticket = state.delivery.next(now).unwrap();
         assert_eq!(state.target(ticket, 21, true, now), Some(23));
-        state.complete(ticket, crate::output::Outcome::Level {
-            value: 23, observed_mute: Some(true),
-        }, now);
+        state.complete(ticket, crate::output::Outcome::Level { value: 23, observed_mute: Some(true) }, now);
         state.poll(now);
         state.poll(now);
         assert_eq!(state.levels.sample.request, sample.request + 1);

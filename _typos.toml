@@ -1,0 +1,8 @@
+[files]
+extend-exclude = [
+  "package-lock.json",
+  "tools/quality/package-lock.json",
+  "src-tauri/Cargo.lock",
+  "docs/assets/",
+  "THIRD-PARTY-NOTICES.txt",
+]

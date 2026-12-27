@@ -6,7 +6,7 @@ import { defaults, demoSwipe, emptyZones, proposeCalibration, sameSettings } fro
 function generator(seed) {
   return limit => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return Math.floor(seed / 2 ** 32 * limit)
+    return Math.floor((seed / 2 ** 32) * limit)
   }
 }
 
@@ -23,7 +23,7 @@ test('extra reports, pauses and direction changes preserve each swipe endpoint',
     for (let segment = 0; segment < 8; segment++) {
       const travel = (start - pick(1001)) / 1000
       const reports = 1 + pick(32)
-      for (let i = 1; i < reports; i++) dense(previous + (travel - previous) * i / reports)
+      for (let i = 1; i < reports; i++) dense(previous + ((travel - previous) * i) / reports)
       const expected = sparse(travel)
       const label = `trial ${trial}, segment ${segment}`
       assert.ok(Number.isInteger(expected) && expected >= 0 && expected <= 100, label)
@@ -39,13 +39,14 @@ test('extra reports, pauses and direction changes preserve each swipe endpoint',
 // Derive min_width from the deepest point, as the native recognizer does.
 function calibrationStroke(side, start, end, distance) {
   const deepest = Math.max(start, end) / 1024
-  assert.ok(start >= 0 && start / 1024 <= .22)
-  assert.ok(end >= 0 && deepest <= .245 && Math.abs(end - start) / 1024 <= .035)
-  assert.ok(distance / 1024 >= .1 && distance <= 1024)
+  assert.ok(start >= 0 && start / 1024 <= 0.22)
+  assert.ok(end >= 0 && deepest <= 0.245 && Math.abs(end - start) / 1024 <= 0.035)
+  assert.ok(distance / 1024 >= 0.1 && distance <= 1024)
   return {
     x: side === 'left' ? start / 1024 : 1 - start / 1024,
-    y: 1, travel: distance / 1024,
-    min_width: Math.max(6, Math.ceil((deepest - .025) * 100)),
+    y: 1,
+    travel: distance / 1024,
+    min_width: Math.max(6, Math.ceil((deepest - 0.025) * 100)),
   }
 }
 
@@ -73,7 +74,13 @@ test('sample order cannot change the proposed edge width or speed', () => {
       const expected = propose(samples)
       assert.ok(expected, `${side} trial ${trial}`)
       const [a, b, c] = samples
-      for (const order of [[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) {
+      for (const order of [
+        [a, c, b],
+        [b, a, c],
+        [b, c, a],
+        [c, a, b],
+        [c, b, a],
+      ]) {
         assert.deepEqual(propose(order), expected, `${side} trial ${trial}`)
       }
     }

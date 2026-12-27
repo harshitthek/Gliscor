@@ -33,7 +33,9 @@ pub fn serve() {
     thread::spawn(move || {
         let mut reader = None;
         for command in commands {
-            if reader.is_none() { reader = Reader::new(); }
+            if reader.is_none() {
+                reader = Reader::new();
+            }
             let reply = match command {
                 VOLUME => Reply::Volume(reader.as_ref().and_then(Reader::volume)),
                 BRIGHTNESS => Reply::Brightness(reader.as_mut().and_then(Reader::brightness)),
@@ -42,14 +44,18 @@ pub fn serve() {
             };
             let mut out = io::stdout().lock();
             if serde_json::to_writer(&mut out, &reply).is_err()
-                || out.write_all(b"\n").is_err() || out.flush().is_err() {
+                || out.write_all(b"\n").is_err()
+                || out.flush().is_err()
+            {
                 break;
             }
         }
     });
     for byte in io::stdin().lock().bytes() {
         let Ok(command) = byte else { break };
-        if send.send(command).is_err() { break; }
+        if send.send(command).is_err() {
+            break;
+        }
     }
 }
 
@@ -61,8 +67,11 @@ struct Process {
 impl Process {
     fn spawn() -> io::Result<Self> {
         let child = Command::new(std::env::current_exe()?)
-            .arg(MODE).creation_flags(CREATE_NO_WINDOW)
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+            .arg(MODE)
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()?;
         let (send, replies) = sync_channel(1);
         let mut process = Self { child, replies };
@@ -70,7 +79,9 @@ impl Process {
         thread::Builder::new().spawn(move || {
             for line in BufReader::new(output).lines() {
                 let Some(reply) = line.ok().and_then(|s| serde_json::from_str(&s).ok()) else { break };
-                if send.send(reply).is_err() { break; }
+                if send.send(reply).is_err() {
+                    break;
+                }
             }
         })?;
         Ok(process)
@@ -99,7 +110,12 @@ impl Probe {
         self.request(command, DEADLINE, Process::spawn)
     }
 
-    fn request(&mut self, command: u8, timeout: Duration, spawn: impl FnOnce() -> io::Result<Process>) -> Option<Reply> {
+    fn request(
+        &mut self,
+        command: u8,
+        timeout: Duration,
+        spawn: impl FnOnce() -> io::Result<Process>,
+    ) -> Option<Reply> {
         if self.process.is_none() {
             self.process = spawn().ok();
         }
@@ -150,7 +166,9 @@ mod tests {
         let child = Command::new(std::env::current_exe()?)
             .args(["--exact", "output::probe::tests::unresponsive_fixture"])
             .env("GLISCOR_READER_FIXTURE", "1")
-            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()?;
         Ok(Process { child, replies })
     }

@@ -8,6 +8,10 @@ Run commands from the repository root after [setting up the project](development
 
 | Command | What it checks |
 | --- | --- |
+| `npm run typecheck` | Strict TypeScript and unused names in the app and the IPC benchmark |
+| `npm run lint` | ESLint, React hooks, Stylelint, Markdownlint and Knip |
+| `npm run format:check` | Prettier for TypeScript, TSX, CSS and JavaScript |
+| `npm run check` | Type checking, lint, formatting, Node tests and IPC replay tests |
 | `npm test` | Node tests for the browser model, settings and shared swipe fixtures |
 | `npm run test:coverage` | The same suite with coverage for loaded `.ts` files under `frontend/`. CI requires 95% of lines and 90% of branches. A report with no measured lines fails. |
 | `npm run build` | TypeScript and the production frontend bundle |
@@ -16,10 +20,26 @@ Run commands from the repository root after [setting up the project](development
 | `python -B tests-web/desktop_ui.py` | Desktop interactions with simulated Tauri replies in headless Edge. Requires a current `dist/`, Python Playwright and Microsoft Edge. |
 | `git diff --check` | Whitespace errors in unstaged changes |
 
+The [quality workflow](../.github/workflows/quality.yml) uses a [separate lockfile](../tools/quality/package-lock.json) for lint tools. A normal build only needs the root dependencies. To run the lint and formatting commands on a development machine, prepare the tools once with `npm --prefix tools/quality ci --ignore-scripts`. Use `npm run format` to apply Prettier.
+
+The app and the benchmark use the root TypeScript compiler. The ESLint parser has its own compatible TypeScript dependency. Both compilers stay out of the shipped executable.
+
+For the packaging scripts, benchmark reports and desktop tests, run the following with the Python dependencies from the quality workflow.
+
+```sh
+ruff check .github tests-web benchmarks/ipc
+ruff format --check .github tests-web benchmarks/ipc
+mypy .github tests-web benchmarks/ipc
+typos --hidden --exclude .git
+```
+
+CI also checks Rust formatting, including the standalone benchmark modules. On a formatting mismatch, the failed job provides a `rustfmt-patch` artifact. Inspect its diff before applying it. The workflow never pushes changes. The Nix job runs `nixfmt --check` and `statix check` when the checkout contains Nix files.
+
 After generating the icon and building the frontend, these are the Windows runner’s native checks.
 
 ```powershell
-cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets --features tauri/custom-protocol -- -D clippy::correctness
+cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets --features tauri/custom-protocol -- -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
 cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol
 ```
 
@@ -37,9 +57,19 @@ For keyboard regressions, the Edge tests emulate forced colors and reduced motio
 
 ## CI and security checks
 
+- [Pull request checks](../.github/workflows/pr.yml) compares the proposed merge with its first parent. The **Select checks** summary lists what will run. Unrelated jobs appear as **Skipped**. Renames count as a deletion and an addition. Changes to the [selection rules](../.github/pr_checks.py) and unfamiliar paths run the full suite. The Nix job needs a tracked Nix file.
+- Ordinary Markdown edits run Markdown lint and spelling. Changes to `docs/portable.md`, `LICENSE` or `THIRD-PARTY-NOTICES.txt` also require the Windows package check. Frontend and Rust changes both require the Windows build, with lint and scans selected by language.
 - The [Windows workflow](../.github/workflows/windows.yml) checks the frontend, builds the app, runs Clippy and the native and Edge suites, then [checks the portable folder](releasing.md#verify-the-package). Pull requests can reuse compiled dependencies from `main`. Only pushes to `main` save the Rust build cache.
 - The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
-- [CodeQL](../.github/workflows/codeql.yml) scans Rust, JavaScript and TypeScript, Python and GitHub Actions on pull requests, pushes to `main` and a weekly schedule. Changes confined to Markdown and `docs/` skip the push and pull request scans.
+- [CodeQL](../.github/workflows/codeql.yml) lists GitHub Actions, JavaScript and TypeScript, Python and Rust separately. Pull requests run the relevant scans. Weekly and manual runs scan all four languages. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.
+
+### Automatic pull request labels
+
+The [label workflow](../.github/workflows/labels.yml) updates `docs`, `frontend`, `backend`, `rust`, `dependencies` and `ci` when a PR opens or its commits change. A PR can have several of these labels. The workflow creates missing labels as needed and leaves unrelated labels alone.
+
+`skip:ci` means only Markdown or documentation images changed and the app build can be skipped. Markdown and spelling checks still run for ordinary Markdown edits. The packaged help in `docs/portable.md` requires a Windows build. Adding code removes `skip:ci` on the next update. Adding the label by hand cannot suppress any checks.
+
+The [label script](../.github/pr_labels.py) runs from `main` with permission to write PR labels. It reads file names from GitHub, including both sides of renames. It never runs code from the PR. The checks select their own jobs from the Git diff, so a labeling failure cannot block or bypass them.
 
 ## Add a swipe regression
 

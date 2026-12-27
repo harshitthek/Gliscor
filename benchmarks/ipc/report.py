@@ -6,7 +6,9 @@ import json
 import math
 import sqlite3
 import sys
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 CASES = {"idle": 1, "swipe": 16, "cancel": 5, "calibration": 9, "shortcut": 4, "levels": 3}
 CODECS = ("json", "unchanged", "msgpack", "protobuf")
@@ -27,8 +29,8 @@ def delta(start, stop, key):
     return number(number(stop[key]) - number(start[key]))
 
 
-def samples(events):
-    events = iter(events)
+def samples(records: Iterable[dict[str, Any]]):
+    events = iter(records)
     require(next(events, {}).get("event") == "build", "Missing build metadata")
     require(next(events, {}).get("event") == "environment", "Missing WebView metadata")
     for name, size in CASES.items():
@@ -38,10 +40,14 @@ def samples(events):
             if run in (1, 3):
                 order = order[::-1]
             for codec in order:
+
                 def read(event):
                     row = next(events, {})
-                    require((row.get("event"), row.get("name"), row.get("round"), row.get("codec"))
-                            == (event, name, run, codec), f"Expected {event} for {name}/{run}/{codec}")
+                    require(
+                        (row.get("event"), row.get("name"), row.get("round"), row.get("codec"))
+                        == (event, name, run, codec),
+                        f"Expected {event} for {name}/{run}/{codec}",
+                    )
                     return row
 
                 start = read("start")
@@ -51,8 +57,9 @@ def samples(events):
                 cpu = delta(start, stop, "host_cpu_ms")
                 elapsed = delta(start, stop, "host_wall_ms")
                 rows = read("samples")["rows"]
-                require(elapsed > 0 and number(stop["elapsed"]) > 0 and len(rows) == 48,
-                        "Incomplete sample block")
+                require(
+                    elapsed > 0 and number(stop["elapsed"]) > 0 and len(rows) == 48, "Incomplete sample block"
+                )
                 for i, row in enumerate(rows):
                     require(row["index"] == i % size, "Wrong snapshot order")
                     require(type(row["skipped"]) is bool, "Missing skip marker")
