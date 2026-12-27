@@ -1,6 +1,6 @@
 fn main() {
-    #[cfg(all(windows, feature = "webview"))]
-    if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
+    #[cfg(all(feature = "webview", any(windows, target_os = "linux")))]
+    if matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "linux")) {
         tauri_build::build();
     }
 }

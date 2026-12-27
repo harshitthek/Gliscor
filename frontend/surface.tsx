@@ -1,4 +1,12 @@
-import { useRef, type PointerEvent, type CSSProperties } from 'react'
+import {
+  memo,
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type Dispatch,
+  type PointerEvent,
+  type SetStateAction,
+} from 'react'
 import { LayoutFeedback } from './zones'
 import { calibrationWidth, demoEdge, demoSwipe, tune, type Edge, type Settings, type Snapshot } from './model'
 
@@ -105,6 +113,17 @@ const contours = Array.from({ length: 32 }, (_, n) => {
   return <path d={d} key={n} opacity={0.58 + t * 0.42} />
 })
 
+// A contact can move every frame while both strips still show the same level.
+const Segments = memo(function Segments({ lit }: { lit: number }) {
+  return (
+    <div className="segments">
+      {Array.from({ length: 29 }, (_, n) => (
+        <i key={n} className={n < lit ? 'lit' : ''} />
+      ))}
+    </div>
+  )
+})
+
 function Rail({ view, side }: { view: Snapshot; side: Edge }) {
   const { settings } = view
   const { action, reverse } = settings[side]
@@ -115,11 +134,7 @@ function Rail({ view, side }: { view: Snapshot; side: Edge }) {
       className={'rail ' + side + (view.edge === side ? ' engaged' : '') + (action === 'off' ? ' off' : '')}
     >
       <span>{reverse ? '−' : '+'}</span>
-      <div className="segments">
-        {Array.from({ length: 29 }, (_, n) => (
-          <i key={n} className={level !== null && Math.round((level * 29) / 100) > n ? 'lit' : ''} />
-        ))}
-      </div>
+      <Segments lit={Math.round(((level ?? 0) * 29) / 100)} />
       <span>{reverse ? '+' : '−'}</span>
     </div>
   )
@@ -133,19 +148,33 @@ export function Surface({
 }: Editor & {
   view: Snapshot
   demo: boolean
-  change: (view: Snapshot) => void
+  change: Dispatch<SetStateAction<Snapshot>>
 }) {
   const { touches, edge, calibration } = view
   const settings = view.live ? view.settings : editor.settings
   const drag = useRef<{
     id: number
+    target: HTMLDivElement
     y: number
     move: ReturnType<typeof demoSwipe>
     edge: Edge | null
     settings: Settings
   } | null>(null)
+  useEffect(() => {
+    if (!demo) return
+    function endHiddenDrag() {
+      if (!document.hidden || !drag.current) return
+      const { target, id } = drag.current
+      drag.current = null
+      if (target.hasPointerCapture(id)) target.releasePointerCapture(id)
+      change(prev => ({ ...prev, touches: [], edge: null }))
+    }
+    document.addEventListener('visibilitychange', endHiddenDrag)
+    return () => document.removeEventListener('visibilitychange', endHiddenDrag)
+  }, [demo, change])
+
   function pointer(e: PointerEvent<HTMLDivElement>) {
-    if (!demo || !e.isPrimary) return
+    if (!demo || !e.isPrimary || document.hidden) return
     const el = e.currentTarget
     const bounds = el.getBoundingClientRect()
     const x = Math.min(1, Math.max(0, (e.clientX - bounds.left) / bounds.width))
@@ -157,7 +186,14 @@ export function Surface({
       const action = edge && settings[edge].action
       const origin = action && action !== 'off' ? (view[action] ?? 50) : 50
       if (edge) editor.select(edge)
-      drag.current = { id: e.pointerId, y, move: demoSwipe(origin, settings[edge ?? 'left']), edge, settings }
+      drag.current = {
+        id: e.pointerId,
+        target: el,
+        y,
+        move: demoSwipe(origin, settings[edge ?? 'left']),
+        edge,
+        settings,
+      }
     }
     const d = drag.current
     if (!d || d.id !== e.pointerId) return

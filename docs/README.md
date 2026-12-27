@@ -7,6 +7,7 @@ These pages describe the Windows development build on `main`. For the original G
 | Start here | What you’ll learn |
 | --- | --- |
 | [Installation](installation.md) | Which ZIP to download, how to check it and how to move from Glider |
+| [Linux Preview](linux.md) | How to build a DEB, RPM or Nix package and compare simulated swipes |
 | [Compatibility](compatibility.md) | What depends on the touchpad, audio output and laptop panel |
 | [Gestures](gestures.md) | Where to put your finger, how to cancel and how corners work |
 | [Configuration](configuration.md) | How to tune the edges, pause while typing and manage startup |

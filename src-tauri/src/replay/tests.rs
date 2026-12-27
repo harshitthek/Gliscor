@@ -1,7 +1,6 @@
 use super::*;
 use crate::calibration::Calibration;
 use crate::gesture::zones::{Binding, Command, CornerKind, Media, MediaPreview, Zones};
-use crate::gesture::{Action, Edge, Touch};
 use crate::preview::LiveAction;
 
 fn point(x: f32, y: f32) -> Frame {
@@ -11,6 +10,51 @@ fn point(x: f32, y: f32) -> Frame {
 fn levels(replay: &Replay) -> (Option<i32>, Option<i32>) {
     let view = replay.snapshot();
     (view.volume, view.brightness)
+}
+
+#[test]
+fn a_swipe_returns_one_bounded_series_and_uses_the_selected_edge() {
+    let defaults = Settings::default();
+    for (side, tuning) in [(Edge::Left, defaults.left), (Edge::Right, defaults.right)] {
+        let trial = swipe(side, tuning).unwrap();
+        assert_eq!(trial.levels[0], 50);
+        assert_eq!(trial.levels[30], 80);
+        assert!(trial.levels.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!((trial.x - if side == Edge::Left { 0.06 } else { 0.94 }).abs() < 0.0001);
+        assert!(serde_json::to_vec(&trial).unwrap().len() < 160);
+        let reversed = swipe(side, EdgeSettings { reverse: true, ..tuning }).unwrap();
+        assert_eq!(reversed.levels[0], 50);
+        assert_eq!(reversed.levels[30], 20);
+        assert!(reversed.levels.windows(2).all(|pair| pair[0] >= pair[1]));
+    }
+}
+
+#[test]
+fn each_replay_resets_the_meter_and_respects_swapped_and_reversed_tuning() {
+    let mut edge = Settings::default().left;
+    edge.action = Action::Brightness;
+    edge.width = 22;
+    edge.sensitivity = 5;
+    assert_eq!(swipe(Edge::Left, edge).unwrap().levels[30], 100);
+    edge.reverse = true;
+    let trial = swipe(Edge::Left, edge).unwrap();
+    assert_eq!(trial.levels[0], 50);
+    assert_eq!(trial.levels[30], 0);
+    assert_eq!(trial.x, 0.11);
+}
+
+#[test]
+fn disabled_and_invalid_edges_cannot_start_a_trial() {
+    let edge = Settings::default().right;
+    for tuning in [
+        EdgeSettings { action: Action::Off, ..edge },
+        EdgeSettings { width: 5, ..edge },
+        EdgeSettings { width: 23, ..edge },
+        EdgeSettings { sensitivity: 0, ..edge },
+        EdgeSettings { sensitivity: 6, ..edge },
+    ] {
+        assert!(swipe(Edge::Right, tuning).is_err());
+    }
 }
 
 #[test]

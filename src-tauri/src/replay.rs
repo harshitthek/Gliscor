@@ -1,6 +1,7 @@
 //! Deterministic Preview from normalized contact frames. No OS clock, configuration
 //! file, or output queue is involved. Timestamps are elapsed milliseconds.
-use crate::gesture::{zones::ZonePreview, Cancel, Frame, Gesture, Settings};
+use crate::gesture::zones::ZonePreview;
+use crate::gesture::{Action, Cancel, Edge, EdgeSettings, Frame, Gesture, Settings, Touch};
 use crate::preview::{ContactSources, Report, Snapshot, INPUT_TIMEOUT};
 use std::time::Duration;
 
@@ -97,6 +98,45 @@ impl Replay {
         let output = self.view.advance(&mut self.gesture, frame, timestamp);
         debug_assert!(output.is_none());
     }
+}
+
+/// Only the changed level and the strip center cross the bridge. Each trial
+/// starts at 50 so different tunings can be compared with the same motion.
+#[derive(serde::Serialize)]
+pub struct Swipe {
+    pub x: f32,
+    pub levels: [u8; 31],
+}
+
+pub fn swipe(side: Edge, tuning: EdgeSettings) -> Result<Swipe, &'static str> {
+    if tuning.action == Action::Off {
+        return Err("Choose an enabled edge.");
+    }
+    let mut settings = Settings::default();
+    let inset = f32::from(tuning.width) / 200.0;
+    let x = match side {
+        Edge::Left => {
+            settings.left = tuning;
+            inset
+        }
+        Edge::Right => {
+            settings.right = tuning;
+            1.0 - inset
+        }
+    };
+    let mut replay = Replay::new(settings)?;
+    let mut levels = [0; 31];
+    let mut touches = Vec::with_capacity(1);
+    for (index, level) in levels.iter_mut().enumerate() {
+        let y = 0.75 - index as f32 / 60.0;
+        touches.push(Touch { id: 1, x, y });
+        replay.receive(1, index as u32 * 16, Some(Frame { touches, blocked: false }));
+        *level = replay.view.level(tuning.action).ok_or("Missing simulated level.")? as u8;
+        touches = std::mem::take(&mut replay.view.touches);
+        touches.clear();
+    }
+    replay.receive(1, levels.len() as u32 * 16, Some(Frame::default()));
+    Ok(Swipe { x, levels })
 }
 
 #[cfg(test)]

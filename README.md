@@ -31,6 +31,8 @@
   <sub>Gliscor on main · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
 </p>
 
+On Linux, [try simulated swipes in Preview](docs/linux.md). The experimental packages target Debian, antiX, Fedora and NixOS on x86-64. Physical touchpad control still requires Windows.
+
 ## Get the Windows app
 
 Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad and WebView2. Brightness requires a compatible built-in display. Both downloads are unsigned.

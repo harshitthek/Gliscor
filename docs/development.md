@@ -46,7 +46,7 @@ The executable is `src-tauri\target\release\gliscor.exe`. The [Windows workflow]
 With Rust installed, run `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --lib`
 from the repository root. On Linux and macOS this tests the recognizer,
 calibration and simulated replay without Tauri, generated icons or access to
-input devices. The desktop app still requires Windows.
+input devices. For a window on Linux, follow the [Linux Preview build guide](linux.md).
 
 ## Find the right file
 

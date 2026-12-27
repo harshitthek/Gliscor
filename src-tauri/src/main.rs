@@ -22,8 +22,16 @@ fn main() {
     desktop::run();
 }
 
-#[cfg(not(all(windows, feature = "desktop")))]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+mod linux;
+
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+fn main() {
+    linux::run();
+}
+
+#[cfg(not(all(feature = "desktop", any(windows, target_os = "linux"))))]
 fn main() -> std::process::ExitCode {
-    eprintln!("Build with the desktop feature on Windows to open Gliscor.");
+    eprintln!("Build with the desktop feature on Windows or Linux to open Gliscor.");
     std::process::ExitCode::FAILURE
 }
