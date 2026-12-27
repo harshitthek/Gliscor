@@ -95,6 +95,12 @@ class PullRequestChecks(unittest.TestCase):
                 self.assertIn("windows", jobs)
                 self.assertFalse({"linux", "nix_build"} & jobs)
 
+    def test_audit_checks_run_when_the_advisory_policy_or_its_tests_change(self):
+        for path in (".github/audit_cargo.py", ".github/test_audit_cargo.py"):
+            self.assertEqual(
+                select_checks([path], has_nix=True), {"cargo_audit", "python", "python_scan", "spelling"}
+            )
+
     def test_router_changes_and_unknown_files_default_to_full_coverage(self):
         for path in (".github/pr_checks.py", ".github/workflows/pr.yml", "unknown/build.conf"):
             self.assertEqual(select_checks([path], has_nix=True), ALL)

@@ -140,6 +140,16 @@ class LinuxWindow(unittest.TestCase):
             self.assertEqual(options["webkitgtk:browserOptions"]["binary"], str(expected))
             standalone.assert_called_once_with(expected)
 
+    def test_viewport_diagnostics_cannot_count_as_a_successful_hit_test(self):
+        with (
+            patch("linux_preview.driver", side_effect=[True, ["50%", "50%"], {"scrollWidth": 921}]),
+            patch("linux_preview.set_viewport"),
+            patch("linux_preview.report_usage", return_value={11}),
+            patch("linux_preview.time.sleep"),
+            self.assertRaisesRegex(RuntimeError, "scrollWidth.*921"),
+        ):
+            check_preview("/session/1", 10)
+
     def test_replay_requires_a_driver_click_on_a_reachable_element(self):
         def respond(method, path, data):
             if path.endswith("/execute/sync"):

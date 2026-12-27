@@ -169,13 +169,20 @@ def check_preview(session: str, parent: int) -> set[int]:
           const play = document.querySelector('header .key');
           const rect = play.getBoundingClientRect();
           const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-          return !play.disabled && !document.querySelector('.mode, [aria-label="Windows settings"]') &&
-            play.contains(hit) && getComputedStyle(play).opacity !== '0' &&
-            rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
-            document.documentElement.scrollWidth <= innerWidth;
+          const live = !!document.querySelector('.mode, [aria-label="Windows settings"]');
+          const opacity = getComputedStyle(play).opacity;
+          const { scrollWidth } = document.documentElement;
+          if (!play.disabled && !live && play.contains(hit) && opacity !== '0' &&
+              rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth &&
+              rect.bottom <= innerHeight && scrollWidth <= innerWidth) return true;
+          return {
+            viewport: [innerWidth, innerHeight, devicePixelRatio], scrollWidth,
+            button: [rect.left, rect.top, rect.right, rect.bottom],
+            disabled: play.disabled, opacity, hit: hit?.tagName, inside: play.contains(hit), live
+          };
         """)
-        if not ready:
-            raise RuntimeError("Replay is inaccessible or Live is exposed")
+        if ready is not True:
+            raise RuntimeError(f"Replay is inaccessible or Live is exposed: {ready}")
         click(session, "header .key")
         wait_for(
             lambda: execute(levels) == [f"{expected}%", "50%"],

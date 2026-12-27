@@ -121,7 +121,7 @@ jobs:
           NIXPKGS_ALLOW_UNFREE: "1"
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth dbus-x11 openbox wmctrl
+          sudo apt-get install -y xvfb xauth x11-xserver-utils dbus-x11 openbox wmctrl
           source_url="nixpkgs=https://github.com/NixOS/nixpkgs/archive/$NIXPKGS_REV.tar.gz"
           nix-build -I "$source_url" default.nix
           test -x result/bin/gliscor
@@ -138,4 +138,7 @@ jobs:
           # Xvfb has no GPU. Keep the packaged app's normal renderer on real desktops.
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-        run: xvfb-run -a dbus-run-session -- python3 .github/linux_preview.py result/bin/gliscor
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -dpi 96 -noreset" dbus-run-session -- sh -ec '
+            echo "Xft.dpi: 96" | xrdb -nocpp -merge
+            python3 .github/linux_preview.py result/bin/gliscor'
