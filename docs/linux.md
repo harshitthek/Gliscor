@@ -24,8 +24,10 @@ same name, disconnect one and reopen the picker.
 
 Access varies by desktop. If the touchpad is unavailable, keep using
 **Replay swipe**. Leave device permissions and groups alone. Gliscor needs
-an active login session or a verifiable active virtual terminal. After an
-unplug, session change or suspend, choose the device again.
+an active login session or a verifiable active virtual terminal. Choose the
+device again after unplugging, switching sessions or waking the computer.
+An update to the login record also stops Preview, even if you switched
+back before the window refreshed.
 
 Report physical results for [Wayland and X11 in #48](https://github.com/harshitthek/Gliscor/issues/48).
 Leave out device paths, serial numbers and raw events.

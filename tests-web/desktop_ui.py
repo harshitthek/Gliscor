@@ -237,6 +237,22 @@ class DesktopUI(unittest.TestCase):
         expect(self.page.locator(".contact")).to_have_count(0)
         self.assertEqual(self.page.evaluate("calls.filter(c => c[0] === 'poll_touchpad').length"), 1)
 
+    def test_linux_session_change_retires_the_reader_until_reselection(self):
+        play = self.open_touchpad_picker()
+        self.button("Built-in pad").click()
+        expect(self.page.locator(".contact")).to_have_count(1)
+        self.page.evaluate("() => {readPad = () => {throw 'session'}}")
+        expect(self.page.locator(".note")).to_contain_text("Choose the touchpad again")
+        expect(self.page.locator(".contact")).to_have_count(0)
+        expect(play).to_be_enabled()
+        expect(self.levels).to_have_text(["50%", "50%"])
+        self.assertEqual(self.page.evaluate("calls.at(-1)"), ["stop_touchpad", {"token": 17}])
+        self.page.evaluate("() => {pads = [{token: 18, name: 'Built-in pad'}]; readPad = () => point}")
+        self.button("Choose touchpad").click()
+        self.button("Built-in pad").click()
+        expect(self.page.locator(".contact")).to_have_count(1)
+        self.assertEqual(self.page.evaluate("calls.at(-1)"), ["poll_touchpad", {"token": 18}])
+
     def test_simulated_uses_one_request_and_never_polls_or_writes(self):
         self.page.set_viewport_size({"width": 640, "height": 490})
         play = self.open_simulated()

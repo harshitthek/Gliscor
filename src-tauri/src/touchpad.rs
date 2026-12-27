@@ -96,18 +96,19 @@ impl Picker {
     fn poll(&mut self, token: u32) -> Result<Option<Sample>> {
         let active =
             self.active.as_mut().filter(|active| active.token == token).ok_or(Error::Disconnected)?;
-        let now = active.session.now()?;
-        if !active.reader.poll(now)? {
-            return Ok(None);
-        }
-        let view = active.reader.preview().snapshot();
-        Ok(Some(Sample {
-            touches: view.touches.clone(),
-            edge: view.edge,
-            volume: view.volume,
-            brightness: view.brightness,
-            feedback: view.feedback,
-        }))
+        active.session.guarded(|now| {
+            if !active.reader.poll(now)? {
+                return Ok(None);
+            }
+            let view = active.reader.preview().snapshot();
+            Ok(Some(Sample {
+                touches: view.touches.clone(),
+                edge: view.edge,
+                volume: view.volume,
+                brightness: view.brightness,
+                feedback: view.feedback,
+            }))
+        })
     }
 }
 
@@ -140,9 +141,8 @@ pub(crate) fn start_touchpad(
     }
     let mut picker = state.inner().0.lock().map_err(|_| Error::Unavailable)?;
     let device = picker.take(token)?;
-    let file = device::open(&device)?;
-    let session = Session::new()?;
-    let reader = Reader::new(file, settings)?;
+    let mut session = Session::new()?;
+    let reader = session.guarded(|_| Reader::new(device::open(&device)?, settings))?;
     picker.active = Some(Active { token, session, reader });
     Ok(())
 }

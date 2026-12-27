@@ -29,7 +29,7 @@ function message(reason: unknown) {
     case 'disconnected':
       return 'Touchpad disconnected. Choose it again or replay a swipe.'
     case 'session':
-      return 'The desktop session is unavailable. Replay is still available.'
+      return 'Choose the touchpad again in an active session, or replay a swipe.'
     default:
       return 'Touchpad unavailable. Try again or replay a swipe.'
   }
