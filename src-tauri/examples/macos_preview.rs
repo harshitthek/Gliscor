@@ -2,6 +2,9 @@
 //! command, global listener or automation permission to the shipped app.
 
 #[cfg(all(target_os = "macos", feature = "desktop"))]
+use std::time::{Duration, Instant};
+
+#[cfg(all(target_os = "macos", feature = "desktop"))]
 #[path = "../src/simulated.rs"]
 mod simulated;
 
@@ -31,24 +34,36 @@ fn main() {
 }
 
 #[cfg(all(target_os = "macos", feature = "desktop"))]
-fn check(window: &tauri::WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
-    use std::sync::mpsc;
-    use std::time::{Duration, Instant};
+fn wait_for(
+    script: &str,
+    timeout: Duration,
+    mut submit: impl FnMut(std::sync::mpsc::Sender<String>) -> tauri::Result<()>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        // Navigation can drop a callback. Retry only read-only predicates, with
+        // a new channel so late replies cannot satisfy a later attempt.
+        let (send, recv) = std::sync::mpsc::channel();
+        submit(send)?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let response = recv.recv_timeout(remaining.min(Duration::from_secs(3)));
+        if matches!(response, Ok(value) if value == "true") {
+            return Ok(());
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        std::thread::sleep(remaining.min(Duration::from_millis(100)));
+    }
+    Err(format!("Timed out waiting for {script}").into())
+}
 
-    // Each callback returns a JSON boolean. Wait off the AppKit main thread.
-    let wait = |script: &str| -> Result<(), Box<dyn std::error::Error>> {
-        let deadline = Instant::now() + Duration::from_secs(15);
-        while Instant::now() < deadline {
-            let (send, recv) = mpsc::channel();
+#[cfg(all(target_os = "macos", feature = "desktop"))]
+fn check(window: &tauri::WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
+    let wait = |script: &str| {
+        wait_for(script, Duration::from_secs(15), |send| {
             window.eval_with_callback(script, move |value| {
                 let _ = send.send(value);
-            })?;
-            if recv.recv_timeout(Duration::from_secs(3))? == "true" {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        Err(format!("Timed out waiting for {script}").into())
+            })
+        })
     };
     wait("document.querySelector('.status')?.textContent === 'Simulated Preview'")?;
     window.eval(
@@ -81,4 +96,29 @@ fn check(window: &tauri::WebviewWindow) -> Result<(), Box<dyn std::error::Error>
 #[cfg(not(all(target_os = "macos", feature = "desktop")))]
 fn main() {
     panic!("The WKWebView check requires macOS with the desktop feature");
+}
+
+#[cfg(all(test, target_os = "macos", feature = "desktop"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retries_a_dropped_callback_and_a_false_result_before_success() {
+        let mut attempts = 0;
+        wait_for("ready", Duration::from_secs(5), |send| {
+            attempts += 1;
+            if attempts > 1 {
+                send.send((attempts == 3).to_string()).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    fn an_expired_deadline_never_submits_another_read() {
+        let result = wait_for("ready", Duration::ZERO, |_| panic!("submitted after timeout"));
+        assert_eq!(result.unwrap_err().to_string(), "Timed out waiting for ready");
+    }
 }
