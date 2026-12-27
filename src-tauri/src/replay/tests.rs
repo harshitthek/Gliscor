@@ -15,13 +15,9 @@ fn levels(replay: &Replay) -> (Option<i32>, Option<i32>) {
 
 #[test]
 fn only_the_start_position_selects_a_side() {
-    for (x, expected) in [
-        (0.04, (80, 50)),
-        (0.12, (80, 50)),
-        (0.50, (50, 50)),
-        (0.88, (50, 80)),
-        (0.96, (50, 80)),
-    ] {
+    for (x, expected) in
+        [(0.04, (80, 50)), (0.12, (80, 50)), (0.50, (50, 50)), (0.88, (50, 80)), (0.96, (50, 80))]
+    {
         let mut replay = Replay::new(Settings::default()).unwrap();
         replay.receive(1, 0, Some(point(x, 0.75)));
         replay.receive(1, 80, Some(point(x, 0.25)));

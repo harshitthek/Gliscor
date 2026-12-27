@@ -54,16 +54,19 @@ gaps around 250 ms. They also check that saved desktop preferences cannot
 activate Live during replay. The Windows job runs the library tests alongside
 the desktop tests.
 
-For a new trace, keep one clock across sources. A missing continuation
-(`None`) interrupts the swipe. Only a complete, unblocked empty frame from
-the original source ends that contact. An idle report from a different pad
-must leave the swipe and any queued adjustment intact. Try the opposite case
-with a second touch, then lift only the second pad. The original finger must
-not move the meter until it lifts and starts a fresh swipe. Reverse the
-lift order with the second finger starting in the center. Moving that finger
-to an edge must not activate a swipe before it lifts either.
-Keep the surviving finger in the trace
-after a second finger lifts so the test can catch a false restart.
+Use one clock for all pads in a replay. A split report (`None`) interrupts the
+swipe. Only a complete, unblocked empty frame from the same pad counts as a lift.
+
+An idle report from another pad leaves a fresh swipe and any queued adjustment
+intact. It does not restart the 250 ms timeout. If pad A last reported a contact
+at 80 ms, send empty reports from pad B at 329 ms and 330 ms. The contact should
+still be visible at 329 ms and disappear at 330 ms.
+
+Now touch both pads and lift one finger. Keep moving the remaining finger in
+the trace. The meter must stay put until both pads report a clean lift and a
+new swipe starts. Repeat in reverse lift order with the second finger starting
+in the center and moving to an edge.
+
 For a corner hold, compare a timer tick at 500 ms with the last contact at
 250 ms and at 251 ms. Only the second case has a fresh contact.
 

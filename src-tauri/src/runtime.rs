@@ -421,11 +421,7 @@ impl Runtime {
         let typing = self.last_key.is_some_and(|t| timestamp.wrapping_sub(t) < u32::from(settings.typing_ms));
         if let Some(session) = &mut self.view.calibration {
             session.receive(&frame, typing);
-            self.gesture = if frame.is_lift() {
-                Gesture::Idle
-            } else {
-                Gesture::Ignored(Cancel::Reset)
-            };
+            self.gesture = if frame.is_lift() { Gesture::Idle } else { Gesture::Ignored(Cancel::Reset) };
             self.view.touches = if frame.positions_valid() { frame.touches } else { Vec::new() };
             return false;
         }

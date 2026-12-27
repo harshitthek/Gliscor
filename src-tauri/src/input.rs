@@ -251,13 +251,7 @@ impl Readers {
     }
 }
 
-fn packet(
-    msg: &MSG,
-    readers: &mut Readers,
-    state: &Shared,
-    wake: &SyncSender<()>,
-    epoch: u64,
-) -> Option<()> {
+fn packet(msg: &MSG, readers: &mut Readers, state: &Shared, wake: &SyncSender<()>, epoch: u64) -> Option<()> {
     // Read the header and HID byte counts separately. RAWINPUT's mouse union can be
     // larger than a valid short HID packet, so never cast the full packet to RAWINPUT.
     let mut storage = [0u64; 2048];

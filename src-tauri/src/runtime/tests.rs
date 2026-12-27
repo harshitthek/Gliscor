@@ -655,11 +655,9 @@ fn ordinary_edge_swipes_cannot_join_contacts_with_the_same_id_on_different_pads(
         let mut state = Runtime::default();
         state.configure(Settings::default(), live);
         state.view.volume = Some(50);
-        for (source, ms, frame) in [
-            (1, 0, touch(0.04, 0.75)),
-            (2, 10, touch(0.04, 0.25)),
-            (2, 20, Frame::default()),
-        ] {
+        for (source, ms, frame) in
+            [(1, 0, touch(0.04, 0.75)), (2, 10, touch(0.04, 0.25)), (2, 20, Frame::default())]
+        {
             assert!(!state.receive_touchpad(source, Some(frame), 0, ms, ms, now + at(u64::from(ms))));
         }
         assert_eq!(state.view.volume, Some(50));
