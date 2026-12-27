@@ -1037,6 +1037,17 @@ footer {
     0 2px 0 #13150d,
     0 3px 4px #0003;
 }
+.pad-choices {
+  display: grid;
+  gap: 10px;
+  padding: 4px;
+}
+.pad-choices .key {
+  height: auto;
+  min-height: 39px;
+  overflow-wrap: anywhere;
+  padding-block: 9px;
+}
 dialog {
   background: #efefeb;
   color: #242520;

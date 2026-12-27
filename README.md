@@ -31,7 +31,7 @@
   <sub>Gliscor on main · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
 </p>
 
-Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or build [macOS Preview](docs/macos.md) on a Mac. Both use the same gesture recognizer. Physical touchpad control still requires Windows.
+Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Preview](docs/macos.md) on Apple Silicon. Linux also lets you preview swipes from a selected touchpad with read access. Live controls require Windows.
 
 ## Get the Windows app
 

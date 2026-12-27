@@ -1278,6 +1278,7 @@ name = "gliscor"
 version = "0.2.0"
 dependencies = [
  "auto-launch",
+ "nix",
  "serde",
  "serde_json",
  "tauri",

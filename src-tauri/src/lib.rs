@@ -3,3 +3,5 @@ pub mod calibration;
 pub mod gesture;
 pub mod preview;
 pub mod replay;
+#[cfg(any(target_os = "linux", test))]
+pub mod type_b;

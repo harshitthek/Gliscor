@@ -40,7 +40,7 @@ impl Replay {
         &self.view
     }
 
-    fn interrupt(&mut self) {
+    pub(crate) fn interrupt(&mut self) {
         self.gesture = Gesture::Ignored(Cancel::Reset);
         self.view.touches.clear();
         self.view.edge = None;
@@ -50,8 +50,12 @@ impl Replay {
         }
     }
 
+    pub(crate) fn accepts_time(&self, timestamp: u32) -> bool {
+        self.clock.is_none_or(|last| timestamp.wrapping_sub(last) <= i32::MAX as u32)
+    }
+
     fn advance_clock(&mut self, timestamp: u32) -> bool {
-        if self.clock.is_some_and(|last| timestamp.wrapping_sub(last) > i32::MAX as u32) {
+        if !self.accepts_time(timestamp) {
             return false;
         }
         self.clock = Some(timestamp);
