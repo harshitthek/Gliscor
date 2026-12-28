@@ -5,7 +5,19 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-PAGES = ("preview", "swipe", "live", "settings", "cursor", "calibration", "zones", "contrast", "help")
+PAGES = (
+    "preview",
+    "swipe",
+    "live",
+    "settings",
+    "cursor",
+    "calibration",
+    "zones",
+    "contrast",
+    "help",
+    "trial",
+    "shortcut",
+)
 
 
 def verify_pad(image: Image.Image) -> None:
@@ -40,7 +52,7 @@ def verify(folder: Path) -> None:
                 pictures[page] = picture.convert("RGB")
         verify_pad(pictures["preview"])
         for page in PAGES[1:]:
-            control = "settings" if page == "cursor" else "preview"
+            control = {"cursor": "settings", "shortcut": "zones", "trial": "calibration"}.get(page, "preview")
             difference = ImageChops.difference(pictures[page], pictures[control])
             if not difference.getbbox():
                 raise ValueError(f"{page} never changed from {control} at {width}")

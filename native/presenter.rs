@@ -1,8 +1,8 @@
-use crate::editor::{index, propose, Editing};
-use crate::gesture::zones::{Binding, Command, Shortcut, ZonePreview};
+use crate::editor::{index, keys, propose, Editing};
+use crate::gesture::zones::{Axis, Binding, Command, Media, Segment, Shortcut, Strip, ZonePreview};
 use crate::gesture::{Action, Edge};
 use crate::runtime::Snapshot;
-use crate::{AppWindow, Desk, Dot, EdgeView, Editor};
+use crate::{AppWindow, Desk, Dot, EdgeView, Editor, StripView};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 fn action_name(a: Action) -> SharedString {
@@ -10,22 +10,39 @@ fn action_name(a: Action) -> SharedString {
         Action::Volume => "Volume",
         Action::Brightness => "Brightness",
         Action::Off => "Disabled",
-    }.into()
+    }
+    .into()
+}
+
+fn key_name(key: u8) -> String {
+    match key {
+        0 => "Choose a key".into(),
+        0x25..=0x28 => ["Left", "Up", "Right", "Down"][usize::from(key - 0x25)].to_string(),
+        0x70..=0x7b => format!("F{}", key - 0x6f),
+        k => char::from(k).to_string(),
+    }
+}
+
+pub fn key_names() -> ModelRc<SharedString> {
+    let labels: Vec<_> = keys().map(|k| SharedString::from(key_name(k))).collect();
+    ModelRc::new(VecModel::from(labels))
 }
 
 fn chord(key: Shortcut) -> String {
     let modifier = if key.ctrl { "Ctrl" } else { "Alt" };
-    let shift = if key.shift { "+Shift" } else { "" };
-    let key = match key.key {
-        0x25..=0x28 => ["Left","Up","Right","Down"][usize::from(key.key - 0x25)].to_string(),
-        0x70..=0x7b => format!("F{}", key.key - 0x6f),
-        k => char::from(k).to_string(),
-    };
-    format!("{modifier}{shift}+{key}")
+    let shift = if key.shift { " + Shift" } else { "" };
+    let name = if key.key == 0 { "…".into() } else { key_name(key.key) };
+    format!("{modifier}{shift} + {name}")
 }
 
+const SPEEDS: [&str; 5] = ["Slowest", "Slow", "Normal", "Fast", "Fastest"];
+
 fn shortcut(b: Binding) -> SharedString {
-    if let Binding::Shortcut { shortcut } = b { chord(shortcut).into() } else { SharedString::default() }
+    if let Binding::Shortcut { shortcut } = b {
+        chord(shortcut).into()
+    } else {
+        SharedString::default()
+    }
 }
 
 fn zone_message(map: &ZonePreview) -> String {
@@ -41,12 +58,64 @@ fn zone_message(map: &ZonePreview) -> String {
         };
         return if m.count > 1 { format!("{name} × {}", m.count) } else { name.into() };
     }
-    map.active.and_then(|i| map.regions.get(i))
-        .map(|region| format!("{:?} edge", region.strip)).unwrap_or_default()
+    map.active
+        .and_then(|i| map.regions.get(i))
+        .map(|region| format!("{:?} edge", region.strip))
+        .unwrap_or_default()
+}
+
+fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
+    let mut strips = Vec::new();
+    let mut horizontal = false;
+    let mut vertical = false;
+    for (i, r) in map.regions.iter().enumerate() {
+        let across = r.axis == Axis::Horizontal;
+        let action = r.tuning.action;
+        let off = action == Binding::Level(Action::Off);
+        horizontal |= across && !off;
+        vertical |= !across && !off;
+        let caption = match action {
+            Binding::Level(Action::Off) => if across { "Off" } else { "–" }.into(),
+            Binding::Level(level) if across => format!("{} →", action_name(level)),
+            Binding::Level(_) => if r.tuning.reverse { "↓" } else { "↑" }.into(),
+            Binding::Media(Media::Tracks) => "← Previous · Next →".into(),
+            Binding::Media(Media::Seek) => "← 10s · 10s →".into(),
+            Binding::Media(Media::PlayPause) => "← Play / pause →".into(),
+            Binding::Media(Media::Mute) => "← Toggle mute →".into(),
+            Binding::Shortcut { shortcut } => chord(shortcut),
+        };
+        let slot = match r.strip {
+            _ if r.segment == Segment::Upper => -1,
+            Strip::Top => 0,
+            Strip::Bottom => 1,
+            Strip::Left => 2,
+            Strip::Right => 3,
+        };
+        strips.push(StripView {
+            x: r.x.into(), y: r.y.into(), w: r.width.into(), h: r.height.into(),
+            horizontal: across, off, active: map.active == Some(i), caption: caption.into(), slot,
+            audio: action == Binding::Level(Action::Volume),
+        });
+    }
+    data.overlaps = vertical && horizontal;
+    data.zone_detail = if !horizontal {
+        "Choose a top or bottom action to try a horizontal swipe."
+    } else if data.overlaps && map.options.corners {
+        "Tap to play or pause. Hold ½ second and lift to toggle mute."
+    } else if [map.options.top, map.options.bottom].contains(&Binding::Media(Media::Tracks)) {
+        "Swipe 16% of the pad width per track."
+    } else {
+        "Swipe along a strip."
+    }.into();
+    ModelRc::new(VecModel::from(strips))
 }
 
 fn dots(values: Vec<Dot>) -> ModelRc<Dot> {
-    if values.is_empty() { ModelRc::default() } else { ModelRc::new(VecModel::from(values)) }
+    if values.is_empty() {
+        ModelRc::default()
+    } else {
+        ModelRc::new(VecModel::from(values))
+    }
 }
 
 pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
@@ -55,7 +124,10 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
     let applied = if v.live { v.settings } else { s };
     let side = |right| {
         let tuning = if right { s.right } else { s.left };
-        let active = if right { applied.right } else { applied.left };
+        let mut active = if right { applied.right } else { applied.left };
+        if v.zones.is_some() {
+            active.action = if right { Action::Brightness } else { Action::Volume };
+        }
         let cursor = if right { s.cursor.right } else { s.cursor.left };
         let level = match active.action {
             Action::Volume => v.volume,
@@ -77,7 +149,13 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
     };
     let current = if editing.right { s.right } else { s.left };
     let zones = v.zones.as_ref().map(|z| z.options).unwrap_or(applied.zones);
-    let guide = if v.zones.is_some() { "zones" } else if v.calibration.is_some() { "calibrate" } else { "" };
+    let guide = if v.zones.is_some() {
+        "zones"
+    } else if v.calibration.is_some() {
+        "calibrate"
+    } else {
+        ""
+    };
     let mut data = Editor {
         left: side(false),
         right: side(true),
@@ -107,6 +185,30 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         proposed_width: 22,
         ..Default::default()
     };
+    data.zone_change = zones != s.zones;
+    desk.set_strips(v.zones.as_ref().map(|map| strip_views(map, &mut data)).unwrap_or_default());
+    if let Some(key) = editing.chord {
+        data.key_index = keys().position(|k| k == key.key).unwrap_or(0) as i32;
+        data.key_alt = key.alt;
+        data.key_shift = key.shift;
+        data.key_chord = chord(key).into();
+        data.key_valid = key.valid();
+    }
+    if let Some(side) = editing.trial {
+        let right = side == Edge::Right;
+        data.trial = if right { "right" } else { "left" }.into();
+        data.other = !editing.both && (if right { s.left } else { s.right }).action != Action::Off;
+        let mut labels = Vec::new();
+        for (name, before, after, selected) in [
+            ("Left", v.settings.left, s.left, !right), ("Right", v.settings.right, s.right, right),
+        ] {
+            if editing.both || selected {
+                labels.push(format!("{} {}% {} → {}% {}", name, before.width, SPEEDS[before.sensitivity as usize - 1],
+                    after.width, SPEEDS[after.sensitivity as usize - 1]));
+            }
+        }
+        data.summary = labels.join("      ").into();
+    }
     let mut starts = Vec::new();
     let mut note = if v.live {
         "Swipes adjust Windows, even when minimized."
@@ -120,33 +222,52 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
     if let Some(c) = &v.calibration {
         data.count = c.samples.len() as i32;
         for (i, sample) in c.samples.iter().enumerate() {
-            let (x,y) = sample.start();
-            starts.push(Dot { x, y, number: (i+1).to_string().into() });
+            let (x, y) = sample.start();
+            starts.push(Dot { x, y, number: (i + 1).to_string().into() });
         }
         note = c.message.unwrap_or("Calibration stays in Preview. Apply changes to save.");
-        data.proposed = match propose(c,s,editing.points) {
-            Some((new,actual)) => {
+        data.proposed = match propose(c, s, editing.points) {
+            Some((new, actual)) => {
                 let edge = if editing.right { new.right } else { new.left };
                 data.proposed_width = edge.width.into();
-                let speed = ["Slowest","Slow","Normal","Fast","Fastest"][edge.sensitivity as usize - 1];
-                format!("{}% → {}% wide · {speed} · {actual} points per swipe",current.width,edge.width)
+                let mut distances = c.samples.iter().map(|sample| sample.travel()).collect::<Vec<_>>();
+                distances.sort_unstable_by(f32::total_cmp);
+                let suffix = if actual == editing.points { "" } else { " (closest speed)" };
+                data.detail = format!("{}% median travel · {actual} points per swipe{suffix}",
+                    (distances[1] * 100.0).round()).into();
+                format!("{}% → {}% wide · {} → {}", current.width, edge.width, SPEEDS[current.sensitivity as usize - 1],
+                    SPEEDS[edge.sensitivity as usize - 1])
             }
-            None => "Swipe straight up or down in the marked edge.".into(),
-        }.into();
+            None if data.count == 3 => "Enter a whole number from 1 to 50.".into(),
+            None => c.message.unwrap_or("Start in the orange strip. Swipe up or down with one finger, then lift.").to_owned(),
+        }
+        .into();
     }
-    let hold = if !s.hold { "" } else if v.live && !v.hold_available {
+    let hold = if !s.hold {
+        ""
+    } else if v.live && !v.hold_available {
         "Pointer hold unavailable"
     } else if v.hold_ready {
-        if v.live { "Holding pointer" } else { "Would hold pointer" }
-    } else { "" };
+        if v.live {
+            "Holding pointer"
+        } else {
+            "Would hold pointer"
+        }
+    } else {
+        ""
+    };
     desk.set_hold_note(hold.into());
     desk.set_zone_note(v.zones.as_ref().or(v.layout.as_ref()).map(zone_message).unwrap_or_default().into());
     desk.set_starts(dots(starts));
-    desk.set_contacts(dots(v.touches.iter().map(|p| Dot { x:p.x,y:p.y,number:SharedString::default() }).collect()));
+    desk.set_contacts(dots(
+        v.touches.iter().map(|p| Dot { x: p.x, y: p.y, number: SharedString::default() }).collect(),
+    ));
     desk.set_data(data);
     desk.set_status(v.status.into());
     desk.set_error(if editing.error.is_empty() {
         v.command_error.or(v.error).unwrap_or("").into()
-    } else { editing.error.as_str().into() });
+    } else {
+        editing.error.as_str().into()
+    });
     desk.set_note(v.feedback.unwrap_or(note).into());
 }

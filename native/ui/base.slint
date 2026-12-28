@@ -38,8 +38,26 @@ export struct Editor {
     bottom-key: string,
     count: int,
     points: int,
+    key-index: int,
+    key-alt: bool,
+    key-shift: bool,
+    key-chord: string,
+    key-valid: bool,
+    trial: string,
+    other: bool,
+    summary: string,
+    detail: string,
     proposed: string,
     proposed-width: int,
+    zone-change: bool,
+    overlaps: bool,
+    zone-detail: string,
+}
+
+export struct StripView {
+    x: int, y: int, w: int, h: int,
+    horizontal: bool, active: bool, off: bool, caption: string,
+    audio: bool, slot: int,
 }
 
 export struct Dot { x: float, y: float, number: string }
@@ -47,7 +65,9 @@ export struct Dot { x: float, y: float, number: string }
 export global Desk {
     in-out property <Editor> data;
     in-out property <[Dot]> contacts;
+    in-out property <[string]> keys;
     in-out property <[Dot]> starts;
+    in-out property <[StripView]> strips;
     in-out property <string> status;
     in-out property <string> note;
     in-out property <string> error;
@@ -64,6 +84,7 @@ export global Desk {
     out property <color> sub: contrast ? #000 : #555651;
     out property <color> line: contrast ? #111 : #babab4;
     out property <color> accent: contrast ? #ffff00 : #ff5414;
+    in-out property <int> focus-slot: -1;
     callback act(string, int);
 }
 

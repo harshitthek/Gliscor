@@ -3,11 +3,13 @@ import { Desk, EdgeView, Label, Keycap } from "base.slint";
 export component Side inherits Rectangle {
     in property <bool> right;
     property <EdgeView> edge: right ? Desk.data.right : Desk.data.left;
+    property <bool> mapping: Desk.data.guide == "zones";
     property <bool> selected: right == Desk.data.right-active;
     property <length> half: Desk.short ? 86px : 108px;
     property <length> digits: Desk.compact ? 42px : clamp(self.width * 0.405, 42px, 70px);
     opacity: Desk.data.guide == "calibrate" && !root.selected ? 0.55 : 1;
-    Keycap {
+    if root.mapping: Label { text: root.edge.applied; y: root.height/2 - 92px; height: 20px; horizontal-alignment: center; font-size: 12px; letter-spacing: 1px; }
+    if !root.mapping: Keycap {
         y: root.height/2 - root.half; height: 25px; width: root.width;
         label: ""; name: root.right ? "Right edge" : "Left edge";
         toggle: true; enabled: Desk.editable;
@@ -40,7 +42,7 @@ export component Side inherits Rectangle {
             vertical-alignment: bottom; height: root.digits * 0.86;
         }
     }
-    Keycap {
+    if !root.mapping: Keycap {
         y: root.height/2 + root.half - self.height; height: 40px; width: parent.width;
         name: (root.right ? "Right action, " : "Left action, ") + root.edge.action;
         enabled: Desk.editable; raised: true;
@@ -123,6 +125,38 @@ component Boundary inherits Rectangle {
     }
 }
 
+component ZoneMap inherits Rectangle {
+    clip: true;
+    Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }
+    for region in Desk.strips: Rectangle {
+        x: root.width * region.x / 100; y: root.height * region.y / 100;
+        width: root.width * region.w / 100; height: root.height * region.h / 100;
+        background: region.active ? #ff6628 : region.off ? #ffffff06 : #f5662429;
+        border-width: 1px; border-color: hit.has-hover ? white : region.off ? #ffffff26 : #f67f4777;
+        if !region.horizontal && !region.off: Image {
+            width: 16px; height: 16px; y: parent.height / 2 - 18px;
+            source: region.audio ? @image-url("volume.svg") : @image-url("brightness.svg");
+            colorize: region.active ? #241808 : #ffae84;
+        }
+        Label {
+            y: region.horizontal ? 0px : parent.height / 2;
+            height: region.horizontal ? parent.height : 22px;
+            text: region.caption; color: region.active ? #241808 : region.off ? #c4c5bd : #ffae84;
+            font-size: region.horizontal ? 13px : 19px; horizontal-alignment: center; font-weight: 600;
+        }
+        hit := TouchArea {
+            enabled: region.slot >= 0 && Desk.data.modal == "";
+            clicked => { Desk.focus-slot = region.slot; }
+        }
+    }
+    Label { y: parent.height / 2 - 35px; width: parent.width * 0.62; height: 30px;
+        text: Desk.zone-note == "" ? "Touchpad zones" : Desk.zone-note;
+        font-family: "Bahnschrift"; font-size: Desk.compact ? 17px : 23px; font-weight: 600;
+        horizontal-alignment: center; color: white; accessible-role: text; accessible-label: self.text; accessible-live-region: polite; }
+    Label { y: parent.height / 2 - 1px; width: parent.width * 0.61; height: 48px;
+        text: Desk.data.zone-detail; wrap: word-wrap; horizontal-alignment: center; font-size: 13px; color: #cecec6; }
+}
+
 export component Pad inherits Rectangle {
     border-radius: 27px;
     background: @linear-gradient(160deg,#93938b,#bcbcb6,#fafaf8);
@@ -133,7 +167,8 @@ export component Pad inherits Rectangle {
         background: Desk.contrast ? #000 : @linear-gradient(166deg,#373836,#242525,#191a1a);
         property <length> left-w: self.width * Desk.data.left.width-pct / 100;
         property <length> right-w: self.width * Desk.data.right.width-pct / 100;
-        if Desk.data.guide != "calibrate": Rectangle {
+        if Desk.data.guide == "zones": ZoneMap { }
+        if Desk.data.guide == "": Rectangle {
             x: pad.left-w; width: pad.width - pad.left-w - pad.right-w; clip: true;
             Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }
             for i in 4: Label {
@@ -145,17 +180,17 @@ export component Pad inherits Rectangle {
                 source: @image-url("wave.svg"); image-fit: fill;
                 property <float> lo: Desk.data.left.level < 0 ? 0 : 50 - Desk.data.left.level;
                 property <float> ro: Desk.data.right.level < 0 ? 0 : 50 - Desk.data.right.level;
-                x: 0px; y: parent.height * (0.05 + (lo + ro) * 0.35 * 0.9 / 220);
+                x: 0px; y: parent.height * (0.05 + (self.lo + self.ro) * 0.35 * 0.9 / 220);
                 width: parent.width; height: parent.height * 0.9;
-                rotation-angle: (ro - lo) * 0.09deg;
+                transform-rotation: (self.ro - self.lo) * 0.09deg;
                 opacity: Desk.contacts.length > 0 ? 0.38 : 1;
-                animate y, rotation-angle, opacity { duration: Desk.still ? 0ms : 240ms; easing: ease-out; }
+                animate y, transform-rotation, opacity { duration: Desk.still ? 0ms : 240ms; easing: ease-out; }
             }
         }
-        if Desk.data.guide != "calibrate": Rail { x: 0px; width: pad.left-w; edge: Desk.data.left; }
-        if Desk.data.guide != "calibrate": Rail { x: parent.width - self.width; width: pad.right-w; edge: Desk.data.right; }
-        if Desk.data.guide != "calibrate": Boundary { x: pad.left-w - 10px; span: pad.width; value: Desk.data.left.width-pct; edit(v) => { Desk.act("left-width",v); } }
-        if Desk.data.guide != "calibrate": Boundary { right: true; x: pad.width - pad.right-w - 10px; span: pad.width; value: Desk.data.right.width-pct; edit(v) => { Desk.act("right-width",v); } }
+        if Desk.data.guide == "": Rail { x: 0px; width: pad.left-w; edge: Desk.data.left; }
+        if Desk.data.guide == "": Rail { x: parent.width - self.width; width: pad.right-w; edge: Desk.data.right; }
+        if Desk.data.guide == "": Boundary { x: pad.left-w - 10px; span: pad.width; value: Desk.data.left.width-pct; edit(v) => { Desk.act("left-width",v); } }
+        if Desk.data.guide == "": Boundary { right: true; x: pad.width - pad.right-w - 10px; span: pad.width; value: Desk.data.right.width-pct; edit(v) => { Desk.act("right-width",v); } }
         if Desk.data.guide == "calibrate": Rectangle {
             Rectangle {
                 width: parent.width * Desk.data.proposed-width / 100; x: Desk.data.right-active ? parent.width - self.width : 0px;
@@ -170,15 +205,7 @@ export component Pad inherits Rectangle {
                 Label { text: dot.number; horizontal-alignment: center; }
             }
         }
-        if Desk.data.guide != "calibrate" && Desk.data.top > 0: Rectangle { y: 0px; height: parent.height * 0.12; background: #ff672b28; }
-        if Desk.data.guide != "calibrate" && Desk.data.bottom > 0: Rectangle { y: parent.height - self.height; height: parent.height * 0.12; background: #ff672b28; }
-        if Desk.data.lower-left > 0: Rectangle { x: 0px; height: 1px; width: pad.left-w; background: white; }
-        if Desk.data.lower-right > 0: Rectangle { x: pad.width - pad.right-w; height: 1px; width: pad.right-w; background: white; }
-        if Desk.data.corners: Rectangle {
-            for i in 4: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #ff8646;
-                x: mod(i, 2) == 0 ? 18px : parent.width - 26px; y: i < 2 ? 15px : parent.height - 23px; }
-        }
-        if Desk.zone-note != "": Rectangle {
+        if Desk.data.guide == "" && Desk.zone-note != "": Rectangle {
             width: min(parent.width - 40px,248px); height: 34px; background: #171815e6; border-radius: 7px;
             Label { text: Desk.zone-note; color: white; horizontal-alignment: center; }
         }
@@ -186,7 +213,7 @@ export component Pad inherits Rectangle {
             x: parent.width * dot.x - 8px; y: parent.height * dot.y - 8px; width: 16px; height: 16px;
             border-radius: 8px; background: #ff672b; border-color: white; border-width: 2px;
         }
-        if Desk.contacts.length == 1: Label {
+        if Desk.data.guide == "" && Desk.contacts.length == 1: Label {
             text: Desk.hold-note != "" ? Desk.hold-note : round(Desk.contacts[0].x * 100) + "%   " + round(Desk.contacts[0].y * 100) + "%";
             y: parent.height - 34px; height: 26px; font-family: "Consolas"; color: white; horizontal-alignment: center;
         }

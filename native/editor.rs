@@ -19,10 +19,18 @@ pub struct Editing {
     pub modal: &'static str,
     pub error: String,
     pub points: i32,
+    pub trial: Option<Edge>,
+    pub both: bool,
+    pub chord: Option<Shortcut>,
     pub focused: bool,
     pub before_dialog: Option<Settings>,
     pub pending: Option<Settings>,
     pub(crate) drag: Option<Settings>,
+}
+
+// The first item in the selector is "Choose a key".
+pub fn keys() -> impl Iterator<Item = u8> {
+    std::iter::once(0).chain(b'A'..=b'Z').chain(b'0'..=b'9').chain(0x25..=0x28).chain(0x70..=0x7b)
 }
 
 pub fn action(n: i32) -> Action {
@@ -65,19 +73,32 @@ pub fn propose(guide: &Calibration, settings: Settings, points: i32) -> Option<(
     let width = (minimum..=22).find(|&width| {
         guide.samples.iter().all(|s| {
             let (x, _) = s.start();
-            if right { x >= f32::from(100 - width) / 100.0 } else { x <= f32::from(width) / 100.0 }
+            if right {
+                x >= f32::from(100 - width) / 100.0
+            } else {
+                x <= f32::from(width) / 100.0
+            }
         })
     })?;
-    let mut distances = guide.samples.iter().map(|s| (s.travel() * 1_000_000.0).round() as i32).collect::<Vec<_>>();
+    let mut distances =
+        guide.samples.iter().map(|s| (s.travel() * 1_000_000.0).round() as i32).collect::<Vec<_>>();
     distances.sort_unstable();
-    let amount = |speed: u8| 2 * (distances[1] / [60_000, 45_000, 32_000, 24_000, 18_000][speed as usize - 1]);
+    let amount =
+        |speed: u8| 2 * (distances[1] / [60_000, 45_000, 32_000, 24_000, 18_000][speed as usize - 1]);
     let speed = (1..=5).fold(original.sensitivity, |best, v| {
-        if (amount(v) - points).abs() < (amount(best) - points).abs() { v } else { best }
+        if (amount(v) - points).abs() < (amount(best) - points).abs() {
+            v
+        } else {
+            best
+        }
     });
     let mut next = settings;
     if (width, speed) != (original.width, original.sensitivity) {
         next.linked = false;
-        tune(&mut next, right, |t| { t.width = width; t.sensitivity = speed; });
+        tune(&mut next, right, |t| {
+            t.width = width;
+            t.sensitivity = speed;
+        });
     }
     Some((next, amount(speed)))
 }
@@ -88,10 +109,14 @@ impl Editing {
     }
 
     fn change(&mut self, s: Settings) -> Result<(), String> {
-        if !s.valid() { return Err("Invalid gesture settings.".into()); }
+        if !s.valid() {
+            return Err("Invalid gesture settings.".into());
+        }
         let mut rt = self.state.lock().unwrap();
         let draft = (s != rt.view.settings).then_some(s);
-        if !rt.view.live { rt.preview_settings(draft)?; }
+        if !rt.view.live {
+            rt.preview_settings(draft)?;
+        }
         self.pending = draft;
         Ok(())
     }
@@ -99,11 +124,16 @@ impl Editing {
     fn mode(&mut self, live: bool) -> Result<(), String> {
         let _lock = self.storage.as_ref().map(|s| s.file.lock.lock().unwrap());
         session::change_mode(&self.state, live, |settings, mode| {
-            if let Some(s) = &self.storage { s.file.save(settings, mode, false) } else { Ok(()) }
+            if let Some(s) = &self.storage {
+                s.file.save(settings, mode, false)
+            } else {
+                Ok(())
+            }
         })?;
-        if !live {
+        if !live && !self.snapshot().in_guide() {
             self.state.lock().unwrap().preview_settings(self.pending)?;
         }
+        self.trial = None;
         Ok(())
     }
 
@@ -119,7 +149,9 @@ impl Editing {
     }
 
     pub fn shortcut(&mut self, shortcut: Shortcut) -> Result<(), String> {
-        if !shortcut.valid() { return Err("Use Ctrl or Alt with a supported key. Alt+F4 is reserved.".into()); }
+        if !shortcut.valid() {
+            return Err("Use Ctrl or Alt with a supported key. Alt+F4 is reserved.".into());
+        }
         let v = self.snapshot();
         let mut z = v.zones.as_ref().ok_or("The zone editor is closed.")?.options;
         match self.modal {
@@ -128,6 +160,7 @@ impl Editing {
             _ => return Err("Choose a strip first.".into()),
         }
         self.zones(&v, Some(z))?;
+        self.chord = None;
         self.modal = "";
         Ok(())
     }
@@ -138,9 +171,13 @@ impl Editing {
             self.state.lock().unwrap().refresh_levels();
         } else {
             self.state.lock().unwrap().lost_focus();
-            if self.modal.ends_with("-key") { self.modal = ""; }
+            if self.chord.take().is_some() {
+                self.modal = "";
+            }
             if let Some(previous) = self.drag.take() {
-                if let Err(error) = self.change(previous) { self.error = error; }
+                if let Err(error) = self.change(previous) {
+                    self.error = error;
+                }
             }
         }
     }
@@ -149,27 +186,40 @@ impl Editing {
         let v = self.snapshot();
         let mut s = self.pending.unwrap_or(v.settings);
         if name == "cancel" {
-            if let Some(before) = self.drag.take() { return self.change(before); }
+            if let Some(before) = self.drag.take() {
+                return self.change(before);
+            }
             match self.modal {
-                "settings" => { let old = self.before_dialog.take().unwrap_or(v.settings); self.change(old)?; }
+                "settings" => {
+                    let old = self.before_dialog.take().unwrap_or(v.settings);
+                    self.change(old)?;
+                }
                 "" if v.zones.is_some() => self.zones(&v, None)?,
                 "" if v.calibration.is_some() => self.calibrate(&v, None)?,
                 _ => {}
             }
             self.modal = "";
+            self.chord = None;
             return Ok(());
         }
         if name == "pause" {
-            if v.live { self.mode(false)?; }
-            return Ok(());
+            // Retry the remembered-mode write even if a previous pause took
+            // effect in memory but failed on disk.
+            return self.mode(false);
         }
         if name == "mode" {
-            if !self.modal.is_empty() || v.in_guide() || (n == 1 && self.pending.is_some()) { return Ok(()); }
-            if v.live != (n == 1) { self.mode(n == 1)?; }
+            if !self.modal.is_empty() || v.in_guide() || (n == 1 && self.pending.is_some()) {
+                return Ok(());
+            }
+            if v.live != (n == 1) {
+                self.mode(n == 1)?;
+            }
             return Ok(());
         }
         if name == "apply" {
-            if v.in_guide() || (v.recovery && self.modal != "settings") { return Err("Review settings first.".into()); }
+            if v.in_guide() || (v.recovery && self.modal != "settings") {
+                return Err("Review settings first.".into());
+            }
             if let Some(storage) = &self.storage {
                 session::save_settings(s, v.recovery, &storage.program, &self.state, &storage.file)?;
             } else {
@@ -177,17 +227,41 @@ impl Editing {
                 self.state.lock().unwrap().configure(s, v.live);
             }
             self.pending = None;
+            self.trial = None;
             self.modal = "";
             self.before_dialog = None;
             return Ok(());
         }
         if let Some(map) = &v.zones {
             let mut z = map.options;
-            match name {
-                "binding" if n % 10 == 7 => {
-                    self.modal = if n < 10 { "top-key" } else { "bottom-key" };
-                    return Ok(());
+            if let Some(mut key) = self.chord {
+                match name {
+                    "modifier" => { key.ctrl = n == 0; key.alt = n != 0; }
+                    "shift" => key.shift = !key.shift,
+                    "key" => key.key = keys().nth(n as usize).ok_or("Unsupported key.")?,
+                    "confirm-key" => return self.shortcut(key),
+                    "clear-key" => {
+                        if self.modal == "top-key" { z.top = binding(0); } else { z.bottom = binding(0); }
+                        self.zones(&v, Some(z))?;
+                        self.chord = None;
+                        self.modal = "";
+                        return Ok(());
+                    }
+                    _ => return Ok(()),
                 }
+                self.chord = Some(key);
+                return Ok(());
+            }
+            if name == "shortcut" || (name == "binding" && matches!(n, 7 | 17)) {
+                let top = n == 0 || n == 7;
+                self.modal = if top { "top-key" } else { "bottom-key" };
+                self.chord = Some(match if top { z.top } else { z.bottom } {
+                    Binding::Shortcut { shortcut } => shortcut,
+                    _ => Shortcut { key: 0, ctrl: true, alt: false, shift: false },
+                });
+                return Ok(());
+            }
+            match name {
                 "binding" => match n / 10 {
                     0 => z.top = binding(n % 10),
                     1 => z.bottom = binding(n % 10),
@@ -195,10 +269,6 @@ impl Editing {
                     3 => z.lower_right = action(n % 10),
                     _ => return Err("Unknown zone.".into()),
                 },
-                "shortcut" => {
-                    self.modal = if n == 0 { "top-key" } else { "bottom-key" };
-                    return Ok(());
-                }
                 "corners" => z.corners = !z.corners,
                 "keep" => {
                     self.zones(&v, None)?;
@@ -209,55 +279,104 @@ impl Editing {
             }
             return self.zones(&v, Some(z));
         }
+        if name == "done" {
+            self.trial = None;
+            return Ok(());
+        }
+        if name == "other" && self.trial.is_some() {
+            let right = self.trial == Some(Edge::Left);
+            self.calibrate(&v, Some(if right { Edge::Right } else { Edge::Left }))?;
+            self.right = right;
+            self.points = 10;
+            return Ok(());
+        }
         if name == "calibrate" {
             self.points = 10;
             return self.calibrate(&v, Some(if self.right { Edge::Right } else { Edge::Left }));
         }
         if let Some(c) = &v.calibration {
-            if name == "points" { self.points = n.clamp(1,50); }
-            if name != "keep" { return Ok(()); }
+            if name == "points" {
+                self.points = n;
+            }
+            if name != "keep" {
+                return Ok(());
+            }
             let (next, _) = propose(c, s, self.points).ok_or("Finish all three swipes first.")?;
             self.calibrate(&v, None)?;
-            return self.change(next);
+            self.change(next)?;
+            self.both = self.trial.is_some_and(|side| side != c.side);
+            self.trial = Some(c.side);
+            return Ok(());
         }
         match name {
-            "side" => { self.right = n == 1; return Ok(()); }
-            "drag" => { self.right = n == 1; self.drag = Some(s); return Ok(()); }
-            "release" => { self.drag = None; return Ok(()); }
+            "side" => {
+                self.right = n == 1;
+                return Ok(());
+            }
+            "drag" => {
+                self.right = n == 1;
+                self.drag = Some(s);
+                return Ok(());
+            }
+            "release" => {
+                self.drag = None;
+                return Ok(());
+            }
             "undo-drag" => {
-                if let Some(previous) = self.drag.take() { return self.change(previous); }
+                if let Some(previous) = self.drag.take() {
+                    return self.change(previous);
+                }
                 return Ok(());
             }
             "move" if self.drag.is_none() => return Ok(()),
-            "settings" => { self.before_dialog = self.pending; self.modal = "settings"; return Ok(()); }
-            "help" => { self.modal = "help"; return Ok(()); }
-            "assign" => { self.modal = if n == 1 { "assign-right" } else { "assign-left" }; return Ok(()); }
+            "settings" => {
+                self.before_dialog = self.pending;
+                self.modal = "settings";
+                return Ok(());
+            }
+            "help" => {
+                self.modal = "help";
+                return Ok(());
+            }
+            "assign" => {
+                self.modal = if n == 1 { "assign-right" } else { "assign-left" };
+                return Ok(());
+            }
             "action" => {
                 self.right = self.modal == "assign-right";
                 self.modal = "";
-                let a = [Action::Volume, Action::Brightness, Action::Off][n.clamp(0,2) as usize];
+                let a = [Action::Volume, Action::Brightness, Action::Off][n.clamp(0, 2) as usize];
                 tune(&mut s, self.right, |t| t.action = a);
             }
             "zones" => return self.zones(&v, Some(s.zones)),
             "left-width" | "right-width" | "move" | "width" => {
-                if name.ends_with("-width") { self.right = name == "right-width"; }
-                tune(&mut s, self.right, |t| t.width = n.clamp(6,22) as u8);
+                if name.ends_with("-width") {
+                    self.right = name == "right-width";
+                }
+                tune(&mut s, self.right, |t| t.width = n.clamp(6, 22) as u8);
             }
-            "speed" => tune(&mut s, self.right, |t| t.sensitivity = n.clamp(1,5) as u8),
+            "speed" => tune(&mut s, self.right, |t| t.sensitivity = n.clamp(1, 5) as u8),
             "reverse" => tune(&mut s, self.right, |t| t.reverse = !t.reverse),
-            "link" => { s.linked = !s.linked; tune(&mut s, self.right, |_| {}); }
+            "link" => {
+                s.linked = !s.linked;
+                tune(&mut s, self.right, |_| {});
+            }
             "swap" => std::mem::swap(&mut s.left.action, &mut s.right.action),
             "reset" => {
                 let mut next = s;
                 next.linked = false;
-                tune(&mut next, self.right, |t| *t = EdgeSettings {action:t.action, ..Settings::default().left});
-                if (next.left, next.right) != (s.left, s.right) { s = next; }
+                tune(&mut next, self.right, |t| {
+                    *t = EdgeSettings { action: t.action, ..Settings::default().left }
+                });
+                if (next.left, next.right) != (s.left, s.right) {
+                    s = next;
+                }
             }
             "defaults" => s = Settings::default(),
             "discard" => s = v.settings,
             "indicator" => s.indicator = !s.indicator,
             "hold" => s.hold = !s.hold,
-            "typing" => s.typing_ms = n.clamp(0,1500) as u16,
+            "typing" => s.typing_ms = n.clamp(0, 1500) as u16,
             "remember" => s.remember_live = !s.remember_live,
             "startup" => s.startup = !s.startup,
             "reset-hold" => s.cursor = Default::default(),
@@ -265,13 +384,14 @@ impl Editing {
             _ => {
                 let side = if name.starts_with("l-") { &mut s.cursor.left } else { &mut s.cursor.right };
                 match name {
-                    "l-distance" | "r-distance" => side.travel = n.clamp(0,20) as u8,
-                    "l-delay" | "r-delay" => side.delay_ms = n.clamp(0,500) as u16,
+                    "l-distance" | "r-distance" => side.travel = n.clamp(0, 20) as u8,
+                    "l-delay" | "r-delay" => side.delay_ms = n.clamp(0, 500) as u16,
                     "l-hold" | "r-hold" => side.enabled = !side.enabled,
                     _ => return Err(format!("Unknown control {name}")),
                 }
             }
         }
+        self.trial = None;
         self.change(s)
     }
 }
