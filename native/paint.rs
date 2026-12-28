@@ -4,9 +4,38 @@ use crate::{AppWindow, Desk};
 use image::{imageops, RgbaImage};
 use resvg::{tiny_skia, usvg};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
+use std::cell::RefCell;
 
-fn wave(tree: &usvg::Tree, width: i32, height: i32, left: f32, right: f32) -> SharedPixelBuffer<Rgba8Pixel> {
-    let (width, height) = (width.clamp(1, 2600) as u32, height.clamp(1, 1600) as u32);
+// Keep one supersampled source per window. Large displays fall back to
+// the original vector path instead of retaining more than 5 MiB.
+#[derive(Default)]
+struct WaveCache(Option<tiny_skia::Pixmap>);
+
+impl WaveCache {
+    fn frame(&mut self, tree: &usvg::Tree, width: u32, height: u32) -> Option<&tiny_skia::Pixmap> {
+        let (w, h) = ((width * 3).div_ceil(2), (height * 3).div_ceil(2));
+        if self.0.as_ref().is_none_or(|p| (p.width(), p.height()) != (w, h)) {
+            self.0 = None;
+            if w * h > 1_310_720 {
+                return None;
+            }
+            let mut source = tiny_skia::Pixmap::new(w, h)?;
+            let scale = tiny_skia::Transform::from_scale(w as f32 / 400.0, h as f32 / 220.0);
+            resvg::render(tree, scale, &mut source.as_mut());
+            self.0 = Some(source);
+        }
+        self.0.as_ref()
+    }
+}
+
+fn wave(
+    tree: &usvg::Tree,
+    width: u32,
+    height: u32,
+    left: f32,
+    right: f32,
+    source: Option<&tiny_skia::Pixmap>,
+) -> SharedPixelBuffer<Rgba8Pixel> {
     let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
     let mut target = tiny_skia::PixmapMut::from_bytes(buffer.make_mut_bytes(), width, height).unwrap();
     let (sx, sy) = (width as f32 / 400.0, height as f32 / 220.0);
@@ -21,14 +50,30 @@ fn wave(tree: &usvg::Tree, width: i32, height: i32, left: f32, right: f32) -> Sh
         sx * (200.0 * (1.0 - cos) + 110.0 * sin),
         sy * (110.0 * (1.0 - cos) - 200.0 * sin + shift),
     );
-    resvg::render(tree, matrix, &mut target);
+    if let Some(source) = source {
+        let paint = tiny_skia::PixmapPaint {
+            quality: tiny_skia::FilterQuality::Bilinear,
+            ..Default::default()
+        };
+        let matrix = matrix.pre_scale(400.0 / source.width() as f32, 220.0 / source.height() as f32);
+        target.draw_pixmap(0, 0, source.as_ref(), &paint, matrix, None);
+    } else {
+        resvg::render(tree, matrix, &mut target);
+    }
     buffer
 }
 
 pub fn install(ui: &AppWindow) {
     let source = usvg::Tree::from_data(include_bytes!("ui/wave.svg"), &usvg::Options::default())
         .expect("embedded waveform");
-    ui.global::<Desk>().on_wave(move |w, h, l, r| Image::from_rgba8_premultiplied(wave(&source, w, h, l, r)));
+    let cache = RefCell::new(WaveCache::default());
+    ui.global::<Desk>().on_wave(move |w, h, l, r, moving| {
+        let (w, h) = (w.clamp(1, 2600) as u32, h.clamp(1, 1600) as u32);
+        let mut cache = cache.borrow_mut();
+        // Always finish on the exact SVG, including reduced-motion updates.
+        let frame = if moving { cache.frame(&source, w, h) } else { None };
+        Image::from_rgba8_premultiplied(wave(&source, w, h, l, r, frame))
+    });
 }
 
 // Capture only our own Slint surface, once when opening a dialog. Keep a
@@ -64,10 +109,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn moving_contours_match_vector_positions_after_resize() {
+        let tree = usvg::Tree::from_data(include_bytes!("ui/wave.svg"), &usvg::Options::default()).unwrap();
+        let mut cache = WaveCache::default();
+        for (w, h) in [(381, 269), (257, 161), (400, 220)] {
+            for (l, r) in [(-50.0, 50.0), (45.0, -45.0), (50.0, 50.0)] {
+                let source = cache.frame(&tree, w, h).unwrap();
+                let exact = wave(&tree, w, h, l, r, None);
+                let moving = wave(&tree, w, h, l, r, Some(source));
+                let error: u64 = exact
+                    .as_slice()
+                    .iter()
+                    .zip(moving.as_slice())
+                    .map(|(a, b)| u64::from(a.a.abs_diff(b.a)))
+                    .sum();
+                let ink: u64 = exact.as_slice().iter().map(|a| u64::from(a.a)).sum();
+                assert!(ink > 0 && error * 2 < ink, "{w}x{h}, {l}/{r}: {error} of {ink}");
+            }
+        }
+        assert!(cache.frame(&tree, 2600, 1600).is_none());
+        assert!(cache.0.is_none());
+    }
+
+    #[test]
     fn the_two_ends_tilt_in_opposite_directions() {
         let tree = usvg::Tree::from_data(include_bytes!("ui/wave.svg"), &usvg::Options::default()).unwrap();
         let mass = |left, right, range: std::ops::Range<usize>| {
-            let raster = wave(&tree, 400, 220, left, right);
+            let raster = wave(&tree, 400, 220, left, right, None);
             let mut weighted = 0u64;
             let mut total = 0u64;
             for (y, row) in raster.as_slice().as_chunks::<400>().0.iter().enumerate() {

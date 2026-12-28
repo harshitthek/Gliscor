@@ -185,10 +185,28 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ContactWake;
     use crate::gesture::{
         zones::{Binding, Media, Shortcut},
         Action, Settings,
     };
+
+    #[test]
+    fn contact_wakes_once_per_transition_and_first_level() {
+        let mut wake = ContactWake::default();
+        assert!(!wake.observe(0, None, None));
+        assert!(wake.observe(1, None, Some(0)));
+        assert!(!wake.observe(1, None, Some(0)));
+        assert!(wake.observe(1, Some(0), Some(0)));
+        for value in 1..=100 {
+            assert!(!wake.observe(1, Some(value), Some(0)));
+        }
+        assert!(wake.observe(2, Some(100), Some(0)));
+        assert!(!wake.observe(2, Some(100), Some(1)));
+        assert!(wake.observe(0, None, None));
+        assert!(wake.observe(1, Some(100), Some(0)));
+        assert!(wake.observe(1, Some(100), Some(1)));
+    }
 
     #[test]
     fn linking_keeps_actions_and_swap_keeps_tuning() {

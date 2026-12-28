@@ -219,7 +219,7 @@ pub(super) fn run() {
                     _ => {}
                 })
                 .build(app)?;
-            runtime::start(state);
+            runtime::start(state, |_, _, _| {});
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

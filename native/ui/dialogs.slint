@@ -1,6 +1,22 @@
 import { ScrollView, ComboBox, CheckBox, AboutSlint } from "std-widgets.slint";
 import { Desk, Label, Keycap, Switch, Fader, Rule } from "base.slint";
 
+// Keep the standard widget underneath for focus, accessibility and popup
+// handling. Use its own appearance in high contrast.
+component PickerFace inherits Rectangle {
+    in property <string> caption;
+    in property <bool> focused;
+    visible: !Desk.contrast;
+    border-radius: 7px;
+    border-width: focused ? 2px : 1px;
+    border-color: focused ? #b43800 : #b9b9b1;
+    background: @linear-gradient(180deg,#f6f6f2,#e4e4df);
+    drop-shadow-blur: 3px; drop-shadow-offset-y: 2px; drop-shadow-color: #24241b66;
+    if !root.focused: Rectangle { y: 0px; x: 5px; width: parent.width - 10px; height: 1px; background: white; }
+    Label { x: 10px; width: parent.width - 31px; text: root.caption; font-size: 13px; }
+    Image { x: parent.width - 20px; width: 16px; height: 16px; source: @image-url("chevron.svg"); }
+}
+
 component OptionRow inherits Rectangle {
     in property <string> title;
     in property <string> note;
@@ -135,20 +151,29 @@ export component Overlay inherits Rectangle {
                 }
             }
             Label { x: 0px; y: 76px; width: 129px; height: 20px; text: "Modifier"; font-size: 14px; }
-            ComboBox {
+            modifier := ComboBox {
                 x: 0px; y: 100px; width: 129px; height: 40px; model: ["Ctrl", "Alt"];
                 accessible-label: "Modifier"; current-index: Desk.data.key-alt ? 1 : 0;
                 selected(v) => { Desk.act("modifier",self.current-index); }
             }
+            PickerFace { x: modifier.x; y: modifier.y; width: modifier.width; height: modifier.height;
+                caption: modifier.current-value; focused: modifier.has-focus; }
             Label { x: 141px; y: 76px; width: 174px; height: 20px; text: "Key"; font-size: 14px; }
-            ComboBox {
-                x: 141px; y: 100px; width: 174px; height: 40px; model: Desk.keys;
+            key-choice := ComboBox {
+                x: 141px; y: 100px; width: 183px; height: 40px; model: Desk.keys;
                 accessible-label: "Key"; current-index: Desk.data.key-index;
                 selected(v) => { Desk.act("key",self.current-index); }
             }
-            CheckBox {
-                x: 327px; y: 100px; width: parent.width - self.x; height: 40px;
+            PickerFace { x: key-choice.x; y: key-choice.y; width: key-choice.width; height: key-choice.height;
+                caption: key-choice.current-value; focused: key-choice.has-focus; }
+            shift := CheckBox {
+                x: 336px; y: 100px; width: parent.width - self.x; height: 40px;
                 text: "Shift"; checked: Desk.data.key-shift; toggled => { Desk.act("shift",0); }
+            }
+            if shift.checked && !Desk.contrast: Rectangle {
+                x: shift.x; y: shift.y + 11px; width: 18px; height: 18px; border-radius: 2px;
+                background: Desk.accent;
+                Label { text: "✓"; color: white; horizontal-alignment: center; font-size: 14px; font-weight: 700; }
             }
             Label {
                 x: 0px; y: 152px; height: 48px; width: parent.width; wrap: word-wrap; font-size: 14px;
@@ -195,13 +220,8 @@ export component ZoneEditor inherits Rectangle {
         changed ready => { if self.ready { combo.current-index = self.selected-index; } }
         changed selected-index => { combo.current-index = self.selected-index; }
         Label { x: 0px; y: 4px; height: 20px; text: name; font-weight: 600; }
-        Rectangle {
-            y: 28px; x: 0px; height: 38px; width: parent.width;
-            border-radius: 7px; background: @linear-gradient(180deg,#f7f7f4,#e4e4df);
-            drop-shadow-blur: 3px; drop-shadow-offset-y: 2px; drop-shadow-color: #24241b66;
-        }
         combo := ComboBox {
-            y: 28px; x: 0px; height: 38px; width: parent.width;
+            y: 28px; x: 0px; height: 36px; width: parent.width;
             accessible-label: name; enabled: root.ready;
             model: i >= 2 ? ["Unsplit","Volume","Brightness"] : parent.chord == ""
                 ? ["Off","Volume","Brightness","Tracks","Play / pause","Toggle mute","Seek 10s","Shortcut…"]
@@ -209,5 +229,7 @@ export component ZoneEditor inherits Rectangle {
             current-index: parent.selected-index;
             selected(v) => { Desk.act("binding", i * 10 + min(7,self.current-index)); }
         }
+        PickerFace { x: combo.x; y: combo.y; width: combo.width; height: combo.height;
+            caption: combo.current-value; focused: combo.has-focus; }
     }
 }

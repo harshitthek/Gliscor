@@ -3,7 +3,7 @@ use crate::gesture::zones::{Axis, Binding, Command, Media, Segment, Shortcut, St
 use crate::gesture::{Action, Edge};
 use crate::runtime::Snapshot;
 use crate::{AppWindow, Desk, Dot, EdgeView, Editor, StripView};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 fn action_name(a: Action) -> SharedString {
     match a {
@@ -143,11 +143,16 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
             Action::Brightness => v.brightness,
             Action::Off => None,
         };
+        let level = level.unwrap_or(if v.reading && active.action != Action::Off { -2 } else { -1 });
+        if right {
+            desk.set_right_level(level);
+        } else {
+            desk.set_left_level(level);
+        }
         EdgeView {
             width_pct: tuning.width.into(),
             action: action_name(tuning.action),
             applied: action_name(active.action),
-            level: level.unwrap_or(if v.reading && active.action != Action::Off { -2 } else { -1 }),
             reversed: tuning.reverse,
             muted: active.action == Action::Volume && v.muted,
             engaged: v.edge == Some(if right { Edge::Right } else { Edge::Left }),
@@ -197,7 +202,11 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         ..Default::default()
     };
     data.zone_change = zones != s.zones;
-    desk.set_strips(v.zones.as_ref().map(|map| strip_views(map, &mut data)).unwrap_or_default());
+    if let Some(map) = &v.zones {
+        desk.set_strips(strip_views(map, &mut data));
+    } else if desk.get_strips().row_count() != 0 {
+        desk.set_strips(ModelRc::default());
+    }
     if let Some(key) = editing.chord {
         data.key_index = keys().position(|k| k == key.key).unwrap_or(0) as i32;
         data.key_alt = key.alt;
@@ -230,7 +239,7 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
     let mut note = if v.live {
         "Swipes adjust Windows, even when minimized."
     } else if v.zones.is_some() {
-        "Keep zones to preview your draft. Cancel or Esc discards these edits."
+        "Keep zones to preview your draft. Done or Esc discards these edits."
     } else if editing.pending.is_some() {
         "Apply changes to save your settings."
     } else {
@@ -292,10 +301,19 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         _ => "Lift all fingers".into(),
     });
     desk.set_zone_note(v.zones.as_ref().or(v.layout.as_ref()).map(zone_message).unwrap_or_default().into());
-    desk.set_starts(dots(starts));
-    desk.set_contacts(dots(
-        v.touches.iter().map(|p| Dot { x: p.x, y: p.y, number: SharedString::default() }).collect(),
-    ));
+    if !starts.is_empty() || desk.get_starts().row_count() != 0 {
+        desk.set_starts(dots(starts));
+    }
+    // Reuse the contact repeater across motion reports from the same swipe.
+    let contacts = desk.get_contacts();
+    let points = v.touches.iter().map(|p| Dot { x: p.x, y: p.y, number: SharedString::default() });
+    if contacts.row_count() == v.touches.len() {
+        for (row, point) in points.enumerate() {
+            contacts.set_row_data(row, point);
+        }
+    } else {
+        desk.set_contacts(dots(points.collect()));
+    }
     desk.set_data(data);
     desk.set_status(v.status.into());
     desk.set_error(if editing.error.is_empty() {

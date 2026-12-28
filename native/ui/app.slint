@@ -25,7 +25,7 @@ component Toolbar inherits Rectangle {
     Image { x: 0px; width: 44px; height: 44px; source: @image-url("../../frontend/mark.svg"); }
     Label {
         x: 52px; width: 102px; font-weight: 750; font-size: 31px; font-family: "Segoe UI Variable Display";
-        letter-spacing: -1.55px; text: "Gliscor";
+        letter-spacing: -1.2px; text: "Gliscor";
     }
     Rectangle { x: 164px; height: 17px; width: 1px; background: Desk.line; }
     Rectangle {
@@ -142,10 +142,10 @@ component Guide inherits Rectangle {
             Label { y: 25px; height: 24px; text: "Use your usual reach. Cancel to return to manual tuning."; color: Desk.sub; }
         }
     }
-    Keycap { x: parent.width - (root.zones && !Desk.data.zone-change ? 72px : 206px); y: 12px; width: 65px; height: 34px;
+    Keycap { x: parent.width - (root.zones ? (Desk.data.zone-change ? 150px : 68px) : 206px); y: 12px; width: root.zones && Desk.data.zone-change ? 50px : 65px; height: 34px;
         enabled: Desk.data.modal == ""; label: root.zones ? "Done" : "Cancel"; chosen: root.zones && !Desk.data.zone-change;
         clicked => { Desk.act("cancel",0); } }
-    Keycap { x: parent.width - 130px; y: 12px; width: 130px; height: 34px;
+    Keycap { x: parent.width - self.width; y: 12px; width: root.zones ? 94px : 130px; height: 34px;
         visible: root.zones ? Desk.data.zone-change : Desk.data.count == 3;
         enabled: Desk.data.modal == "" && (root.zones || (Desk.data.points >= 1 && Desk.data.points <= 50)); label: root.zones ? "Keep zones" : "Try in Preview"; chosen: true; clicked => { Desk.act("keep",0); } }
 }
@@ -188,13 +188,14 @@ component Footer inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
+    callback sample(bool);
     public function focus-settings() { header.focus-settings(); }
     title: "Gliscor";
     icon: @image-url("../../frontend/mark.svg");
     preferred-width: 920px; preferred-height: 630px;
     min-width: 640px; min-height: 490px;
     default-font-family: "Segoe UI";
-    background: Desk.contrast ? #fff : @linear-gradient(165deg,#f2f2ed,#e6e6e1,#dcdcd6);
+    background: Desk.contrast ? #fff : @linear-gradient(174deg,#efefea,#e6e6e1,#deded8);
     changed width => { Desk.compact = self.width <= 780px; }
     changed height => { Desk.short = self.height < 610px; }
     shell := Rectangle {

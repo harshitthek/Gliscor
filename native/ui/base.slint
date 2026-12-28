@@ -2,7 +2,6 @@ export struct EdgeView {
     width-pct: int,
     action: string,
     applied: string,
-    level: int,
     reversed: bool,
     muted: bool,
     engaged: bool,
@@ -66,6 +65,8 @@ export struct Dot { x: float, y: float, number: string }
 
 export global Desk {
     in-out property <Editor> data;
+    in-out property <int> left-level;
+    in-out property <int> right-level;
     in-out property <[Dot]> contacts;
     in-out property <[string]> keys;
     in-out property <[Dot]> starts;
@@ -76,7 +77,7 @@ export global Desk {
     in-out property <string> hold-note;
     in-out property <string> coordinates;
     in-out property <image> backdrop;
-    pure callback wave(int, int, float, float) -> image;
+    pure callback wave(int, int, float, float, bool) -> image;
     in-out property <string> zone-note;
     in-out property <string> notices;
     in-out property <bool> contrast;
@@ -130,14 +131,15 @@ export component Keycap inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
     opacity: enabled ? 1 : 0.48;
     border-radius: round ? self.height / 2 : 6px;
-    border-width: Desk.contrast || scope.has-focus ? 2px : 0px;
-    border-color: scope.has-focus ? #b43800 : Desk.ink;
-    background: chosen ? #262724 : raised ? @linear-gradient(180deg,#f8f8f5,#e4e4df) : hit.has-hover ? #0000000d : transparent;
+    border-width: Desk.contrast || scope.has-focus ? 2px : raised ? 1px : 0px;
+    border-color: scope.has-focus ? #b43800 : Desk.contrast || chosen ? Desk.ink : #b9b9b1;
+    background: chosen ? #262724 : raised ? @linear-gradient(180deg,#f7f7f4,#e4e4df) : hit.has-hover ? #0000000d : transparent;
     drop-shadow-color: raised || chosen ? #24241b66 : transparent;
     drop-shadow-blur: 3px;
     drop-shadow-offset-y: 2px;
-    if root.raised && !root.round && !root.chosen : Rectangle {
-        y: 0; x: 3px; width: parent.width - 6px; height: 1px; background: white;
+    if root.raised && !root.round && !root.chosen && !scope.has-focus && !Desk.contrast : Rectangle {
+        y: 0; x: 4px; width: parent.width - 8px; height: 1px; background: white;
+        Rectangle { y: root.height - 1px; height: 1px; background: #a9aaa2; }
     }
     Label {
         x: root.show-dot ? 7px : root.indent; width: parent.width - self.x;
@@ -170,7 +172,7 @@ export component Switch inherits Rectangle {
     callback toggled;
     forward-focus: scope;
     width: 47px; height: 24px; border-radius: 13px;
-    background: value ? #ef4b0d : #bcbdb7;
+    background: value ? @linear-gradient(180deg,#dc440a,#ff5414) : @linear-gradient(180deg,#adada7,#cbcbc5);
     border-width: scope.has-focus || Desk.contrast ? 2px : 1px;
     border-color: scope.has-focus ? #9f2a00 : Desk.contrast ? #000 : #0003;
     accessible-role: checkbox;
@@ -227,7 +229,7 @@ export component Fader inherits Rectangle {
     bar := Rectangle {
         y: root.small ? 22px : root.typing ? root.height - root.knob : 28px; height: root.knob;
         Rectangle {
-            y: (parent.height - self.height) / 2; height: 5px; border-radius: 3px; background: #373934;
+            y: (parent.height - self.height) / 2; height: 5px; border-radius: 3px; background: @linear-gradient(180deg,#191a18,#54554e);
             drop-shadow-color: white; drop-shadow-offset-y: 1px;
         }
         if !root.small && !root.typing: Rectangle {

@@ -27,7 +27,16 @@ use slint::winit_030::{
     EventResult, WinitWindowAccessor,
 };
 use slint::{ComponentHandle, Timer, TimerMode};
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, WAIT_OBJECT_0},
     System::Threading::{CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject},
@@ -144,10 +153,26 @@ fn refresh(ui: &AppWindow, editing: &Editing) {
 fn dispatch(ui: &AppWindow, context: &RefCell<Editing>, name: &str, n: i32) {
     let mut editing = context.borrow_mut();
     editing.error = editing.act(name, n).err().unwrap_or_default();
-    refresh(ui, &editing);
+    drop(editing);
+    ui.invoke_sample(true);
 }
 
 fn bind_controls(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
+    let weak = ui.as_weak();
+    let state = context.clone();
+    let previous = RefCell::new(None);
+    ui.on_sample(move |force| {
+        let Some(ui) = weak.upgrade() else { return };
+        if !force && (ui.window().is_minimized() || !ui.window().is_visible()) {
+            return;
+        }
+        let editing = state.borrow();
+        let snapshot = editing.snapshot();
+        if force || previous.borrow().as_ref() != Some(&snapshot) {
+            presenter::present(&ui, &editing, &snapshot);
+            previous.replace(Some(snapshot));
+        }
+    });
     let weak = ui.as_weak();
     ui.global::<Desk>().on_act(move |name, value| {
         if let Some(ui) = weak.upgrade() {
@@ -165,9 +190,8 @@ fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
                 if *focused {
                     appearance(&ui);
                 }
-                let mut editing = context.borrow_mut();
-                editing.focus(*focused);
-                refresh(&ui, &editing);
+                context.borrow_mut().focus(*focused);
+                ui.invoke_sample(true);
             }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
@@ -182,6 +206,30 @@ fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
         }
         EventResult::Propagate
     });
+}
+
+// Present contact transitions and the first level change without waiting
+// for a poll. Subsequent motion uses the existing refresh cadence.
+#[derive(Default)]
+struct ContactWake {
+    count: usize,
+    initial: Option<(Option<i32>, Option<i32>)>,
+}
+
+impl ContactWake {
+    fn observe(&mut self, count: usize, volume: Option<i32>, brightness: Option<i32>) -> bool {
+        let levels = (volume, brightness);
+        if count != self.count {
+            self.count = count;
+            self.initial = (count == 1).then_some(levels);
+            return true;
+        }
+        if self.initial.is_some_and(|start| levels != start) {
+            self.initial = None;
+            return true;
+        }
+        false
+    }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -228,24 +276,34 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         slint::CloseRequestResponse::HideWindow
     });
     ui.show()?;
-    runtime::start(context.borrow().state.clone());
+    let mut contact = ContactWake::default();
+    let queued = Arc::new(AtomicBool::new(false));
+    let weak = ui.as_weak();
+    runtime::start(context.borrow().state.clone(), move |count, volume, brightness| {
+        if !contact.observe(count, volume, brightness) || queued.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let pending = queued.clone();
+        // Read the latest complete snapshot on the UI thread, never replay
+        // a captured frame after a lift or a switch back to Preview.
+        if weak
+            .upgrade_in_event_loop(move |ui| {
+                pending.store(false, Ordering::Release);
+                ui.invoke_sample(false);
+            })
+            .is_err()
+        {
+            queued.store(false, Ordering::Release);
+        }
+    });
     let timer = Timer::default();
     let weak = ui.as_weak();
-    let mut previous = None;
     timer.start(TimerMode::Repeated, Duration::from_millis(40), move || {
         let Some(ui) = weak.upgrade() else { return };
         if instance.as_ref().is_some_and(|i| unsafe { WaitForSingleObject(i.1, 0) == WAIT_OBJECT_0 }) {
             show(&ui);
         }
-        if ui.window().is_minimized() || !ui.window().is_visible() {
-            return;
-        }
-        let editing = context.borrow();
-        let snapshot = editing.snapshot();
-        if previous.as_ref() != Some(&snapshot) {
-            presenter::present(&ui, &editing, &snapshot);
-            previous = Some(snapshot);
-        }
+        ui.invoke_sample(false);
     });
     slint::run_event_loop()?;
     Ok(())
