@@ -1,4 +1,4 @@
-import { ScrollView, ComboBox, AboutSlint } from "std-widgets.slint";
+import { ScrollView, ComboBox, CheckBox, AboutSlint } from "std-widgets.slint";
 import { Desk, Label, Keycap, Switch, Fader, Rule } from "base.slint";
 
 component OptionRow inherits Rectangle {
@@ -113,40 +113,54 @@ export component Overlay inherits Rectangle {
         }
     }
     if root.prefs || root.help || root.record: Rectangle {
-        width: root.help ? 440px : min(root.width - 40px,Desk.compact ? 534px : 464px);
-        height: root.help ? root.height * 0.8 : root.record ? 304px :
+        width: root.help || root.record ? 440px : min(root.width - 40px,Desk.compact ? 534px : 464px);
+        height: root.help ? root.height * 0.8 : root.record ? 342px :
             min(parent.height - 22px, Desk.data.hold || Desk.data.recovery ? (Desk.short ? 520px : 580px) :
                 Desk.short && Desk.compact ? 415px : 568px);
         background: Desk.paper; border-radius: 15px;
         drop-shadow-blur: 18px; drop-shadow-offset-y: 5px; drop-shadow-color: #15151138;
         TouchArea { }
         if root.help: Image { x: 23px; y: 21px; width: 36px; height: 36px; source: @image-url("../../frontend/mark.svg"); }
-        Label { x: root.help ? 70px : 23px; y: root.help ? 18px : Desk.short ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }
-        Keycap { x: parent.width - 54px; y: 12px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
-        if !root.help: Rule { x: 23px; y: Desk.short ? 50px : 61px; width: parent.width - 46px; }
+        Label { x: root.help ? 70px : root.record ? 25px : 23px; y: root.help || root.record ? 18px : Desk.short ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }
+        if !root.record: Keycap { x: parent.width - 54px; y: 12px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
+        if root.prefs: Rule { x: 23px; y: Desk.short ? 50px : 61px; width: parent.width - 46px; }
         if root.record: Rectangle {
-            x: 23px; y: 65px; height: 230px; width: parent.width - 46px;
-            Label { y: 0px; height: 38px; text: Desk.data.key-chord; font-size: 21px; font-weight: 600;
-                accessible-role: text; accessible-live-region: polite; accessible-label: self.text; }
-            Label { x: 0px; y: 46px; width: 90px; height: 20px; text: "Modifier"; }
+            x: 25px; y: 72px; height: 246px; width: parent.width - 50px;
+            Rectangle {
+                y: 0px; height: 58px; border-radius: 10px; background: #232422;
+                Label {
+                    text: Desk.data.key-chord; font-family: "Consolas"; font-size: 22px; font-weight: 600;
+                    color: Desk.contrast ? white : #ffab78; horizontal-alignment: center;
+                    accessible-role: text; accessible-live-region: polite; accessible-label: self.text;
+                }
+            }
+            Label { x: 0px; y: 76px; width: 129px; height: 20px; text: "Modifier"; font-size: 14px; }
             ComboBox {
-                x: 0px; y: 69px; width: 90px; height: 34px; model: ["Ctrl", "Alt"];
+                x: 0px; y: 100px; width: 129px; height: 40px; model: ["Ctrl", "Alt"];
                 accessible-label: "Modifier"; current-index: Desk.data.key-alt ? 1 : 0;
                 selected(v) => { Desk.act("modifier",self.current-index); }
             }
-            Label { x: 110px; y: 46px; height: 20px; text: "Key"; }
+            Label { x: 141px; y: 76px; width: 174px; height: 20px; text: "Key"; font-size: 14px; }
             ComboBox {
-                x: 110px; y: 69px; width: parent.width - 236px; height: 34px; model: Desk.keys;
+                x: 141px; y: 100px; width: 174px; height: 40px; model: Desk.keys;
                 accessible-label: "Key"; current-index: Desk.data.key-index;
                 selected(v) => { Desk.act("key",self.current-index); }
             }
-            Switch { x: parent.width - 105px; y: 74px; name: "Shift"; value: Desk.data.key-shift; toggled => { Desk.act("shift",0); } }
-            Label { x: parent.width - 50px; y: 69px; height: 34px; text: "Shift"; }
-            Label { y: 113px; height: 57px; wrap: word-wrap;
-                text: Desk.data.key-index != 0 && !Desk.data.key-valid ? "Alt + F4 closes a window. Choose another key." : "In Live, swipe either way to send this shortcut once to the active app. Lift to repeat."; }
-            Keycap { x: 0px; y: 188px; width: 64px; height: 36px; label: "Clear"; clicked => { Desk.act("clear-key",0); } }
-            Keycap { x: parent.width - 233px; y: 188px; width: 72px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
-            Keycap { x: parent.width - 151px; y: 188px; width: 151px; height: 36px; chosen: true;
+            CheckBox {
+                x: 327px; y: 100px; width: parent.width - self.x; height: 40px;
+                text: "Shift"; checked: Desk.data.key-shift; toggled => { Desk.act("shift",0); }
+            }
+            Label {
+                x: 0px; y: 152px; height: 48px; width: parent.width; wrap: word-wrap; font-size: 14px;
+                text: Desk.error != "" ? Desk.error : Desk.data.key-index != 0 && !Desk.data.key-valid ?
+                    "Alt + F4 closes a window. Choose another key." :
+                    "In Live, swipe either way to send this shortcut once to the active app. Lift to repeat.";
+                color: Desk.error != "" ? #a52b00 : Desk.ink;
+                accessible-role: text; accessible-live-region: polite; accessible-label: self.text;
+            }
+            Keycap { x: 0px; y: 210px; width: 40px; height: 36px; label: "Clear"; clicked => { Desk.act("clear-key",0); } }
+            Keycap { x: parent.width - 212px; y: 210px; width: 64px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+            Keycap { x: parent.width - 136px; y: 210px; width: 136px; height: 36px; chosen: true;
                 label: "Preview shortcut"; enabled: Desk.data.key-valid; clicked => { Desk.act("confirm-key",0); } }
         }
         if root.help || root.prefs: ScrollView {
@@ -157,7 +171,7 @@ export component Overlay inherits Rectangle {
             if root.prefs: Preferences { x: 0px; width: parent.width - 12px; }
             if root.help: Help { x: 0px; width: parent.width - 12px; }
         }
-        if !root.help && Desk.error != "": Label { x: 23px; y: parent.height - 98px; height: 36px; width: parent.width - 46px; text: Desk.error; color: #a52b00; font-size: 12px; wrap: word-wrap; }
+        if root.prefs && Desk.error != "": Label { x: 23px; y: parent.height - 98px; height: 36px; width: parent.width - 46px; text: Desk.error; color: #a52b00; font-size: 12px; wrap: word-wrap; }
         if root.prefs: Keycap { x: parent.width - 233px; y: parent.height - 50px; width: 68px; height: 35px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
         if root.prefs: Keycap { x: parent.width - 156px; y: parent.height - 50px; width: 133px; height: 35px; label: Desk.data.recovery ? "Recover settings" : "Apply changes"; chosen: true; enabled: Desk.data.changed || Desk.data.recovery; clicked => { Desk.act("apply",0); } }
     }

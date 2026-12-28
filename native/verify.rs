@@ -82,7 +82,7 @@ fn fixture(page: &str) -> Editing {
     e
 }
 
-fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool) {
+fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, page: &str) {
     use slint::platform::{PointerEventButton, WindowEvent};
     let click = |x, y| {
         let position = slint::LogicalPosition::new(x, y);
@@ -91,6 +91,17 @@ fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool) {
         ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
         ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
     };
+    if page == "shortcut" {
+        let (x, y) = if compact { (462.0, 266.0) } else { (602.0, 336.0) };
+        for expected in ["Ctrl + Z", "Ctrl + Shift + Z"] {
+            click(x, y);
+            assert_eq!(ui.global::<Desk>().get_data().key_chord.as_str(), expected);
+        }
+        assert_eq!(editor.borrow().modal, "top-key");
+        assert!(editor.borrow().pending.is_none());
+        ui.window().dispatch_event(WindowEvent::PointerExited);
+        return;
+    }
     let (x, y) = if compact { (560.0, 32.0) } else { (818.0, 38.0) };
     click(x, y);
     assert_eq!(editor.borrow().modal, "settings");
@@ -158,8 +169,8 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(image.as_bytes()).unwrap();
-        if page == "preview" {
-            test_controls(&ui, &editor, width == 640);
+        if matches!(page, "preview" | "shortcut") {
+            test_controls(&ui, &editor, width == 640, page);
         }
         checking = false;
         index += 1;

@@ -57,6 +57,31 @@ def verify_controls(image: Image.Image) -> None:
             raise ValueError(f"Missing {name} at {image.width}")
 
 
+def verify_shortcut(image: Image.Image) -> None:
+    # The shortcut must be readable against its dark inset, even in the small window.
+    x, y = image.width // 2, image.height // 2
+    panel = image.crop((x - 175, y - 94, x + 175, y - 46))
+    if sum(v < 65 for v in panel.convert("L").tobytes()) < panel.width * panel.height * 0.8:
+        raise ValueError(f"Missing shortcut panel at {image.width}")
+    pixels = iter(panel.tobytes())
+    if (
+        sum(r > 210 and 120 < g < 200 and b < 155 for r, g, b in zip(pixels, pixels, pixels, strict=True))
+        < 50
+    ):
+        raise ValueError(f"Missing shortcut text at {image.width}")
+
+
+def verify_compact(settings: Image.Image, trial: Image.Image) -> None:
+    # The last word in the Remember Live note wraps onto a line of its own.
+    if sum(v < 155 for v in settings.crop((75, 373, 147, 390)).convert("L").tobytes()) < 20:
+        raise ValueError("Clipped Remember Live note")
+    # The calibration summary must sit above the footer, clear of the dividing line.
+    if sum(v < 155 for v in trial.crop((20, 411, 280, 430)).convert("L").tobytes()) < 50:
+        raise ValueError("Missing calibration summary")
+    if sum(v < 155 for v in trial.crop((20, 436, 620, 443)).convert("L").tobytes()) > 10:
+        raise ValueError("Calibration text overlaps the footer")
+
+
 def verify(folder: Path) -> None:
     for width, height in ((640, 490), (920, 630)):
         pictures = {}
@@ -67,6 +92,9 @@ def verify(folder: Path) -> None:
                 pictures[page] = picture.convert("RGB")
         verify_pad(pictures["preview"])
         verify_controls(pictures["preview"])
+        if width == 640:
+            verify_compact(pictures["settings"], pictures["trial"])
+        verify_shortcut(pictures["shortcut"])
         for page in PAGES[1:]:
             control = {"cursor": "settings", "shortcut": "zones", "trial": "calibration"}.get(page, "preview")
             difference = ImageChops.difference(pictures[page], pictures[control])
