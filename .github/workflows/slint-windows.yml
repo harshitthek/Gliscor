@@ -41,10 +41,8 @@ jobs:
           cache-on-failure: true
       - name: Prepare native dependency and format review
         run: |
-          if (!(Test-Path native/Cargo.lock)) {
-            cargo generate-lockfile --manifest-path native/Cargo.toml
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+          cargo metadata --manifest-path native/Cargo.toml --locked --no-deps --format-version 1 | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($source in (git ls-files 'native/*.rs' src-tauri/src/native.rs src-tauri/src/session.rs)) {
             rustfmt --edition 2021 --config skip_children=true,max_width=110,use_small_heuristics=Max $source
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -86,7 +84,7 @@ jobs:
           retention-days: 7
       - name: Run Clippy
         working-directory: native
-        run: cargo clippy --release --locked --all-targets
+        run: cargo clippy --release --locked --all-targets -- -D warnings
       - name: Assemble the isolated test build
         run: |
           New-Item -ItemType Directory -Path test-build | Out-Null

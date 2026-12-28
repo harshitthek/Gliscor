@@ -236,12 +236,19 @@ impl Editing {
             let mut z = map.options;
             if let Some(mut key) = self.chord {
                 match name {
-                    "modifier" => { key.ctrl = n == 0; key.alt = n != 0; }
+                    "modifier" => {
+                        key.ctrl = n == 0;
+                        key.alt = n != 0;
+                    }
                     "shift" => key.shift = !key.shift,
                     "key" => key.key = keys().nth(n as usize).ok_or("Unsupported key.")?,
                     "confirm-key" => return self.shortcut(key),
                     "clear-key" => {
-                        if self.modal == "top-key" { z.top = binding(0); } else { z.bottom = binding(0); }
+                        if self.modal == "top-key" {
+                            z.top = binding(0);
+                        } else {
+                            z.bottom = binding(0);
+                        }
                         self.zones(&v, Some(z))?;
                         self.chord = None;
                         self.modal = "";

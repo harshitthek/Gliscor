@@ -7,6 +7,8 @@ mod editor;
 mod input;
 mod lifecycle;
 mod output;
+#[path = "../../native/paint.rs"]
+mod paint;
 #[path = "../../native/presenter.rs"]
 mod presenter;
 mod runtime;
@@ -145,14 +147,16 @@ fn dispatch(ui: &AppWindow, context: &RefCell<Editing>, name: &str, n: i32) {
     refresh(ui, &editing);
 }
 
-fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
+fn bind_controls(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
     let weak = ui.as_weak();
-    let state = context.clone();
     ui.global::<Desk>().on_act(move |name, value| {
         if let Some(ui) = weak.upgrade() {
-            dispatch(&ui, &state, name.as_str(), value);
+            dispatch(&ui, &context, name.as_str(), value);
         }
     });
+}
+
+fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
     let weak = ui.as_weak();
     ui.window().on_winit_window_event(move |_, ev| {
         let Some(ui) = weak.upgrade() else { return EventResult::Propagate };
@@ -165,13 +169,14 @@ fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
                 editing.focus(*focused);
                 refresh(&ui, &editing);
             }
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) {
-                    if !event.repeat {
-                        dispatch(&ui, &context, "cancel", 0);
-                    }
-                    return EventResult::PreventDefault;
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && event.physical_key == PhysicalKey::Code(KeyCode::Escape) =>
+            {
+                if !event.repeat {
+                    dispatch(&ui, &context, "cancel", 0);
                 }
+                return EventResult::PreventDefault;
             }
             _ => {}
         }
@@ -190,10 +195,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let editing = if capture { Editing::default() } else { load()? };
     let context = Rc::new(RefCell::new(editing));
     let ui = AppWindow::new()?;
+    paint::install(&ui);
     ui.global::<Desk>().set_keys(presenter::key_names());
     ui.global::<Desk>().set_notices(include_str!("../../THIRD-PARTY-NOTICES.txt").into());
     appearance(&ui);
     refresh(&ui, &context.borrow());
+    bind_controls(&ui, context.clone());
     if capture {
         return verify::capture(ui, context);
     }

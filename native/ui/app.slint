@@ -21,6 +21,7 @@ export component Tray inherits SystemTrayIcon {
 }
 
 component Toolbar inherits Rectangle {
+    public function focus-settings() { preferences.focus(); }
     Image { x: 0px; width: 44px; height: 44px; source: @image-url("../../frontend/mark.svg"); }
     Label {
         x: 52px; width: 102px; font-weight: 750; font-size: 31px; font-family: "Segoe UI Variable Display";
@@ -43,7 +44,7 @@ component Toolbar inherits Rectangle {
             clicked => { Desk.act("mode",i); }
         }
     }
-    Keycap {
+    preferences := Keycap {
         x: root.width - (Desk.compact ? 75px : 80px); width: 30px; height: 30px;
         round: true; raised: true; name: "Windows settings"; enabled: Desk.editable;
         clicked => { Desk.act("settings",0); }
@@ -66,6 +67,12 @@ component Tuning inherits Rectangle {
         background: #d4d4cd; border-radius: 7px; border-color: #0002; border-width: 1px;
         for title[i] in ["Left","Right"]: Keycap {
             x: 3px + self.width * i; width: (parent.width - 6px) / 2; height: 28px;
+            indent: 18px;
+            Rectangle {
+                x: 10px; height: 12px; width: 16px; border-radius: 3px;
+                border-width: 1px; border-color: root.right == (i == 1) ? #ff7843 : #555651;
+                Rectangle { x: i == 0 ? 0px : 11px; width: 5px; background: parent.border-color; border-radius: 2px; }
+            }
             toggle: true; chosen: root.right == (i == 1); enabled: Desk.editable;
             label: title + "  " + (i == 0 ? Desk.data.left.width-pct : Desk.data.right.width-pct) + "%";
             clicked => { Desk.act("side",i); }
@@ -73,39 +80,43 @@ component Tuning inherits Rectangle {
     }
     link := Keycap {
         x: picker.width + (Desk.compact ? 6px : 15px); y: root.row-space; width: 111px; height: 34px;
+        if !Desk.data.linked: Image { x: 1px; height: 16px; width: 16px; source: @image-url("link.svg"); }
+        indent: Desk.data.linked ? 0px : 16px;
         label: Desk.data.linked ? "Unlink" : root.right ? "Link from right" : "Link from left";
         enabled: Desk.editable; clicked => { Desk.act("link",0); }
     }
     cal := Keycap {
         x: link.x + link.width; y: root.row-space; width: 81px; height: 34px;
-        label: "Calibrate"; ink: #ae3400; enabled: Desk.editable && !Desk.data.live;
+        visible: !Desk.data.live; label: "Calibrate"; ink: #ae3400; enabled: Desk.editable && !Desk.data.live;
         clicked => { Desk.act("calibrate",0); }
     }
     Keycap {
-        x: cal.x + cal.width; y: root.row-space; width: 36px; height: 34px;
-        label: "↶"; size: 19px; name: "Reset edge"; enabled: Desk.editable;
+        x: cal.x + (Desk.data.live ? 0px : cal.width); y: root.row-space; width: 36px; height: 34px;
+        Image { width: 16px; height: 16px; source: @image-url("reset.svg"); }
+        name: "Reset edge"; enabled: Desk.editable;
         clicked => { Desk.act("reset",0); }
     }
     Keycap {
         x: parent.width - self.width; y: root.row-space; width: 111px; height: 34px;
-        label: "⇄   Swap actions"; enabled: Desk.editable; clicked => { Desk.act("swap",0); }
+        Image { x: 8px; width: 16px; height: 16px; source: @image-url("swap.svg"); }
+        label: "Swap actions"; indent: 24px; enabled: Desk.editable; clicked => { Desk.act("swap",0); }
     }
     width-slider := Fader {
-        x: 0px; y: Desk.short ? 49px : 62px;
-        width: (root.width - 110px - 2 * root.gap) * 0.535; name: "Edge width";
+        x: 0px; y: Desk.short ? 51px : 65px;
+        width: (root.width - (Desk.compact ? 96px : 110px) - 2 * root.gap) * 0.535; name: "Edge width";
         value: root.right ? Desk.data.right.width-pct : Desk.data.left.width-pct;
         value-text: self.value + "%"; minimum: 6; maximum: 22; enabled: Desk.editable;
         changed-to(v) => { Desk.act("width",v); }
     }
     Fader {
-        x: width-slider.width + root.gap; width: parent.width - self.x - 110px - root.gap;
+        x: width-slider.width + root.gap; width: parent.width - self.x - (Desk.compact ? 96px : 110px) - root.gap;
         y: width-slider.y; name: "Sensitivity"; minimum: 1; maximum: 5;
         value: Desk.data.speed; enabled: Desk.editable;
         value-text: self.value == 1 ? "Slowest" : self.value == 2 ? "Slow" : self.value == 3 ? "Normal" : self.value == 4 ? "Fast" : "Fastest";
         changed-to(v) => { Desk.act("speed",v); }
     }
-    Label { x: root.width - 110px; width: 110px; y: width-slider.y; height: 20px; text: "Reverse direction"; font-size: 13px; font-weight: 600; }
-    Switch { x: root.width - 110px; y: width-slider.y + 28px; enabled: Desk.editable; name: "Reverse direction"; value: Desk.data.reverse; toggled => { Desk.act("reverse",0); } }
+    Label { x: root.width - (Desk.compact ? 96px : 110px); width: Desk.compact ? 96px : 110px; y: width-slider.y; height: 20px; text: "Reverse direction"; font-size: Desk.compact ? 12px : 13px; font-weight: 600; }
+    Switch { x: root.width - (Desk.compact ? 96px : 110px); y: width-slider.y + 28px; enabled: Desk.editable; name: "Reverse direction"; value: Desk.data.reverse; toggled => { Desk.act("reverse",0); } }
 }
 
 component Guide inherits Rectangle {
@@ -169,12 +180,15 @@ component Footer inherits Rectangle {
         if Desk.data.changed: Keycap { x: parent.width - 205px; width: 76px; height: 35px; enabled: Desk.editable;
             label: "Discard"; clicked => { Desk.act("discard",0); } }
         Keycap { x: parent.width - 122px; width: 122px; height: 35px; chosen: Desk.data.changed;
-            enabled: Desk.editable; label: Desk.data.changed ? "Apply changes" : "↶  Restore defaults";
+            if !Desk.data.changed: Image { x: 5px; width: 14px; height: 14px; source: @image-url("reset.svg"); }
+            indent: Desk.data.changed ? 0px : 20px;
+            enabled: Desk.editable; label: Desk.data.changed ? "Apply changes" : "Restore defaults";
             clicked => { Desk.act(Desk.data.changed ? "apply" : "defaults",0); } }
     }
 }
 
 export component AppWindow inherits Window {
+    public function focus-settings() { header.focus-settings(); }
     title: "Gliscor";
     icon: @image-url("../../frontend/mark.svg");
     preferred-width: 920px; preferred-height: 630px;
@@ -186,10 +200,10 @@ export component AppWindow inherits Window {
     shell := Rectangle {
         width: min(parent.width,1180px) - 2 * (Desk.compact ? 20px : clamp(parent.width * 0.04,24px,60px));
         header := Toolbar { y: 0px; height: Desk.short ? 65px : 76px; }
-        foot := Footer { height: Desk.short ? 50px : 60px; y: parent.height - self.height; }
+        foot := Footer { height: Desk.short ? 51px : 60px; y: parent.height - self.height; }
         controls := Rectangle {
             y: foot.y - self.height;
-            height: Desk.data.guide == "zones" ? 133px : Desk.data.guide == "calibrate" || Desk.data.trial != "" ? 120px : Desk.short ? 110px : 140px;
+            height: Desk.data.guide == "zones" ? 133px : Desk.data.guide == "calibrate" || Desk.data.trial != "" ? (Desk.short ? 104px : 120px) : Desk.short ? 119px : 140px;
             Rule { y: 0px; }
             if Desk.data.guide == "" && Desk.data.trial == "": Tuning { }
             if Desk.data.guide == "" && Desk.data.trial != "": Trial { }

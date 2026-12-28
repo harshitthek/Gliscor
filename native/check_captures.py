@@ -17,6 +17,8 @@ PAGES = (
     "help",
     "trial",
     "shortcut",
+    "contact",
+    "multitouch",
 )
 
 
@@ -42,6 +44,19 @@ def verify_pad(image: Image.Image) -> None:
             raise ValueError(f"Clipped or blank background at {point}")
 
 
+def verify_controls(image: Image.Image) -> None:
+    # These regions cover the reset icon and the right-aligned width readout.
+    # A missing symbol or a centered value otherwise passes whole-screen tests.
+    boxes = (
+        ((408, 335, 441, 361), (230, 373, 269, 393))
+        if image.width == 640
+        else ((464, 450, 489, 474), (350, 494, 384, 514))
+    )
+    for name, box in zip(("edge reset", "width readout"), boxes, strict=True):
+        if sum(v < 155 for v in image.crop(box).convert("L").tobytes()) < 9:
+            raise ValueError(f"Missing {name} at {image.width}")
+
+
 def verify(folder: Path) -> None:
     for width, height in ((640, 490), (920, 630)):
         pictures = {}
@@ -51,6 +66,7 @@ def verify(folder: Path) -> None:
                     raise ValueError(f"Unexpected {page} size {picture.size}")
                 pictures[page] = picture.convert("RGB")
         verify_pad(pictures["preview"])
+        verify_controls(pictures["preview"])
         for page in PAGES[1:]:
             control = {"cursor": "settings", "shortcut": "zones", "trial": "calibration"}.get(page, "preview")
             difference = ImageChops.difference(pictures[page], pictures[control])

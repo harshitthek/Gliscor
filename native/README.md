@@ -20,7 +20,7 @@ cargo test --release --locked
 python -B check_captures.py captures
 ```
 
-The visual test runs without the HID reader, tray, startup registration, device writes or settings I/O. It writes eleven pairs of images in `captures`. Compare them with the Tauri reference screens at the same display scale. The shared engine has independent regression tests. A passing image check alone cannot establish parity in screen reader behavior, physical input, swipe latency or memory use.
+The visual test runs without the HID reader, tray, startup registration, device writes or settings I/O. It clicks the settings and edge selectors inside Slint, focuses a control in high contrast and writes thirteen pairs of images in `captures`. Compare them with the Tauri reference screens at the same display scale. The shared engine has independent regression tests. A passing image check alone cannot establish parity in screen reader behavior, physical input, swipe latency or memory use.
 
 Repeat the [seven workloads](https://github.com/harshitthek/Gliscor/tree/6a6a3405db0f39b4681e8f406ad64d517e897b44/benchmarks/native-ui) four times each on the same laptop. Alternate the two builds and include all WebView2 children in Tauri measurements. Record the monitor scale, power mode, release revision and process tree. Report private working set before, during and after swipes and while minimized, idle and active CPU, time to first usable window and indicator latency separately. Report accessibility and physical-device findings under #38.
 

@@ -1490,7 +1490,9 @@ version = "0.2.0"
 dependencies = [
  "auto-launch",
  "gliscor",
+ "image",
  "png",
+ "resvg",
  "serde",
  "serde_json",
  "slint",

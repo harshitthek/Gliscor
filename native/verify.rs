@@ -57,6 +57,14 @@ fn fixture(page: &str) -> Editing {
             stroke(&e, 0.05);
             assert_eq!(e.snapshot().volume, Some(80));
         }
+        "contact" | "multitouch" => {
+            let mut state = e.state.lock().unwrap();
+            let mut touches = vec![Touch { id: 1, x: 0.05, y: 0.37 }];
+            if page == "multitouch" {
+                touches.push(Touch { id: 2, x: 0.48, y: 0.69 });
+            }
+            state.receive(Ok(Frame { touches, blocked: false }), Instant::now());
+        }
         "live" => {
             e.act("mode", 1).unwrap();
             let mut state = e.state.lock().unwrap();
@@ -74,9 +82,45 @@ fn fixture(page: &str) -> Editing {
     e
 }
 
+fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let click = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    let (x, y) = if compact { (560.0, 32.0) } else { (818.0, 38.0) };
+    click(x, y);
+    assert_eq!(editor.borrow().modal, "settings");
+    click(10.0, 10.0);
+    assert!(editor.borrow().modal.is_empty());
+    let y = if compact { 347.0 } else { 462.0 };
+    click(if compact { 170.0 } else { 195.0 }, y);
+    assert!(editor.borrow().right);
+    click(84.0, y);
+    assert!(!editor.borrow().right);
+    assert!(editor.borrow().pending.is_none());
+    ui.window().dispatch_event(WindowEvent::PointerExited);
+}
+
 pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dyn std::error::Error>> {
-    let pages =
-        ["preview", "swipe", "calibration", "zones", "settings", "cursor", "live", "contrast", "help", "trial", "shortcut"];
+    let pages = [
+        "preview",
+        "swipe",
+        "calibration",
+        "zones",
+        "settings",
+        "cursor",
+        "live",
+        "contrast",
+        "help",
+        "trial",
+        "shortcut",
+        "contact",
+        "multitouch",
+    ];
     std::fs::create_dir_all("captures")?;
     ui.show()?;
     ui.global::<Desk>().set_still(true);
@@ -91,10 +135,17 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         if !checking {
             ui.window().set_size(LogicalSize::new(width as f32, height as f32));
             ui.global::<Desk>().set_contrast(page == "contrast");
+            if matches!(page, "settings" | "cursor" | "help" | "shortcut") {
+                let background = fixture(if page == "shortcut" { "zones" } else { "preview" });
+                refresh(&ui, &background);
+            }
             *editor.borrow_mut() = fixture(page);
             refresh(&ui, &editor.borrow());
             checking = true;
             return;
+        }
+        if page == "contrast" {
+            ui.invoke_focus_settings();
         }
         let image = ui.window().take_snapshot().unwrap();
         assert_eq!((image.width(), image.height()), (width, height));
@@ -103,6 +154,9 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(image.as_bytes()).unwrap();
+        if page == "preview" {
+            test_controls(&ui, &editor, width == 640);
+        }
         checking = false;
         index += 1;
         if index == pages.len() * 2 {

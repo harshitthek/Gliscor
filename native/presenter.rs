@@ -92,8 +92,15 @@ fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
             Strip::Right => 3,
         };
         strips.push(StripView {
-            x: r.x.into(), y: r.y.into(), w: r.width.into(), h: r.height.into(),
-            horizontal: across, off, active: map.active == Some(i), caption: caption.into(), slot,
+            x: r.x.into(),
+            y: r.y.into(),
+            w: r.width.into(),
+            h: r.height.into(),
+            horizontal: across,
+            off,
+            active: map.active == Some(i),
+            caption: caption.into(),
+            slot,
             audio: action == Binding::Level(Action::Volume),
         });
     }
@@ -106,7 +113,8 @@ fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
         "Swipe 16% of the pad width per track."
     } else {
         "Swipe along a strip."
-    }.into();
+    }
+    .into();
     ModelRc::new(VecModel::from(strips))
 }
 
@@ -119,6 +127,7 @@ fn dots(values: Vec<Dot>) -> ModelRc<Dot> {
 }
 
 pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
+    crate::paint::backdrop(ui, editing.modal);
     let desk = ui.global::<Desk>();
     let s = editing.pending.unwrap_or(v.settings);
     let applied = if v.live { v.settings } else { s };
@@ -164,6 +173,8 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         speed: current.sensitivity.into(),
         reverse: current.reverse,
         hold: s.hold,
+        hold_available: v.hold_available,
+        hold_changed: !s.cursor.is_default(),
         horizontal: s.cursor.horizontal,
         indicator: s.indicator,
         typing: s.typing_ms.into(),
@@ -199,12 +210,18 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         data.trial = if right { "right" } else { "left" }.into();
         data.other = !editing.both && (if right { s.left } else { s.right }).action != Action::Off;
         let mut labels = Vec::new();
-        for (name, before, after, selected) in [
-            ("Left", v.settings.left, s.left, !right), ("Right", v.settings.right, s.right, right),
-        ] {
+        for (name, before, after, selected) in
+            [("Left", v.settings.left, s.left, !right), ("Right", v.settings.right, s.right, right)]
+        {
             if editing.both || selected {
-                labels.push(format!("{} {}% {} → {}% {}", name, before.width, SPEEDS[before.sensitivity as usize - 1],
-                    after.width, SPEEDS[after.sensitivity as usize - 1]));
+                labels.push(format!(
+                    "{} {}% {} → {}% {}",
+                    name,
+                    before.width,
+                    SPEEDS[before.sensitivity as usize - 1],
+                    after.width,
+                    SPEEDS[after.sensitivity as usize - 1]
+                ));
             }
         }
         data.summary = labels.join("      ").into();
@@ -233,13 +250,24 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
                 let mut distances = c.samples.iter().map(|sample| sample.travel()).collect::<Vec<_>>();
                 distances.sort_unstable_by(f32::total_cmp);
                 let suffix = if actual == editing.points { "" } else { " (closest speed)" };
-                data.detail = format!("{}% median travel · {actual} points per swipe{suffix}",
-                    (distances[1] * 100.0).round()).into();
-                format!("{}% → {}% wide · {} → {}", current.width, edge.width, SPEEDS[current.sensitivity as usize - 1],
-                    SPEEDS[edge.sensitivity as usize - 1])
+                data.detail = format!(
+                    "{}% median travel · {actual} points per swipe{suffix}",
+                    (distances[1] * 100.0).round()
+                )
+                .into();
+                format!(
+                    "{}% → {}% wide · {} → {}",
+                    current.width,
+                    edge.width,
+                    SPEEDS[current.sensitivity as usize - 1],
+                    SPEEDS[edge.sensitivity as usize - 1]
+                )
             }
             None if data.count == 3 => "Enter a whole number from 1 to 50.".into(),
-            None => c.message.unwrap_or("Start in the orange strip. Swipe up or down with one finger, then lift.").to_owned(),
+            None => c
+                .message
+                .unwrap_or("Start in the orange strip. Swipe up or down with one finger, then lift.")
+                .to_owned(),
         }
         .into();
     }
@@ -249,7 +277,7 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         "Pointer hold unavailable"
     } else if v.hold_ready {
         if v.live {
-            "Holding pointer"
+            "Pointer held"
         } else {
             "Would hold pointer"
         }
@@ -257,6 +285,12 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         ""
     };
     desk.set_hold_note(hold.into());
+    desk.set_coordinates(match v.touches.as_slice() {
+        [] => SharedString::default(),
+        [_] if v.hold_ready => hold.into(),
+        [point] => format!("X {:.1}%    Y {:.1}%", point.x * 100.0, point.y * 100.0).into(),
+        _ => "Lift all fingers".into(),
+    });
     desk.set_zone_note(v.zones.as_ref().or(v.layout.as_ref()).map(zone_message).unwrap_or_default().into());
     desk.set_starts(dots(starts));
     desk.set_contacts(dots(
