@@ -1,0 +1,101 @@
+name: Slint Windows comparison
+
+on:
+  push:
+    branches: [feat/slint-desktop-59]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    uses: ./.github/workflows/windows.yml
+    with:
+      checks: '{"windows":true,"ipc":false}'
+
+  native:
+    name: Windows Slint app and visual checks
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      SLINT_BACKEND: winit-software
+      SLINT_SCALE_FACTOR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Generate the same icon as the Windows build
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run tauri -- icon frontend/mark.svg
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: native
+          key: windows-slint
+          cache-on-failure: true
+      - name: Prepare native dependency and format review
+        run: |
+          if (!(Test-Path native/Cargo.lock)) {
+            cargo generate-lockfile --manifest-path native/Cargo.toml
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($source in (git ls-files 'native/*.rs' src-tauri/src/native.rs src-tauri/src/session.rs)) {
+            rustfmt --edition 2021 --config skip_children=true,max_width=110,use_small_heuristics=Max $source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          git diff --output=native-format.patch -- '*.rs'
+          git restore --worktree -- '*.rs'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Slint-review
+          path: |
+            native/Cargo.lock
+            native-format.patch
+          retention-days: 7
+      - name: Compile without WebView2
+        working-directory: native
+        run: |
+          $tree = cargo tree --locked --edges normal --prefix none
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($tree -match '^(tauri|wry|webview2-com) v') { throw 'Unexpected WebView dependency' }
+          cargo build --release --locked
+      - name: Run controller and Windows regression tests
+        working-directory: native
+        run: cargo test --release --locked
+      - name: Capture the Slint window without device access
+        timeout-minutes: 3
+        working-directory: native
+        run: |
+          & ./target/release/gliscor-slint.exe --verify-ui | Out-Host
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install --disable-pip-version-check --only-binary=:all: pillow==12.0.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B check_captures.py captures
+      - name: Archive comparison screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Slint-screens
+          path: native/captures/*.png
+          retention-days: 7
+      - name: Run Clippy
+        working-directory: native
+        run: cargo clippy --release --locked --all-targets
+      - name: Assemble the isolated test build
+        run: |
+          New-Item -ItemType Directory -Path test-build | Out-Null
+          Copy-Item native/target/release/gliscor-slint.exe test-build/Gliscor-Slint.exe
+          Copy-Item native/README.md, LICENSE, THIRD-PARTY-NOTICES.txt test-build/
+          (Get-FileHash test-build/Gliscor-Slint.exe -Algorithm SHA256).Hash | Set-Content test-build/SHA256.txt -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Gliscor-Slint-Windows-x64
+          path: test-build/
+          if-no-files-found: error
+          retention-days: 7

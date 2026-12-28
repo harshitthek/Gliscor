@@ -100,7 +100,7 @@ pub enum Edge {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 pub struct Touch {
     pub id: u32,
     pub x: f32,

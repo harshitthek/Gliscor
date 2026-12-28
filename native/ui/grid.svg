@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="400">
+  <defs><pattern id="grid" width="13" height="13" patternUnits="userSpaceOnUse">
+    <circle cx="6" cy="6" r=".75" fill="#eef4ef" opacity=".12"/>
+  </pattern></defs>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+</svg>

@@ -1,0 +1,179 @@
+import { Desk, Label, Rule, Keycap, Fader, Switch } from "base.slint";
+import { Side, Pad } from "pad.slint";
+import { Overlay, ZoneEditor } from "dialogs.slint";
+export { Desk, Editor, EdgeView, Dot } from "base.slint";
+
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("../../frontend/mark.svg");
+    tooltip: "Gliscor";
+    title: "Gliscor";
+    in-out property <bool> shown <=> root.visible;
+    callback restore;
+    callback pause;
+    callback exit-app;
+    clicked => { root.restore(); }
+    Menu {
+        MenuItem { title: "Show Gliscor"; activated => { root.restore(); } }
+        MenuItem { title: "Switch to preview"; activated => { root.pause(); } }
+        MenuItem { title: "Quit Gliscor"; activated => { root.exit-app(); } }
+    }
+}
+
+component Toolbar inherits Rectangle {
+    Image { x: 0px; width: 44px; height: 44px; source: @image-url("../../frontend/mark.svg"); }
+    Label {
+        x: 52px; width: 102px; font-weight: 750; font-size: 31px; font-family: "Segoe UI Variable Display";
+        letter-spacing: -1.55px; text: "Gliscor";
+    }
+    Rectangle { x: 164px; height: 17px; width: 1px; background: Desk.line; }
+    Rectangle {
+        x: 185px; width: 7px; height: 7px; border-radius: 4px;
+        background: Desk.status == "Touchpad connected" ? #42a262 : #95958e;
+    }
+    Label { x: 201px; width: mode.x - self.x - 5px; text: Desk.status; font-size: 13px; color: Desk.sub; }
+    mode := Rectangle {
+        x: root.width - (Desk.compact ? 252px : 262px); width: 162px; height: 36px;
+        border-radius: 9px; background: #c8c9c3; border-width: 1px; border-color: #0002;
+        for option[i] in ["Preview","Live"]: Keycap {
+            x: 3px + 78px * i; width: 78px; height: 30px; label: option;
+            show-dot: i == 1 && Desk.data.live;
+            chosen: show-dot; raised: i == 0 && !Desk.data.live;
+            enabled: Desk.editable && (i == 0 || (!Desk.data.changed && !Desk.data.recovery));
+            clicked => { Desk.act("mode",i); }
+        }
+    }
+    Keycap {
+        x: root.width - (Desk.compact ? 75px : 80px); width: 30px; height: 30px;
+        round: true; raised: true; name: "Windows settings"; enabled: Desk.editable;
+        clicked => { Desk.act("settings",0); }
+        Image { width: 17px; height: 17px; source: @image-url("settings.svg"); }
+    }
+    Keycap {
+        x: root.width - 30px; width: 30px; height: 30px; label: "?"; size: 15px;
+        round: true; raised: true; name: "Using Gliscor"; enabled: Desk.editable;
+        clicked => { Desk.act("help",0); }
+    }
+    Rule { y: parent.height - 1px; }
+}
+
+component Tuning inherits Rectangle {
+    property <bool> right: Desk.data.right-active;
+    property <length> gap: Desk.compact ? 21px : 46px;
+    property <length> row: Desk.short ? 8px : 14px;
+    picker := Rectangle {
+        x: 0px; y: root.row; width: Desk.compact ? 194px : 216px; height: 34px;
+        background: #d4d4cd; border-radius: 7px; border-color: #0002; border-width: 1px;
+        for title[i] in ["Left","Right"]: Keycap {
+            x: 3px + self.width * i; width: (parent.width - 6px) / 2; height: 28px;
+            toggle: true; chosen: root.right == (i == 1); enabled: Desk.editable;
+            label: title + "  " + (i == 0 ? Desk.data.left.width-pct : Desk.data.right.width-pct) + "%";
+            clicked => { Desk.act("side",i); }
+        }
+    }
+    link := Keycap {
+        x: picker.width + (Desk.compact ? 6px : 15px); y: root.row; width: 111px; height: 34px;
+        label: Desk.data.linked ? "Unlink" : root.right ? "Link from right" : "Link from left";
+        enabled: Desk.editable; clicked => { Desk.act("link",0); }
+    }
+    cal := Keycap {
+        x: link.x + link.width; y: root.row; width: 81px; height: 34px;
+        label: "Calibrate"; ink: #ae3400; enabled: Desk.editable && !Desk.data.live;
+        clicked => { Desk.act("calibrate",0); }
+    }
+    Keycap {
+        x: cal.x + cal.width; y: root.row; width: 36px; height: 34px;
+        label: "↶"; size: 19px; name: "Reset edge"; enabled: Desk.editable;
+        clicked => { Desk.act("reset",0); }
+    }
+    Keycap {
+        x: parent.width - self.width; y: root.row; width: 111px; height: 34px;
+        label: "⇄   Swap actions"; enabled: Desk.editable; clicked => { Desk.act("swap",0); }
+    }
+    width-slider := Fader {
+        x: 0px; y: Desk.short ? 49px : 62px;
+        width: (root.width - 110px - 2 * root.gap) * 0.535; name: "Edge width";
+        value: root.right ? Desk.data.right.width-pct : Desk.data.left.width-pct;
+        value-text: value + "%"; minimum: 6; maximum: 22; enabled: Desk.editable;
+        changed-to(v) => { Desk.act("width",v); }
+    }
+    Fader {
+        x: width-slider.width + root.gap; width: parent.width - self.x - 110px - root.gap;
+        y: width-slider.y; name: "Sensitivity"; minimum: 1; maximum: 5;
+        value: Desk.data.speed; enabled: Desk.editable;
+        value-text: value == 1 ? "Slowest" : value == 2 ? "Slow" : value == 3 ? "Normal" : value == 4 ? "Fast" : "Fastest";
+        changed-to(v) => { Desk.act("speed",v); }
+    }
+    Label { x: root.width - 110px; width: 110px; y: width-slider.y; height: 20px; text: "Reverse direction"; font-size: 13px; font-weight: 600; }
+    Switch { x: root.width - 110px; y: width-slider.y + 28px; enabled: Desk.editable; name: "Reverse direction"; value: Desk.data.reverse; toggled => { Desk.act("reverse",0); } }
+}
+
+component Guide inherits Rectangle {
+    property <bool> zones: Desk.data.guide == "zones";
+    if root.zones: ZoneEditor { x: 0px; y: 0px; height: parent.height - 42px; }
+    if !root.zones: Rectangle {
+        Label { x: 0px; y: 12px; height: 32px; width: parent.width - 295px; text: (Desk.data.right-active ? "Right" : "Left") + " edge · " + Desk.data.count + " of 3 swipes"; font-weight: 700; font-size: 16px; }
+        Keycap { x: parent.width - 295px; y: 12px; width: 83px; height: 34px; label: "Start over"; clicked => { Desk.act("calibrate",0); } }
+        Fader { x: 0px; y: 53px; width: 210px; minimum: 1; maximum: 50; small: true; name: "Points per swipe"; value: Desk.data.points; value-text: "" + value;
+            changed-to(v) => { Desk.act("points",v); } }
+        Label { x: 220px; y: 50px; width: parent.width - 224px; height: 48px; text: Desk.data.proposed; wrap: word-wrap; horizontal-alignment: right; }
+    }
+    Keycap { x: parent.width - 206px; y: root.zones ? parent.height - 39px : 12px; width: 65px; height: 34px;
+        enabled: Desk.data.modal == ""; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+    Keycap { x: parent.width - 130px; y: root.zones ? parent.height - 39px : 12px; width: 130px; height: 34px;
+        enabled: Desk.data.modal == "" && (root.zones || Desk.data.count == 3); label: root.zones ? "Keep zones" : "Try in Preview"; chosen: true; clicked => { Desk.act("keep",0); } }
+}
+
+component Footer inherits Rectangle {
+    Rule { y: 0px; }
+    Label {
+        x: 0px; height: parent.height - 4px; width: Desk.data.guide != "" ? parent.width : parent.width - 208px;
+        text: Desk.error != "" ? Desk.error : Desk.note; wrap: word-wrap;
+        color: Desk.error == "" ? Desk.sub : #ae3300; font-size: 13px;
+        accessible-role: text; accessible-label: self.text; accessible-live: polite;
+    }
+    if Desk.data.recovery: Keycap { x: parent.width - 139px; width: 139px; height: 34px;
+        label: "Recover settings"; enabled: Desk.editable; clicked => { Desk.act("settings",0); } }
+    if !Desk.data.recovery && Desk.data.guide == "": Rectangle {
+        Keycap { x: parent.width - 205px; width: 76px; height: 35px; enabled: Desk.editable;
+            visible: Desk.data.changed || !Desk.data.live; label: Desk.data.changed ? "Discard" : "Try zones";
+            clicked => { Desk.act(Desk.data.changed ? "discard" : "zones",0); } }
+        Keycap { x: parent.width - 122px; width: 122px; height: 35px; chosen: Desk.data.changed;
+            enabled: Desk.editable; label: Desk.data.changed ? "Apply changes" : "↶  Restore defaults";
+            clicked => { Desk.act(Desk.data.changed ? "apply" : "defaults",0); } }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Gliscor";
+    icon: @image-url("../../frontend/mark.svg");
+    preferred-width: 920px; preferred-height: 630px;
+    min-width: 640px; min-height: 490px;
+    default-font-family: "Segoe UI";
+    background: Desk.contrast ? #fff : @linear-gradient(165deg,#f2f2ed,#e6e6e1,#dcdcd6);
+    changed width => { Desk.compact = self.width <= 780px; }
+    changed height => { Desk.short = self.height < 610px; }
+    shell := Rectangle {
+        width: min(parent.width,1180px) - 2 * (Desk.compact ? 20px : clamp(parent.width * 0.04,24px,60px));
+        header := Toolbar { y: 0px; height: Desk.short ? 65px : 76px; }
+        foot := Footer { height: Desk.short ? 50px : 60px; y: parent.height - self.height; }
+        controls := Rectangle {
+            y: foot.y - self.height;
+            height: Desk.data.guide == "zones" ? 158px : Desk.data.guide == "calibrate" ? 120px : Desk.short ? 110px : 140px;
+            Rule { y: 0px; }
+            if Desk.data.guide == "": Tuning { }
+            if Desk.data.guide != "": Guide { }
+        }
+        deck := Rectangle {
+            x: 0px; y: header.height; width: parent.width; height: controls.y - header.height;
+            property <length> gap: Desk.compact ? 17px : clamp(root.width * 0.038,20px,49px);
+            property <length> side-width: Desk.compact ? 114px : max(120px,(self.width - 2 * gap) / 5.8);
+            Side { x: 0px; width: deck.side-width; }
+            Side { x: parent.width - self.width; width: deck.side-width; right: true; }
+            Pad {
+                width: min(655px,parent.width - 2 * (deck.side-width + deck.gap));
+                height: min(parent.height - 16px, (Desk.short ? max(193px,root.height - 285px) : max(235px,root.height * 0.93 - 286px)) + 6px, max(Desk.short ? 193px : 235px,(self.width - 6px) / 1.67) + 6px);
+            }
+        }
+    }
+    if Desk.data.modal != "": Overlay { }
+}

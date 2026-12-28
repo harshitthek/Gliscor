@@ -1,0 +1,177 @@
+//! The fixture never calls load(), starts a device worker, or registers a tray icon.
+use crate::editor::Editing;
+use crate::gesture::{Frame, Touch};
+use crate::{refresh, AppWindow, Desk};
+use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
+use std::{cell::RefCell, rc::Rc, time::{Duration, Instant}};
+
+fn stroke(editor: &Editing, x: f32) {
+    let mut state = editor.state.lock().unwrap();
+    for y in [0.85, 0.6, 0.35] {
+        let frame = Frame { touches: vec![Touch { id:1, x, y }], blocked:false };
+        state.receive(Ok(frame), Instant::now());
+    }
+    state.receive(Ok(Frame::default()),Instant::now());
+}
+
+fn fixture(page: &str) -> Editing {
+    let mut e = Editing { focused:true, ..Default::default() };
+    e.state.lock().unwrap().view.status = "Touchpad connected";
+    match page {
+        "calibration" => {
+            e.act("calibrate",0).unwrap();
+            for x in [0.07,0.08,0.09] { stroke(&e,x); }
+            assert_eq!(e.snapshot().calibration.unwrap().samples.len(),3);
+        }
+        "zones" => {
+            e.act("zones",0).unwrap();
+            e.act("binding",3).unwrap();
+            e.act("binding",16).unwrap();
+            e.act("corners",0).unwrap();
+        }
+        "settings" | "cursor" => {
+            e.act("settings",0).unwrap();
+            if page == "cursor" { e.act("hold",0).unwrap(); }
+        }
+        "swipe" => { stroke(&e, 0.05); assert_eq!(e.snapshot().volume, Some(80)); }
+        "live" => {
+            e.act("mode",1).unwrap();
+            let mut state = e.state.lock().unwrap();
+            state.view.volume = Some(0);
+            state.view.brightness = Some(70);
+            state.view.muted = true;
+        }
+        "preview" | "contrast" | "help" => {
+            if page == "help" { e.act("help",0).unwrap(); }
+        }
+        _ => unreachable!(),
+    }
+    e
+}
+
+pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(),Box<dyn std::error::Error>> {
+    let pages = ["preview","swipe","calibration","zones","settings","cursor","live","contrast","help"];
+    std::fs::create_dir_all("captures")?;
+    ui.show()?;
+    ui.global::<Desk>().set_still(true);
+    let weak = ui.as_weak();
+    let timer = Timer::default();
+    let mut index = 0;
+    let mut checking = false;
+    timer.start(TimerMode::Repeated,Duration::from_millis(220),move || {
+        let ui = weak.upgrade().unwrap();
+        let page = pages[index % pages.len()];
+        let (width,height) = if index < pages.len() { (920,630) } else { (640,490) };
+        if !checking {
+            ui.window().set_size(LogicalSize::new(width as f32,height as f32));
+            ui.global::<Desk>().set_contrast(page == "contrast");
+            *editor.borrow_mut() = fixture(page);
+            refresh(&ui,&editor.borrow());
+            checking = true;
+            return;
+        }
+        let image = ui.window().take_snapshot().unwrap();
+        assert_eq!((image.width(),image.height()),(width,height));
+        let file = std::fs::File::create(format!("captures/{page}-{width}.png")).unwrap();
+        let mut encoder = png::Encoder::new(file,width,height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.write_header().unwrap().write_image_data(image.as_bytes()).unwrap();
+        checking = false;
+        index += 1;
+        if index == pages.len()*2 { slint::quit_event_loop().unwrap(); }
+    });
+    slint::run_event_loop()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gesture::{zones::{Binding,Media,Shortcut},Action,Settings};
+
+    #[test]
+    fn linking_keeps_actions_and_swap_keeps_tuning() {
+        let mut e = Editing::default();
+        e.act("width",17).unwrap();
+        e.act("link",0).unwrap();
+        e.act("speed",5).unwrap();
+        let s = e.pending.unwrap();
+        assert_eq!((s.right.width,s.right.sensitivity,s.right.action),(17,5,Action::Brightness));
+        e.act("link",0).unwrap();
+        e.act("right-width",8).unwrap();
+        e.act("swap",0).unwrap();
+        let s = e.pending.unwrap();
+        assert_eq!((s.left.width,s.right.width,s.left.action),(17,8,Action::Brightness));
+        e.act("discard",0).unwrap();
+        assert_eq!(e.snapshot().settings,Settings::default());
+        assert!(e.snapshot().preview.is_none());
+    }
+
+    #[test]
+    fn abandon_drag_and_cancel_dialog_restore_existing_draft() {
+        let mut e = fixture("preview");
+        e.act("width",16).unwrap();
+        let draft = e.pending;
+        e.act("drag",1).unwrap();
+        e.act("move",100).unwrap();
+        assert_eq!(e.pending.unwrap().right.width,22);
+        e.focus(false);
+        e.act("move",6).unwrap();
+        assert_eq!(e.pending,draft);
+        e.act("settings",0).unwrap();
+        e.act("hold",0).unwrap();
+        e.act("r-delay",500).unwrap();
+        e.act("cancel",0).unwrap();
+        assert_eq!(e.snapshot().preview,draft);
+        assert_eq!(e.pending,draft);
+    }
+
+    #[test]
+    fn zones_require_keep_and_apply_and_never_commit_on_blur() {
+        let mut e = fixture("zones");
+        e.focus(false);
+        assert!(e.snapshot().zones.is_none());
+        assert!(e.snapshot().settings.zones.is_empty());
+        let mut e = fixture("zones");
+        e.act("shortcut",1).unwrap();
+        let key = Shortcut { ctrl:true, alt:false, shift:true, key:b'Z' };
+        assert!(e.shortcut(Shortcut { alt:true,..key }).is_err());
+        e.shortcut(key).unwrap();
+        e.act("keep",0).unwrap();
+        e.act("mode",1).unwrap();
+        assert!(!e.snapshot().live);
+        assert_eq!(e.pending.unwrap().zones.top,Binding::Media(Media::Tracks));
+        e.act("apply",0).unwrap();
+        assert_eq!(e.snapshot().settings.zones.bottom, Binding::Shortcut{shortcut:key});
+        e.act("mode",1).unwrap();
+        assert!(e.snapshot().live);
+        e.act("pause",0).unwrap();
+        assert!(!e.snapshot().live);
+    }
+
+    #[test]
+    fn one_stroke_cannot_finish_calibration_and_complete_samples_stay_in_preview() {
+        let mut e = fixture("preview");
+        assert!(e.act("calibrate",0).is_ok());
+        stroke(&e,0.06);
+        assert!(e.act("keep",0).is_err());
+        stroke(&e,0.08);
+        stroke(&e,0.09);
+        e.act("keep",0).unwrap();
+        let s = e.snapshot();
+        assert_eq!(s.settings.left.width,12);
+        assert_eq!(s.preview.unwrap().left.width,9);
+        assert!(!s.live);
+    }
+
+    #[test]
+    fn pause_does_not_apply_a_live_draft() {
+        let mut e = fixture("live");
+        e.act("width",18).unwrap();
+        assert!(e.snapshot().preview.is_none());
+        e.act("pause",0).unwrap();
+        assert_eq!(e.snapshot().preview.unwrap().left.width,18);
+        assert_eq!(e.snapshot().settings.left.width,12);
+    }
+}

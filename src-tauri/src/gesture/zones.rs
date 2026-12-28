@@ -204,7 +204,7 @@ pub struct Corner {
     pub kind: CornerKind,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct ZonePreview {
     pub options: Zones,
     pub regions: Vec<Region>,

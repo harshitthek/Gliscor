@@ -1,0 +1,194 @@
+import { Desk, EdgeView, Label, Keycap } from "base.slint";
+
+export component Side inherits Rectangle {
+    in property <bool> right;
+    property <EdgeView> edge: right ? Desk.data.right : Desk.data.left;
+    property <bool> selected: right == Desk.data.right-active;
+    property <length> half: Desk.short ? 86px : 108px;
+    property <length> digits: Desk.compact ? 42px : clamp(self.width * 0.405, 42px, 70px);
+    opacity: Desk.data.guide == "calibrate" && !root.selected ? 0.55 : 1;
+    Keycap {
+        y: root.height/2 - root.half; height: 25px; width: root.width;
+        label: ""; name: root.right ? "Right edge" : "Left edge";
+        toggle: true; enabled: Desk.editable;
+        clicked => { Desk.act("side",root.right ? 1 : 0); }
+        Label { text: root.right ? "RIGHT EDGE" : "LEFT EDGE"; font-family: "Bahnschrift";
+            color: root.selected ? Desk.ink : Desk.sub; font-size: 12px; letter-spacing: 1.9px;
+            horizontal-alignment: center; }
+        if root.selected: Rectangle { y: parent.height - 2px; height: 2px; width: 18px; background: #d64510; }
+    }
+    if edge.muted: Label { text: "Muted"; font-size: 11px; y: root.height / 2 - root.half + 25px; height: 15px; }
+    if edge.applied != "Disabled": Image {
+        width: 31px; height: 31px; y: root.height / 2 - (Desk.short ? 47px : 57px);
+        source: root.edge.applied == "Brightness" ? @image-url("brightness.svg") : root.edge.muted ? @image-url("muted.svg") : @image-url("volume.svg");
+    }
+    if edge.applied == "Disabled": Label {
+        text: "⊘"; font-size: 30px; horizontal-alignment: center;
+        y: root.height / 2 - (Desk.short ? 47px : 57px); height: 31px;
+    }
+    HorizontalLayout {
+        x: 0px; width: parent.width; height: root.digits + 7px; y: root.height/2 - 22px;
+        alignment: center; spacing: 3px;
+        Label {
+            text: root.edge.level >= 0 ? "" + root.edge.level : root.edge.level == -2 ? "…" : "—";
+            font-family: "Bahnschrift"; font-size: root.digits; font-weight: 500;
+            letter-spacing: -2px; horizontal-alignment: center;
+            accessible-role: text; accessible-label: root.edge.applied + " " + self.text;
+        }
+        if root.edge.level >= 0: Label {
+            text: "%"; font-family: "Bahnschrift"; font-size: root.digits * 0.42;
+            vertical-alignment: bottom; height: root.digits * 0.86;
+        }
+    }
+    Keycap {
+        y: root.height/2 + root.half - self.height; height: 40px; width: parent.width;
+        name: (root.right ? "Right action, " : "Left action, ") + root.edge.action;
+        enabled: Desk.editable; raised: true;
+        clicked => { Desk.act("assign", root.right ? 1 : 0); }
+        Label { x: 12px; y: 0px; width: parent.width - 32px; height: parent.height; text: root.edge.action; font-weight: 600; }
+        Label { x: parent.width - 22px; width: 14px; text: "⌄"; font-size: 17px; }
+    }
+}
+
+component Rail inherits Rectangle {
+    in property <EdgeView> edge;
+    background: edge.engaged ? #ff571016 : #10111259;
+    opacity: edge.applied == "Disabled" ? 0.4 : 1;
+    for i in 2: Label {
+        y: i == 0 ? 0px : root.height * 0.87; width: parent.width; height: root.height * 0.13;
+        horizontal-alignment: center; color: #d5d5ce; font-size: 18px; font-family: "Consolas";
+        text: root.edge.applied == "Disabled" ? "" : (i == 0) != root.edge.reversed ? "+" : "−";
+    }
+    for i in 29: Rectangle {
+        width: min(24px, root.width * 0.44); height: Desk.compact || Desk.short ? 2px : 3px;
+        y: round((root.height * 0.87 - self.height - i * (root.height * 0.74 - self.height) / 28) / 1px) * 1px;
+        background: i < round(root.edge.level * 0.29) ? (Desk.contrast ? Desk.accent : #ff672b) : #494a48;
+    }
+}
+
+component Boundary inherits Rectangle {
+    in property <bool> right;
+    in property <length> span;
+    in property <int> value;
+    property <int> initial;
+    property <length> start-x;
+    property <int> sign: right ? -1 : 1;
+    callback edit(int);
+    width: 20px;
+    forward-focus: scope;
+    accessible-role: slider;
+    accessible-label: right ? "Right boundary" : "Left boundary";
+    accessible-enabled: Desk.editable;
+    accessible-value: value;
+    accessible-value-minimum: 6;
+    accessible-value-maximum: 22;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.edit(root.value + 1); }
+    accessible-action-decrement => { root.edit(root.value - 1); }
+    Rectangle { width: 1px; background: #ffffff47; }
+    Rectangle {
+        width: 11px; height: root.right == Desk.data.right-active ? 50px : 40px;
+        background: #212220; border-radius: 6px; border-width: 1px;
+        border-color: scope.has-focus ? #ff945e : #ffffff50;
+        Rectangle { width: 4px; height: parent.height - 8px; border-radius: 3px;
+            background: hit.has-hover || scope.has-focus ? white : root.right == Desk.data.right-active ? Desk.accent : #babbb4; }
+    }
+    scope := FocusScope {
+        enabled: Desk.editable;
+        key-pressed(e) => {
+            if e.text == Key.Home { root.edit(6); return accept; }
+            if e.text == Key.End { root.edit(22); return accept; }
+            if e.text == Key.LeftArrow { root.edit(root.value - root.sign); return accept; }
+            if e.text == Key.RightArrow { root.edit(root.value + root.sign); return accept; }
+            if e.text == Key.UpArrow { root.edit(root.value + 1); return accept; }
+            if e.text == Key.DownArrow { root.edit(root.value - 1); return accept; }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: Desk.editable; mouse-cursor: ew-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                scope.focus();
+                root.start-x = self.mouse-x + root.x;
+                root.initial = root.value;
+                Desk.act("drag",root.right ? 1 : 0);
+            }
+            if e.kind == PointerEventKind.up { Desk.act("release",0); }
+            if e.kind == PointerEventKind.cancel { Desk.act("undo-drag",0); }
+        }
+        moved => {
+            if self.pressed { Desk.act("move",round(root.initial + (self.mouse-x + root.x - root.start-x) / root.span * root.sign * 100)); }
+        }
+    }
+}
+
+export component Pad inherits Rectangle {
+    border-radius: 27px;
+    background: @linear-gradient(160deg,#93938b,#bcbcb6,#fafaf8);
+    drop-shadow-color: #24241b55; drop-shadow-blur: 4px; drop-shadow-offset-y: 2px;
+    pad := Rectangle {
+        x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px;
+        clip: true; border-radius: 24px; border-color: #111211; border-width: 1px;
+        background: Desk.contrast ? #000 : @linear-gradient(166deg,#373836,#242525,#191a1a);
+        property <length> left-w: self.width * Desk.data.left.width-pct / 100;
+        property <length> right-w: self.width * Desk.data.right.width-pct / 100;
+        if Desk.data.guide != "calibrate": Rectangle {
+            x: pad.left-w; width: pad.width - pad.left-w - pad.right-w; clip: true;
+            Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }
+            for i in 4: Label {
+                x: mod(i, 2) == 0 ? parent.width * 0.06 : parent.width * 0.94 - self.width;
+                y: i < 2 ? parent.height * 0.08 : parent.height * 0.92 - self.height;
+                width: 12px; height: 12px; text: "+"; color: #999a92; font-size: 15px;
+            }
+            Image {
+                source: @image-url("wave.svg"); image-fit: fill;
+                property <float> lo: Desk.data.left.level < 0 ? 0 : 50 - Desk.data.left.level;
+                property <float> ro: Desk.data.right.level < 0 ? 0 : 50 - Desk.data.right.level;
+                x: 0px; y: parent.height * (0.05 + (lo + ro) * 0.35 * 0.9 / 220);
+                width: parent.width; height: parent.height * 0.9;
+                rotation-angle: (ro - lo) * 0.09deg;
+                opacity: Desk.contacts.length > 0 ? 0.38 : 1;
+                animate y, rotation-angle, opacity { duration: Desk.still ? 0ms : 240ms; easing: ease-out; }
+            }
+        }
+        if Desk.data.guide != "calibrate": Rail { x: 0px; width: pad.left-w; edge: Desk.data.left; }
+        if Desk.data.guide != "calibrate": Rail { x: parent.width - self.width; width: pad.right-w; edge: Desk.data.right; }
+        if Desk.data.guide != "calibrate": Boundary { x: pad.left-w - 10px; span: pad.width; value: Desk.data.left.width-pct; edit(v) => { Desk.act("left-width",v); } }
+        if Desk.data.guide != "calibrate": Boundary { right: true; x: pad.width - pad.right-w - 10px; span: pad.width; value: Desk.data.right.width-pct; edit(v) => { Desk.act("right-width",v); } }
+        if Desk.data.guide == "calibrate": Rectangle {
+            Rectangle {
+                width: parent.width * Desk.data.proposed-width / 100; x: Desk.data.right-active ? parent.width - self.width : 0px;
+                background: #ff672b25; border-color: #ff672b; border-width: 1px;
+            }
+            Label { text: Desk.data.count + " / 3"; y: parent.height/2 - 45px; height: 51px; horizontal-alignment: center; font-size: 38px; color: white; }
+            Label { text: Desk.data.count == 3 ? "Swipes recorded" : "One finger"; y: parent.height/2 + 15px; height: 22px; horizontal-alignment: center; color: white; }
+            for dot in Desk.starts: Rectangle {
+                width: 24px; height: 24px; border-radius: 12px; background: #ff8646;
+                x: clamp(parent.width * dot.x - 12px,3px,parent.width - 27px);
+                y: clamp(parent.height * dot.y - 12px,3px,parent.height - 27px);
+                Label { text: dot.number; horizontal-alignment: center; }
+            }
+        }
+        if Desk.data.guide != "calibrate" && Desk.data.top > 0: Rectangle { y: 0px; height: parent.height * 0.12; background: #ff672b28; }
+        if Desk.data.guide != "calibrate" && Desk.data.bottom > 0: Rectangle { y: parent.height - self.height; height: parent.height * 0.12; background: #ff672b28; }
+        if Desk.data.lower-left > 0: Rectangle { x: 0px; height: 1px; width: pad.left-w; background: white; }
+        if Desk.data.lower-right > 0: Rectangle { x: pad.width - pad.right-w; height: 1px; width: pad.right-w; background: white; }
+        if Desk.data.corners: Rectangle {
+            for i in 4: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #ff8646;
+                x: mod(i, 2) == 0 ? 18px : parent.width - 26px; y: i < 2 ? 15px : parent.height - 23px; }
+        }
+        if Desk.zone-note != "": Rectangle {
+            width: min(parent.width - 40px,248px); height: 34px; background: #171815e6; border-radius: 7px;
+            Label { text: Desk.zone-note; color: white; horizontal-alignment: center; }
+        }
+        for dot in Desk.contacts: Rectangle {
+            x: parent.width * dot.x - 8px; y: parent.height * dot.y - 8px; width: 16px; height: 16px;
+            border-radius: 8px; background: #ff672b; border-color: white; border-width: 2px;
+        }
+        if Desk.contacts.length == 1: Label {
+            text: Desk.hold-note != "" ? Desk.hold-note : round(Desk.contacts[0].x * 100) + "%   " + round(Desk.contacts[0].y * 100) + "%";
+            y: parent.height - 34px; height: 26px; font-family: "Consolas"; color: white; horizontal-alignment: center;
+        }
+    }
+}
