@@ -7,26 +7,28 @@ export component Side inherits Rectangle {
     property <bool> mapping: Desk.data.guide == "zones";
     property <bool> selected: right == Desk.data.right-active;
     property <length> half: Desk.short ? 85px : 104px;
-    property <length> digits: Desk.compact ? 42px : clamp(self.width * 0.405, 42px, 70px);
-    if root.mapping: Label { text: root.right ? "BRIGHTNESS" : "VOLUME"; y: root.height/2 - 70px; height: 20px; horizontal-alignment: center; font-family: "Bahnschrift"; font-size: 12px; letter-spacing: 1.9px; }
+    property <bool> engaged: root.mapping ? Desk.data.zone-meter == root.edge.applied : root.edge.engaged;
+    opacity: Desk.data.guide == "calibrate" && !root.selected ? 0.55 : 1;
+    property <length> digits: Desk.compact ? 42px : clamp(self.width * 0.402, 42px, 70px);
+    if root.mapping: Label { text: root.right ? "BRIGHTNESS" : "VOLUME"; y: root.height/2 - (Desk.short ? 57px : 70px); height: 20px; horizontal-alignment: center; font-family: "Bahnschrift"; font-size: 12px; letter-spacing: 1.9px; }
     if !root.mapping: Keycap {
         y: root.height/2 - root.half; height: 25px; width: root.width;
         label: ""; name: root.right ? "Right edge" : "Left edge";
-        toggle: true; enabled: Desk.editable;
+        toggle: true; checked: root.selected; enabled: Desk.editable;
         clicked => { Desk.act("side",root.right ? 1 : 0); }
         Label { text: root.right ? "RIGHT EDGE" : "LEFT EDGE"; font-family: "Bahnschrift";
-            color: root.selected ? Desk.ink : Desk.sub; font-size: 12px; letter-spacing: 1.9px;
+            color: root.selected ? Desk.ink : Desk.sub; font-weight: 600; font-size: 12px; letter-spacing: 1.9px;
             horizontal-alignment: center; }
         if root.selected: Rectangle { y: parent.height - 2px; height: 2px; width: 18px; background: #d64510; }
     }
-    if edge.muted: Label { text: "Muted"; font-size: 11px; y: root.height / 2 - root.half + 25px; height: 15px; }
-    if edge.applied != "Disabled": Image {
-        width: 31px; height: 31px; y: root.height / 2 - (root.mapping ? 26px : Desk.short ? 47px : 55px);
-        source: root.edge.applied == "Brightness" ? @image-url("brightness.svg") : root.edge.muted ? @image-url("muted.svg") : @image-url("volume.svg");
-    }
-    if edge.applied == "Disabled": Label {
-        text: "⊘"; font-size: 30px; horizontal-alignment: center;
-        y: root.height / 2 - (Desk.short ? 47px : 57px); height: 31px;
+    if edge.muted: Label { text: "Muted"; font-family: "Bahnschrift"; letter-spacing: 0.3px; font-size: 11px; horizontal-alignment: center; y: root.height / 2 - root.half + 25px; height: 15px; }
+    Image {
+        width: root.mapping ? 30px : 31px; height: self.width;
+        y: root.height / 2 - (root.mapping ? (Desk.short ? 23px : 31px) : Desk.short ? 47px : 55px);
+        source: root.edge.applied == "Disabled" ? @image-url("disabled.svg") :
+            root.edge.applied == "Brightness" ? @image-url("brightness.svg") :
+            root.edge.muted ? @image-url("muted.svg") : @image-url("volume.svg");
+        colorize: root.engaged && !Desk.contrast ? #d64406 : Desk.ink;
     }
     HorizontalLayout {
         x: 0px; width: parent.width; height: root.digits + 7px; y: root.height/2 - (root.mapping ? -7px : Desk.short ? 13px : 18px);
@@ -34,20 +36,25 @@ export component Side inherits Rectangle {
         Label {
             text: root.level >= 0 ? "" + root.level : root.level == -2 ? "…" : "—";
             font-family: "Bahnschrift"; font-size: root.digits; font-weight: 500;
-            letter-spacing: -2px; horizontal-alignment: center;
+            letter-spacing: -2.5px; horizontal-alignment: center;
             accessible-role: text; accessible-label: root.edge.applied + " " + self.text;
         }
         if root.level >= 0: Label {
-            text: "%"; font-family: "Bahnschrift"; font-size: root.digits * 0.42;
+            text: "%"; font-family: "Bahnschrift"; font-size: root.digits * 0.42; font-weight: 500; letter-spacing: -0.7px;
             vertical-alignment: bottom; height: root.digits;
         }
     }
+    if Desk.data.live && root.edge.applied != "Disabled": Label {
+        width: 1px; height: 1px; text: ""; accessible-role: text; accessible-live-region: polite;
+        accessible-label: root.level == -2 ? (root.edge.applied == "Brightness" ? "Checking brightness." : "Checking volume.") :
+            root.edge.applied + (root.level < 0 ? " reading unavailable." : " reading ready.");
+    }
     if !root.mapping: Keycap {
-        y: root.height/2 + root.half - self.height; height: 40px; width: parent.width;
+        y: root.height/2 + root.half - self.height; height: 39px; width: min(145px,parent.width);
         name: (root.right ? "Right action, " : "Left action, ") + root.edge.action;
         enabled: Desk.editable; raised: true;
         clicked => { Desk.act("assign", root.right ? 1 : 0); }
-        Label { x: 12px; y: 0px; width: parent.width - 32px; height: parent.height; text: root.edge.action; font-weight: 600; }
+        Label { x: Desk.compact ? 10px : 13px; y: 0px; width: parent.width - 34px; height: parent.height; text: root.edge.action; font-size: Desk.compact ? 13px : 14px; font-weight: 600; }
         Image { x: parent.width - 24px; width: 14px; height: 14px; source: @image-url("chevron.svg"); }
     }
 }
@@ -66,8 +73,12 @@ component Rail inherits Rectangle {
         width: min(24px, root.width * 0.44); height: Desk.compact || Desk.short ? 2px : 3px;
         y: round((root.height * 0.823 - self.height - i * (root.height * 0.646 - self.height) / 28) / 1px) * 1px;
         property <bool> lit: i < round(root.level * 0.29);
-        background: self.lit ? (Desk.contrast ? Desk.accent : root.edge.engaged ? #ff8e54 : #ff672b) : #494a48;
-        drop-shadow-blur: 4px; drop-shadow-color: self.lit ? #ff571049 : transparent;
+        border-radius: 1px;
+        background: !self.lit ? @linear-gradient(180deg,#383937,#494a48) : Desk.contrast ? Desk.accent :
+            root.edge.engaged ? #ff8e54 : @linear-gradient(180deg,#ff8147,#ff672b);
+        drop-shadow-blur: self.lit ? (root.edge.engaged ? 9px : 5px) : 0px;
+        drop-shadow-color: self.lit ? (root.edge.engaged ? #ff5b15aa : #ff57104d) : #ffffff0e;
+        drop-shadow-offset-y: self.lit ? 0px : 1px;
     }
 }
 
@@ -90,9 +101,10 @@ component Boundary inherits Rectangle {
     accessible-value-step: 1;
     accessible-action-increment => { root.edit(root.value + 1); }
     accessible-action-decrement => { root.edit(root.value - 1); }
-    Rectangle { width: 1px; background: #ffffff47; }
+    Rectangle { x: root.right ? 10px : 9px; width: 1px; background: #131415; }
+    Rectangle { x: root.right ? 9px : 10px; width: 1px; background: #ffffff47; }
     Rectangle {
-        width: 11px; height: root.right == Desk.data.right-active ? 50px : 40px;
+        width: 12px; height: root.right == Desk.data.right-active ? 51px : 40px;
         background: #212220; border-radius: 6px; border-width: 1px;
         border-color: scope.has-focus ? #ff945e : #ffffff50;
         Rectangle { width: 4px; height: parent.height - 8px; border-radius: 3px;
@@ -156,19 +168,28 @@ component ZoneMap inherits Rectangle {
         text: Desk.zone-note == "" ? "Touchpad zones" : Desk.zone-note;
         font-family: "Bahnschrift"; font-size: Desk.compact ? 17px : 23px; font-weight: 600;
         horizontal-alignment: center; color: white; accessible-role: text; accessible-label: self.text; accessible-live-region: polite; }
-    Label { y: parent.height / 2 - 1px; width: parent.width * 0.61; height: 48px;
-        text: Desk.data.zone-detail; wrap: word-wrap; horizontal-alignment: center; font-size: 13px; color: #e1e1da; }
+    Label { y: parent.height / 2 - 1px; width: parent.width * 0.54; height: 48px;
+        text: Desk.data.zone-detail; wrap: word-wrap; horizontal-alignment: center; font-size: 13px; color: #cecec6; }
 }
 
 export component Pad inherits Rectangle {
     border-radius: 27px;
-    background: @linear-gradient(168deg,#92928c,#d6d6d1,#ffffff);
-    border-width: 1px; border-color: #ffffff91;
-    drop-shadow-color: #24241b55; drop-shadow-blur: 4px; drop-shadow-offset-y: 2px;
+    background: @linear-gradient(160deg,#93938b 0%,#bcbcb6 47%,#fafaf8 100%);
+    border-width: 1px; border-color: #a1a29b;
+    drop-shadow-color: #42423729; drop-shadow-blur: 5px; drop-shadow-offset-y: 2px;
+    Rectangle {
+        x: -1px; y: 1px; width: parent.width + 2px; height: parent.height + 1px;
+        border-radius: 28px; border-width: 1px; border-color: #ffffffcf;
+    }
+    Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: 25px; background: #111211;
+    }
     pad := Rectangle {
         x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px;
         clip: true; border-radius: 24px; border-color: #101110; border-width: 1px;
-        background: Desk.contrast ? #000 : @linear-gradient(166deg,#373836,#242525,#191a1a);
+        background: Desk.contrast ? #000 : #242525;
+        if !Desk.contrast: Image { width: parent.width; height: parent.height; source: @image-url("glass.svg"); image-fit: fill; }
         property <length> left-w: self.width * Desk.data.left.width-pct / 100;
         property <length> right-w: self.width * Desk.data.right.width-pct / 100;
         if Desk.data.guide == "zones": ZoneMap { }
@@ -181,16 +202,19 @@ export component Pad inherits Rectangle {
                 width: self.right ? pad.right-w : pad.left-w; height: parent.height * 0.12;
                 x: self.right ? parent.width - self.width : 0px; y: i < 2 ? 0px : parent.height - self.height;
                 clip: true;
-                Image { x: 0px; y: 0px; width: 160px; height: 80px; source: @image-url("overlap.svg"); }
+                if Desk.data.corner-hit != i + 1: Image { x: 0px; y: 0px; width: 160px; height: 80px; source: @image-url("overlap.svg"); }
+                if Desk.data.corner-hit == i + 1: Rectangle { background: Desk.accent; border-color: #ffb595; border-width: 2px; }
             }
         }
         if Desk.data.guide == "": Rectangle {
             x: pad.left-w; width: pad.width - pad.left-w - pad.right-w; clip: true;
             Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }
-            for i in 4: Label {
+            for i in 4: Rectangle {
                 x: mod(i, 2) == 0 ? parent.width * 0.06 : parent.width * 0.94 - self.width;
                 y: i < 2 ? parent.height * 0.08 : parent.height * 0.92 - self.height;
-                width: 12px; height: 12px; text: "+"; color: #999a92; font-size: 15px;
+                width: 9px; height: 9px;
+                Rectangle { height: 1px; background: #9a9a94; }
+                Rectangle { width: 1px; background: #9a9a94; }
             }
             Image {
                 source: Desk.wave(round(self.width / 1phx), round(self.height / 1phx), self.lo, self.ro, self.lo != self.dest-l || self.ro != self.dest-r);
@@ -202,7 +226,8 @@ export component Pad inherits Rectangle {
                 x: 0px; y: parent.height * 0.05;
                 width: parent.width; height: parent.height * 0.9;
                 opacity: Desk.contacts.length > 0 ? 0.38 : 1;
-                animate lo, ro, opacity { duration: Desk.still ? 0ms : 240ms; easing: ease-out; }
+                animate lo, ro { duration: Desk.still ? 0ms : 240ms; easing: ease-out; }
+                animate opacity { duration: Desk.still ? 0ms : 230ms; easing: ease-in-out; }
             }
         }
         if Desk.data.guide == "": Rail { x: 0px; width: pad.left-w; edge: Desk.data.left; level: Desk.left-level; }
@@ -213,25 +238,35 @@ export component Pad inherits Rectangle {
             Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }
             Rectangle {
                 width: parent.width * Desk.data.proposed-width / 100; x: Desk.data.right-active ? parent.width - self.width : 0px;
-                background: #ff672b25; border-color: #ff672b; border-width: 1px;
+                background: #ff602b26;
+                Rectangle { x: Desk.data.right-active ? 0px : parent.width - 1px; width: 1px; background: #ff733d; }
+                if Desk.data.count < 3: Label { text: "↕"; font-size: 46px; color: #ff8853; horizontal-alignment: center; }
             }
             HorizontalLayout {
                 y: parent.height/2 - 42px; height: 51px; alignment: center; spacing: 6px;
-                Label { text: "" + Desk.data.count; font-family: "Bahnschrift"; font-weight: 600; font-size: 42px; color: white; }
-                Label { text: "/ 3"; font-family: "Bahnschrift"; font-weight: 600; font-size: 23px; color: #d5d5ce; vertical-alignment: bottom; height: 44px; }
+                Label { text: "" + Desk.data.count; font-family: "Bahnschrift"; font-weight: 500; font-size: 44px; color: white; }
+                Label { text: "/ 3"; font-family: "Bahnschrift"; font-weight: 500; font-size: 22px; color: #c3c3bc; vertical-alignment: bottom; height: 44px; }
             }
             Label { text: Desk.data.count == 3 ? "Swipes recorded" : "One finger"; y: parent.height/2 + 15px; height: 22px; horizontal-alignment: center; color: white; }
             for dot in Desk.starts: Rectangle {
-                width: 24px; height: 24px; border-radius: 12px; background: #ff8646;
-                border-color: #24150e; border-width: 1px;
+                width: 26px; height: 26px; border-radius: 13px; background: #ff894d;
+                border-color: #2c211b; border-width: 2px;
                 x: clamp(parent.width * dot.x - 12px,3px,parent.width - 27px);
                 y: clamp(parent.height * dot.y - 12px,3px,parent.height - 27px);
-                Label { text: dot.number; horizontal-alignment: center; }
+                Label { text: dot.number; font-family: "Consolas"; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
             }
         }
         if Desk.data.guide == "" && Desk.zone-note != "": Rectangle {
-            width: min(parent.width - 40px,248px); height: 34px; background: #171815e6; border-radius: 7px;
-            Label { text: Desk.zone-note; color: white; horizontal-alignment: center; }
+            width: parent.width * 0.56; height: 57px; y: parent.height * 0.90 - self.height;
+            background: #191a19ed; border-radius: 10px; border-color: #ffffff30; border-width: 1px;
+            Label { y: 7px; height: 21px; text: Desk.zone-note; font-family: "Bahnschrift";
+                font-size: 16px; font-weight: 600; color: white; horizontal-alignment: center; }
+            Label { y: 30px; height: 19px; text: Desk.data.zone-detail;
+                font-size: 13px; color: #cecec6; horizontal-alignment: center; }
+        }
+        if !Desk.contrast: Rectangle {
+            border-width: 1px; border-radius: 24px; border-color: #ffffff20;
+            Rectangle { y: 1px; x: 14px; height: 1px; width: parent.width - 28px; background: #ffffff1a; }
         }
         if Desk.data.guide != "zones" && Desk.contacts.length == 1: Rectangle {
             Rectangle { x: parent.width * Desk.contacts[0].x; width: 1px; background: #ffffff40; }
@@ -239,7 +274,8 @@ export component Pad inherits Rectangle {
         }
         for dot in Desk.contacts: Rectangle {
             x: parent.width * dot.x - 16px; y: parent.height * dot.y - 16px; width: 33px; height: 33px;
-            property <bool> on-edge: Desk.data.left.engaged || Desk.data.right.engaged;
+            property <bool> on-edge: Desk.data.guide == "zones" ? Desk.data.zone-active :
+                Desk.data.left.engaged || Desk.data.right.engaged;
             border-radius: 17px; background: self.on-edge ? #ff69294d : #ffffff2b;
             Rectangle { width: 17px; height: 17px; border-radius: 9px; background: parent.on-edge ? Desk.accent : #222; border-color: white; border-width: 2px; }
         }

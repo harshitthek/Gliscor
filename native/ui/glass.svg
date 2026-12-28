@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="254" height="152" viewBox="0 0 254 152" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="glass" cx=".4" cy="-.3" r="1"
+      gradientTransform="translate(.4 -.3) scale(.84853 1.83848) translate(-.4 .3)">
+      <stop stop-color="#3b3c3a"/>
+      <stop offset=".57" stop-color="#242525"/>
+      <stop offset="1" stop-color="#191a1a"/>
+    </radialGradient>
+  </defs>
+  <rect width="254" height="152" fill="url(#glass)"/>
+</svg>

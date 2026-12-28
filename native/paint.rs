@@ -61,7 +61,22 @@ fn wave(
     buffer
 }
 
+// One 100 KiB tile behind the controls. Sharing it avoids generating a
+// window-sized noise image on every resize, especially at high DPI.
+fn paper_grain() -> SharedPixelBuffer<Rgba8Pixel> {
+    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(160, 160);
+    let mut seed = 0x31415926u32;
+    for p in pixels.make_mut_bytes().as_chunks_mut::<4>().0 {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        p[3] = (seed >> 29) as u8;
+    }
+    pixels
+}
+
 pub fn install(ui: &AppWindow) {
+    ui.global::<Desk>().set_grain(Image::from_rgba8_premultiplied(paper_grain()));
     let source = usvg::Tree::from_data(include_bytes!("ui/wave.svg"), &usvg::Options::default())
         .expect("embedded waveform");
     let cache = RefCell::new(WaveCache::default());
@@ -105,6 +120,15 @@ pub fn backdrop(ui: &AppWindow, modal: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paper_texture_is_repeatable_and_limits_the_darkening() {
+        let tile = paper_grain();
+        assert_eq!(tile.as_bytes(), paper_grain().as_bytes());
+        let alphas = tile.as_slice().iter().map(|p| p.a);
+        assert_eq!(alphas.clone().min(), Some(0));
+        assert_eq!(alphas.max(), Some(7));
+    }
 
     #[test]
     fn moving_contours_match_vector_positions_after_resize() {

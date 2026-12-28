@@ -346,7 +346,8 @@ impl Editing {
                 return Ok(());
             }
             "assign" => {
-                self.modal = if n == 1 { "assign-right" } else { "assign-left" };
+                self.right = n == 1;
+                self.modal = if self.right { "assign-right" } else { "assign-left" };
                 return Ok(());
             }
             "action" => {

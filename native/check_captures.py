@@ -45,6 +45,11 @@ def verify_pad(image: Image.Image) -> None:
 
 
 def verify_controls(image: Image.Image) -> None:
+    # A flat fill loses the paper texture even when its average colour is correct.
+    x = image.width // 2
+    paper = image.crop((x - 18, 5, x + 18, 15)).convert("L").tobytes()
+    if max(paper) - min(paper) < 3:
+        raise ValueError(f"Missing header texture at {image.width}")
     # These regions cover the reset icon and the right-aligned width readout.
     # A missing symbol or a centered value otherwise passes whole-screen tests.
     boxes = (

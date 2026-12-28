@@ -308,6 +308,18 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_picker_selects_its_edge_even_if_cancelled() {
+        let mut e = fixture("preview");
+        for side in [1, 0] {
+            e.act("assign", side).unwrap();
+            assert_eq!(e.right, side == 1);
+            e.act("cancel", 0).unwrap();
+            assert_eq!(e.right, side == 1);
+            assert!(e.pending.is_none());
+        }
+    }
+
+    #[test]
     fn calibrating_both_sides_keeps_the_first_draft() {
         let mut e = fixture("trial");
         let left = e.pending.unwrap().left;

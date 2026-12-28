@@ -1,5 +1,5 @@
 use crate::editor::{index, keys, propose, Editing};
-use crate::gesture::zones::{Axis, Binding, Command, Media, Segment, Shortcut, Strip, ZonePreview};
+use crate::gesture::zones::{Axis, Binding, Command, CornerKind, Media, Segment, Shortcut, Strip, ZonePreview};
 use crate::gesture::{Action, Edge};
 use crate::runtime::Snapshot;
 use crate::{AppWindow, Desk, Dot, EdgeView, Editor, StripView};
@@ -45,23 +45,72 @@ fn shortcut(b: Binding) -> SharedString {
     }
 }
 
-fn zone_message(map: &ZonePreview) -> String {
+fn zone_readout(map: &ZonePreview, data: &mut Editor) -> SharedString {
+    let active = map.active.and_then(|i| map.regions.get(i));
+    data.zone_active = active.is_some();
+    if let Some(Binding::Level(level)) = active.map(|r| r.tuning.action) {
+        data.zone_meter = action_name(level);
+    }
     if let Some(m) = map.media {
-        let name = match m.command {
+        data.zone_detail = if let Some(corner) = map.corner {
+            let side = if corner.side == Strip::Left { "left" } else { "right" };
+            let kind = if corner.kind == CornerKind::Tap { "Tap" } else { "Hold" };
+            data.corner_hit = match (corner.end, corner.side) {
+                (Strip::Top, Strip::Left) => 1,
+                (Strip::Top, Strip::Right) => 2,
+                (Strip::Bottom, Strip::Left) => 3,
+                (Strip::Bottom, Strip::Right) => 4,
+                _ => 0,
+            };
+            format!("{:?} {side} · {kind}", corner.end).into()
+        } else if m.count == 1 {
+            "1 step".into()
+        } else {
+            format!("{} steps", m.count).into()
+        };
+        return match m.command {
             Command::Previous => "Previous track",
             Command::Next => "Next track",
             Command::PlayPause => "Play / pause",
             Command::Mute => "Toggle mute",
             Command::SeekBack => "Back 10s",
             Command::SeekForward => "Forward 10s",
-            Command::Shortcut(key) => return chord(key),
-        };
-        return if m.count > 1 { format!("{name} × {}", m.count) } else { name.into() };
+            Command::Shortcut(key) => return chord(key).into(),
+        }
+        .into();
     }
-    map.active
-        .and_then(|i| map.regions.get(i))
-        .map(|region| format!("{:?} edge", region.strip))
-        .unwrap_or_default()
+    let Some(region) = active else { return SharedString::default() };
+    let action = region.tuning.action;
+    data.zone_detail = match action {
+        Binding::Level(Action::Off) => "Off",
+        Binding::Level(Action::Volume) => "Volume",
+        Binding::Level(Action::Brightness) => "Brightness",
+        Binding::Media(Media::Seek) => "Swipe 16% to seek 10 seconds",
+        Binding::Media(Media::Tracks) => "Swipe 16% per track",
+        Binding::Media(Media::PlayPause | Media::Mute) => "Swipe 16% to toggle once",
+        Binding::Shortcut { .. } => "Swipe 16% to trigger once",
+    }
+    .into();
+    match action {
+        Binding::Media(Media::PlayPause) => "Play / pause".into(),
+        Binding::Media(Media::Mute) => "Toggle mute".into(),
+        Binding::Shortcut { shortcut } => chord(shortcut).into(),
+        _ => region_name(region.strip, region.segment),
+    }
+}
+
+fn region_name(strip: Strip, segment: Segment) -> SharedString {
+    match (strip, segment) {
+        (Strip::Left, Segment::Upper) => "Upper left",
+        (Strip::Left, Segment::Lower) => "Lower left",
+        (Strip::Right, Segment::Upper) => "Upper right",
+        (Strip::Right, Segment::Lower) => "Lower right",
+        (Strip::Left, _) => "Left",
+        (Strip::Right, _) => "Right",
+        (Strip::Top, _) => "Top",
+        (Strip::Bottom, _) => "Bottom",
+    }
+    .into()
 }
 
 fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
@@ -111,6 +160,8 @@ fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
         "Tap to play or pause. Hold ½ second and lift to toggle mute."
     } else if [map.options.top, map.options.bottom].contains(&Binding::Media(Media::Tracks)) {
         "Swipe 16% of the pad width per track."
+    } else if data.overlaps {
+        "In a striped corner, swipe straight along either edge."
     } else {
         "Swipe along a strip."
     }
@@ -180,6 +231,7 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         hold: s.hold,
         hold_available: v.hold_available,
         hold_changed: !s.cursor.is_default(),
+        hold_draft: !v.settings.hold || v.settings.cursor != s.cursor,
         horizontal: s.cursor.horizontal,
         indicator: s.indicator,
         typing: s.typing_ms.into(),
@@ -278,6 +330,9 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
                     SPEEDS[edge.sensitivity as usize - 1]
                 )
             }
+            None if data.count == 3 && (1..=50).contains(&editing.points) => {
+                "Start over closer to the edge or cancel to tune manually.".into()
+            }
             None if data.count == 3 => "Enter a whole number from 1 to 50.".into(),
             None => c
                 .message
@@ -306,7 +361,11 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         [point] => format!("X {:.1}%    Y {:.1}%", point.x * 100.0, point.y * 100.0).into(),
         _ => "Lift all fingers".into(),
     });
-    desk.set_zone_note(v.zones.as_ref().or(v.layout.as_ref()).map(zone_message).unwrap_or_default().into());
+    let zone = v.zones.as_ref().or(v.layout.as_ref());
+    desk.set_zone_note(zone.map(|map| zone_readout(map, &mut data)).unwrap_or_default());
+    if let (Some(_), Some(message)) = (&v.zones, v.feedback) {
+        data.zone_detail = message.into();
+    }
     if !starts.is_empty() || desk.get_starts().row_count() != 0 {
         desk.set_starts(dots(starts));
     }
@@ -328,4 +387,47 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         editing.error.as_str().into()
     });
     desk.set_note(v.feedback.unwrap_or(note).into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gesture::zones::{Corner, MediaPreview, Zones};
+    use crate::gesture::Settings;
+
+    #[test]
+    fn zone_readout_names_the_split_and_its_assigned_meter() {
+        let options = Zones { lower_left: Action::Brightness, ..Zones::default() };
+        let mut map = ZonePreview::new(Settings::default(), options);
+        let mut data = Editor::default();
+        assert!(zone_readout(&map, &mut data).is_empty());
+        assert!(!data.zone_active);
+        map.active = map.regions.iter().position(|r| r.strip == Strip::Left && r.segment == Segment::Lower);
+        assert_eq!(zone_readout(&map, &mut data).as_str(), "Lower left");
+        assert_eq!(data.zone_detail.as_str(), "Brightness");
+        assert_eq!(data.zone_meter.as_str(), "Brightness");
+        assert!(data.zone_active);
+    }
+
+    #[test]
+    fn zone_readout_distinguishes_media_steps_and_corner_gestures() {
+        let options = Zones { top: Binding::Media(Media::Tracks), corners: true, ..Zones::default() };
+        let mut map = ZonePreview::new(Settings::default(), options);
+        map.active = map.regions.iter().position(|r| r.strip == Strip::Top);
+        let mut data = Editor::default();
+        assert_eq!(zone_readout(&map, &mut data).as_str(), "Top");
+        assert_eq!(data.zone_detail.as_str(), "Swipe 16% per track");
+        for (count, label) in [(1, "1 step"), (2, "2 steps")] {
+            map.media = Some(MediaPreview { command: Command::Next, count });
+            assert_eq!(zone_readout(&map, &mut data).as_str(), "Next track");
+            assert_eq!(data.zone_detail.as_str(), label);
+            assert_eq!(data.corner_hit, 0);
+        }
+        map.active = None;
+        map.media = Some(MediaPreview { command: Command::PlayPause, count: 1 });
+        map.corner = Some(Corner { side: Strip::Right, end: Strip::Top, kind: CornerKind::Tap });
+        assert_eq!(zone_readout(&map, &mut data).as_str(), "Play / pause");
+        assert_eq!(data.zone_detail.as_str(), "Top right · Tap");
+        assert_eq!(data.corner_hit, 2);
+    }
 }
