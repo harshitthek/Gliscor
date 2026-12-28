@@ -25,7 +25,7 @@ component OptionRow inherits Rectangle {
     in property <bool> available: true;
     height: Desk.short ? 54px : 70px;
     Label { x: 0px; y: Desk.short ? 7px : 13px; height: 21px; font-weight: 600; text: root.title; }
-    Label { x: 0px; y: Desk.short ? 27px : 36px; height: parent.height - (Desk.short ? 28px : 37px); width: parent.width - 56px; text: root.note; wrap: word-wrap; font-size: 13px; color: Desk.sub; vertical-alignment: top; }
+    Label { x: 0px; y: Desk.short ? 27px : 36px; height: parent.height - (Desk.short ? 28px : 37px); width: parent.width - (Desk.short ? 56px : 66px); text: root.note; wrap: word-wrap; font-size: 13px; color: Desk.sub; vertical-alignment: top; }
     Switch { name: root.title; value: root.value; enabled: root.available; x: parent.width - self.width; toggled => { Desk.act(root.event-name,0); } }
     Rule { y: parent.height - 1px; }
 }
@@ -138,7 +138,7 @@ export component Overlay inherits Rectangle {
         TouchArea { }
         if root.help: Image { x: 23px; y: 21px; width: 36px; height: 36px; source: @image-url("../../frontend/mark.svg"); }
         Label { x: root.help ? 70px : root.record ? 25px : 23px; y: root.help || root.record ? 18px : Desk.short ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }
-        if !root.record: Keycap { x: parent.width - 54px; y: 12px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
+        if !root.record: Keycap { x: parent.width - 54px; y: root.help ? 24px : Desk.short ? 10px : 16px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
         if root.prefs: Rule { x: 23px; y: Desk.short ? 50px : 61px; width: parent.width - 46px; }
         if root.record: Rectangle {
             x: 25px; y: 72px; height: 246px; width: parent.width - 50px;
@@ -197,8 +197,9 @@ export component Overlay inherits Rectangle {
             if root.help: Help { x: 0px; width: parent.width - 12px; }
         }
         if root.prefs && Desk.error != "": Label { x: 23px; y: parent.height - 98px; height: 36px; width: parent.width - 46px; text: Desk.error; color: #a52b00; font-size: 12px; wrap: word-wrap; }
-        if root.prefs: Keycap { x: parent.width - 233px; y: parent.height - 50px; width: 68px; height: 35px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
-        if root.prefs: Keycap { x: parent.width - 156px; y: parent.height - 50px; width: 133px; height: 35px; label: Desk.data.recovery ? "Recover settings" : "Apply changes"; chosen: true; enabled: Desk.data.changed || Desk.data.recovery; clicked => { Desk.act("apply",0); } }
+        if root.prefs: Rule { x: 23px; y: parent.height - (Desk.short ? 56px : 64px); width: parent.width - 46px; }
+        if root.prefs: Keycap { x: parent.width - 233px; y: parent.height - (Desk.short ? 46px : 52px); width: 68px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+        if root.prefs: Keycap { x: parent.width - 156px; y: parent.height - (Desk.short ? 46px : 52px); width: 133px; height: 36px; label: Desk.data.recovery ? "Recover settings" : "Apply changes"; chosen: true; enabled: Desk.data.changed || Desk.data.recovery; clicked => { Desk.act("apply",0); } }
     }
 }
 

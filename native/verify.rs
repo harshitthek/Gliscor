@@ -162,6 +162,9 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         if page == "contrast" {
             ui.invoke_focus_settings();
         }
+        if page == "trial" {
+            assert_eq!(ui.global::<Desk>().get_note().as_str(), "Previewing unsaved changes.");
+        }
         let image = ui.window().take_snapshot().unwrap();
         assert_eq!((image.width(), image.height()), (width, height));
         let file = std::fs::File::create(format!("captures/{page}-{width}.png")).unwrap();
@@ -185,11 +188,11 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ContactWake;
     use crate::gesture::{
         zones::{Binding, Media, Shortcut},
         Action, Settings,
     };
+    use crate::ContactWake;
 
     #[test]
     fn contact_wakes_once_per_transition_and_first_level() {

@@ -126,7 +126,7 @@ component Guide inherits Rectangle {
         Label { x: 0px; y: 12px; height: 32px; width: parent.width - 295px; text: (Desk.data.right-active ? "Right" : "Left") + " edge · " + Desk.data.count + " of 3 swipes"; font-weight: 700; font-size: 16px; }
         Keycap { x: parent.width - 295px; y: 12px; width: 83px; height: 34px; label: "Start over"; clicked => { Desk.act("calibrate",0); } }
         if Desk.data.count == 3 : Rectangle {
-            y: 57px; height: 55px;
+            y: Desk.short ? 51px : 57px; height: 48px;
             Label { x: 0px; width: 115px; height: 32px; text: "Points per swipe"; font-weight: 600; }
             LineEdit {
                 x: 115px; width: 67px; height: 33px; accessible-label: "Points per swipe";
@@ -152,15 +152,16 @@ component Guide inherits Rectangle {
 
 component Trial inherits Rectangle {
     property <string> opposite: Desk.data.trial == "left" ? "right" : "left";
-    Label { x: 0px; width: parent.width - 285px; y: 6px; height: 34px; font-size: 16px; font-weight: 700; text: "Try the " + Desk.data.trial + " edge"; }
-    Keycap { x: parent.width - (Desk.data.other ? 285px : 143px); y: 6px; height: 34px; width: 143px;
+    property <length> inset: Desk.short ? 6px : 12px;
+    Label { x: 0px; width: parent.width - 267px; y: root.inset; height: 38px; font-size: 16px; font-weight: 700; text: "Try the " + Desk.data.trial + " edge"; }
+    Keycap { x: parent.width - (Desk.data.other ? 267px : 136px); y: root.inset; height: 38px; width: 136px;
         label: Desk.data.other ? "Skip " + root.opposite + " edge" : "Manual tuning"; enabled: Desk.editable;
         clicked => { Desk.act("done",0); } }
-    if Desk.data.other: Keycap { x: parent.width - 138px; y: 6px; height: 34px; width: 138px; raised: true;
+    if Desk.data.other: Keycap { x: parent.width - 126px; y: root.inset; height: 38px; width: 126px; raised: true;
         label: "Calibrate " + root.opposite; enabled: Desk.editable; clicked => { Desk.act("other",0); } }
-    Label { x: 0px; y: 46px; height: 20px; text: "Swipe up and down to check the speed and direction."; font-weight: 600; }
-    Label { x: 0px; y: 69px; height: 20px; text: "Try the center and a two-finger scroll. The levels should stay still."; color: Desk.sub; }
-    Label { x: 0px; y: 91px; height: 20px; text: Desk.data.summary; color: Desk.sub; }
+    Label { x: 0px; y: parent.height - 73px; height: 20px; text: "Swipe up and down to check the speed and direction."; font-weight: 600; }
+    Label { x: 0px; y: parent.height - 50px; height: 20px; text: "Try the center and a two-finger scroll. The levels should stay still."; color: Desk.sub; }
+    Label { x: 0px; y: parent.height - 28px; height: 20px; text: Desk.data.summary; color: Desk.sub; }
 }
 
 component Footer inherits Rectangle {
@@ -195,7 +196,7 @@ export component AppWindow inherits Window {
     preferred-width: 920px; preferred-height: 630px;
     min-width: 640px; min-height: 490px;
     default-font-family: "Segoe UI";
-    background: Desk.contrast ? #fff : @linear-gradient(174deg,#efefea,#e6e6e1,#deded8);
+    background: Desk.contrast ? #fff : @linear-gradient(174deg,#f0f0ec,#e7e7e2,#e0e0da);
     changed width => { Desk.compact = self.width <= 780px; }
     changed height => { Desk.short = self.height < 610px; }
     shell := Rectangle {
@@ -206,7 +207,7 @@ export component AppWindow inherits Window {
             y: foot.y - self.height;
             height: Desk.data.guide == "zones" ? (Desk.short ? 120px : 135px) :
                 Desk.data.guide == "calibrate" ? (Desk.short ? 108px : 120px) :
-                Desk.data.trial != "" ? 120px : Desk.short ? 119px : 140px;
+                Desk.short ? 119px : 140px;
             Rule { y: 0px; }
             if Desk.data.guide == "" && Desk.data.trial == "": Tuning { }
             if Desk.data.guide == "" && Desk.data.trial != "": Trial { }

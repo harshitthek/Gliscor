@@ -236,12 +236,14 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         data.summary = labels.join("      ").into();
     }
     let mut starts = Vec::new();
-    let mut note = if v.live {
+    let mut note = if v.live && editing.pending.is_some() {
+        "Unsaved changes. Live uses saved settings."
+    } else if v.live {
         "Swipes adjust Windows, even when minimized."
     } else if v.zones.is_some() {
         "Keep zones to preview your draft. Done or Esc discards these edits."
     } else if editing.pending.is_some() {
-        "Apply changes to save your settings."
+        "Previewing unsaved changes."
     } else {
         "Slide a finger along either edge to try it."
     };
@@ -251,7 +253,11 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
             let (x, y) = sample.start();
             starts.push(Dot { x, y, number: (i + 1).to_string().into() });
         }
-        note = c.message.unwrap_or("Calibration stays in Preview. Apply changes to save.");
+        note = c.message.unwrap_or(if s.linked {
+            "Changing this edge will unlink it. The other edge keeps its tuning."
+        } else {
+            "Calibration stays in Preview. Apply changes to save."
+        });
         data.proposed = match propose(c, s, editing.points) {
             Some((new, actual)) => {
                 let edge = if editing.right { new.right } else { new.left };

@@ -51,10 +51,8 @@ fn wave(
         sy * (110.0 * (1.0 - cos) - 200.0 * sin + shift),
     );
     if let Some(source) = source {
-        let paint = tiny_skia::PixmapPaint {
-            quality: tiny_skia::FilterQuality::Bilinear,
-            ..Default::default()
-        };
+        let paint =
+            tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() };
         let matrix = matrix.pre_scale(400.0 / source.width() as f32, 220.0 / source.height() as f32);
         target.draw_pixmap(0, 0, source.as_ref(), &paint, matrix, None);
     } else {

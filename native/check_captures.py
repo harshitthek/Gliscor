@@ -69,6 +69,25 @@ def verify_shortcut(image: Image.Image) -> None:
         < 50
     ):
         raise ValueError(f"Missing shortcut text at {image.width}")
+    # Shift is checked in this fixture. Check the square, not the orange chord above it.
+    tick = iter(image.crop((x + 140, y + 11, x + 160, y + 32)).tobytes())
+    if sum(r > 200 and g < 140 and b < 100 for r, g, b in zip(tick, tick, tick, strict=True)) < 100:
+        raise ValueError(f"Missing orange Shift checkbox at {image.width}")
+
+
+def verify_trial_position(preview: Image.Image, trial: Image.Image) -> None:
+    # Applying calibration changes strip width. It must not move the pad vertically.
+    def bounds(image: Image.Image) -> tuple[int, int]:
+        x = image.width // 2
+        top, end = (80, 310) if image.width == 640 else (90, 425)
+        column = image.crop((x, top, x + 1, end)).convert("L").tobytes()
+        dark = [y for y, value in enumerate(column, top) if value < 100]
+        if not dark:
+            raise ValueError(f"Missing pad at {image.width}")
+        return dark[0], dark[-1]
+
+    if bounds(preview) != bounds(trial):
+        raise ValueError(f"Pad shifted after calibration at {preview.width}")
 
 
 def verify_compact(settings: Image.Image, trial: Image.Image) -> None:
@@ -92,6 +111,7 @@ def verify(folder: Path) -> None:
                 pictures[page] = picture.convert("RGB")
         verify_pad(pictures["preview"])
         verify_controls(pictures["preview"])
+        verify_trial_position(pictures["preview"], pictures["trial"])
         if width == 640:
             verify_compact(pictures["settings"], pictures["trial"])
         verify_shortcut(pictures["shortcut"])
