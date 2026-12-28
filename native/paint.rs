@@ -28,9 +28,7 @@ fn wave(tree: &usvg::Tree, width: i32, height: i32, left: f32, right: f32) -> Sh
 pub fn install(ui: &AppWindow) {
     let source = usvg::Tree::from_data(include_bytes!("ui/wave.svg"), &usvg::Options::default())
         .expect("embedded waveform");
-    ui.global::<Desk>().on_wave(move |w, h, l, r| {
-        Image::from_rgba8_premultiplied(wave(&source, w, h, l, r))
-    });
+    ui.global::<Desk>().on_wave(move |w, h, l, r| Image::from_rgba8_premultiplied(wave(&source, w, h, l, r)));
 }
 
 // Capture only our own Slint surface, once when opening a dialog. Keep a
@@ -72,7 +70,7 @@ mod tests {
             let raster = wave(&tree, 400, 220, left, right);
             let mut weighted = 0u64;
             let mut total = 0u64;
-            for (y, row) in raster.as_slice().chunks_exact(400).enumerate() {
+            for (y, row) in raster.as_slice().as_chunks::<400>().0.iter().enumerate() {
                 for pixel in &row[range.clone()] {
                     weighted += y as u64 * u64::from(pixel.a);
                     total += u64::from(pixel.a);

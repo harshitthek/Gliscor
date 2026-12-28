@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+  <defs><pattern id="overlap" width="7" height="7" patternUnits="userSpaceOnUse">
+    <path d="M0 7L7 0 M-1 1L1 -1 M6 8L8 6" stroke="#ffac7a" stroke-opacity=".53"/>
+  </pattern></defs>
+  <rect width="160" height="80" fill="url(#overlap)"/>
+</svg>

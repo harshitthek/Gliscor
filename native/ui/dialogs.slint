@@ -38,8 +38,8 @@ component HoldRow inherits Rectangle {
 
 component Preferences inherits Rectangle {
     property <length> row-space: Desk.short ? 54px : 70px;
-    property <length> second: Desk.short ? 46px : 88px;
-    property <length> pause: Desk.short ? 75px : 121px;
+    property <length> second: Desk.short && Desk.compact ? (Desk.data.hold ? 46px : 52px) : 88px;
+    property <length> pause: Desk.short && Desk.compact ? 81px : 121px;
     property <length> extra: Desk.hold-space;
     property <length> notice: Desk.data.recovery ? 59px : 0px;
     if Desk.data.recovery: Label {
@@ -73,15 +73,15 @@ component Preferences inherits Rectangle {
     Rectangle {
         y: root.notice + root.row-space + root.second + root.extra; height: root.pause;
         Fader {
-            y: Desk.short ? 7px : 14px; height: parent.height - (Desk.short ? 7px : 27px); typing: true; name: "Pause after typing"; value: Desk.data.typing;
+            y: Desk.short ? 7px : 14px; height: parent.height - (Desk.short && Desk.compact ? 14px : 27px); typing: true; name: "Pause after typing"; value: Desk.data.typing;
             value-text: self.value == 0 ? "Off" : self.value + " ms"; maximum: 1500; step: 50;
             changed-to(v) => { Desk.act("typing",v); }
         }
-        Label { x: 0px; width: parent.width; y: Desk.short ? 26px : 35px; height: Desk.short ? 21px : 40px; font-size: Desk.short ? 12px : 13px; text: "Ignore new touches during this interval. Gliscor keeps only the last keypress time."; color: Desk.sub; wrap: word-wrap; }
+        Label { x: 0px; width: parent.width; y: Desk.short ? 26px : 35px; height: Desk.short && Desk.compact ? 21px : 40px; font-size: Desk.short ? 12px : 13px; text: "Ignore new touches during this interval. Gliscor keeps only the last keypress time."; color: Desk.sub; wrap: word-wrap; }
         Rule { y: parent.height - 1px; }
     }
     OptionRow { y: root.notice + root.row-space + root.second + root.extra + root.pause; title: "Start at sign-in"; note: "Open this copy of Gliscor when you sign in to Windows."; value: Desk.data.startup; event-name: "startup"; }
-    OptionRow { y: root.notice + root.row-space * 2 + root.second + root.extra + root.pause; height: Desk.short ? 61px : 88px; title: "Remember Live mode"; note: "Start in the last mode you used. Switching to Preview also pauses the next launch."; value: Desk.data.remember; event-name: "remember"; }
+    OptionRow { y: root.notice + root.row-space * 2 + root.second + root.extra + root.pause; height: Desk.short ? 70px : 88px; title: "Remember Live mode"; note: "Start in the last mode you used. Switching to Preview also pauses the next launch."; value: Desk.data.remember; event-name: "remember"; }
 }
 
 component Help inherits Rectangle {
@@ -114,7 +114,9 @@ export component Overlay inherits Rectangle {
     }
     if root.prefs || root.help || root.record: Rectangle {
         width: root.help ? 440px : min(root.width - 40px,Desk.compact ? 534px : 464px);
-        height: root.help ? root.height * 0.8 : root.record ? 304px : min(parent.height - 22px,!Desk.data.hold && !Desk.data.recovery ? 568px : 622px);
+        height: root.help ? root.height * 0.8 : root.record ? 304px :
+            min(parent.height - 22px, Desk.data.hold || Desk.data.recovery ? (Desk.short ? 520px : 580px) :
+                Desk.short && Desk.compact ? 415px : 568px);
         background: Desk.paper; border-radius: 15px;
         drop-shadow-blur: 18px; drop-shadow-offset-y: 5px; drop-shadow-color: #15151138;
         TouchArea { }
@@ -151,7 +153,7 @@ export component Overlay inherits Rectangle {
             x: 23px; y: root.help ? 73px : Desk.short ? 51px : 62px; width: parent.width - 34px;
             height: parent.height - self.y - (root.help ? 8px : Desk.error != "" ? 96px : Desk.short ? 56px : 64px);
             content-width: self.visible-width;
-            content-height: root.help ? 1700px : (Desk.short ? 290px : 437px) + Desk.hold-space + (Desk.data.recovery ? 59px : 0px);
+            content-height: root.help ? 1700px : (Desk.short ? (Desk.compact ? (Desk.data.hold ? 305px : 311px) : 387px) : 437px) + Desk.hold-space + (Desk.data.recovery ? 59px : 0px);
             if root.prefs: Preferences { x: 0px; width: parent.width - 12px; }
             if root.help: Help { x: 0px; width: parent.width - 12px; }
         }
@@ -164,12 +166,13 @@ export component Overlay inherits Rectangle {
 export component ZoneEditor inherits Rectangle {
     property <bool> ready: Desk.data.modal == "";
     Label { x: 0px; y: 12px; width: 94px; height: 34px; text: "Try zones"; font-weight: 700; font-size: 16px; }
-    Switch { x: 105px; y: 17px; name: "Corner play/pause and mute"; value: Desk.data.corners;
+    property <length> corner-x: max(104px, (root.width - 230px) / 2 - (Desk.data.zone-change && Desk.compact ? 32px : 0px));
+    Switch { x: root.corner-x; y: 17px; name: "Corner play/pause and mute"; value: Desk.data.corners;
         enabled: root.ready && (Desk.data.corners || Desk.data.overlaps);
         toggled => { Desk.act("corners",0); } }
-    Label { x: 162px; y: 12px; width: parent.width - 370px; height: 34px; text: "Corner play/pause and mute"; }
+    Label { x: root.corner-x + 57px; y: 12px; width: 180px; font-size: Desk.compact ? 12px : 13px; height: 34px; text: "Corner play/pause and mute"; }
     for name[i] in ["Top","Bottom","Lower left","Lower right"]: Rectangle {
-        x: i * (root.width / 4); y: 53px; width: root.width / 4 - 8px; height: 70px;
+        x: i * ((root.width + 12px) / 4); y: Desk.short ? 47px : 56px; width: (root.width - 36px) / 4; height: 70px;
         property <int> jump: Desk.focus-slot;
         changed jump => { if self.jump == i { combo.focus(); Desk.focus-slot = -1; } }
         property <string> chord: i == 0 ? Desk.data.top-key : i == 1 ? Desk.data.bottom-key : "";
@@ -178,6 +181,11 @@ export component ZoneEditor inherits Rectangle {
         changed ready => { if self.ready { combo.current-index = self.selected-index; } }
         changed selected-index => { combo.current-index = self.selected-index; }
         Label { x: 0px; y: 4px; height: 20px; text: name; font-weight: 600; }
+        Rectangle {
+            y: 28px; x: 0px; height: 38px; width: parent.width;
+            border-radius: 7px; background: @linear-gradient(180deg,#f7f7f4,#e4e4df);
+            drop-shadow-blur: 3px; drop-shadow-offset-y: 2px; drop-shadow-color: #24241b66;
+        }
         combo := ComboBox {
             y: 28px; x: 0px; height: 38px; width: parent.width;
             accessible-label: name; enabled: root.ready;

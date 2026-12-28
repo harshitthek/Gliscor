@@ -69,7 +69,7 @@ component Tuning inherits Rectangle {
             x: 3px + self.width * i; width: (parent.width - 6px) / 2; height: 28px;
             indent: 18px;
             Rectangle {
-                x: 10px; height: 12px; width: 16px; border-radius: 3px;
+                x: Desk.compact ? 5px : 10px; height: 12px; width: 16px; border-radius: 3px;
                 border-width: 1px; border-color: root.right == (i == 1) ? #ff7843 : #555651;
                 Rectangle { x: i == 0 ? 0px : 11px; width: 5px; background: parent.border-color; border-radius: 2px; }
             }
@@ -158,9 +158,9 @@ component Trial inherits Rectangle {
         clicked => { Desk.act("done",0); } }
     if Desk.data.other: Keycap { x: parent.width - 138px; y: 6px; height: 34px; width: 138px; raised: true;
         label: "Calibrate " + root.opposite; enabled: Desk.editable; clicked => { Desk.act("other",0); } }
-    Label { y: 46px; height: 20px; text: "Swipe up and down to check the speed and direction."; font-weight: 600; }
-    Label { y: 69px; height: 20px; text: "Try the center and a two-finger scroll. The levels should stay still."; color: Desk.sub; }
-    Label { y: 91px; height: 20px; text: Desk.data.summary; color: Desk.sub; }
+    Label { x: 0px; y: 46px; height: 20px; text: "Swipe up and down to check the speed and direction."; font-weight: 600; }
+    Label { x: 0px; y: 69px; height: 20px; text: "Try the center and a two-finger scroll. The levels should stay still."; color: Desk.sub; }
+    Label { x: 0px; y: 91px; height: 20px; text: Desk.data.summary; color: Desk.sub; }
 }
 
 component Footer inherits Rectangle {
@@ -203,7 +203,9 @@ export component AppWindow inherits Window {
         foot := Footer { height: Desk.short ? 51px : 60px; y: parent.height - self.height; }
         controls := Rectangle {
             y: foot.y - self.height;
-            height: Desk.data.guide == "zones" ? 133px : Desk.data.guide == "calibrate" || Desk.data.trial != "" ? (Desk.short ? 104px : 120px) : Desk.short ? 119px : 140px;
+            height: Desk.data.guide == "zones" ? (Desk.short ? 120px : 135px) :
+                Desk.data.guide == "calibrate" ? (Desk.short ? 108px : 120px) :
+                Desk.data.trial != "" ? 120px : Desk.short ? 119px : 140px;
             Rule { y: 0px; }
             if Desk.data.guide == "" && Desk.data.trial == "": Tuning { }
             if Desk.data.guide == "" && Desk.data.trial != "": Trial { }

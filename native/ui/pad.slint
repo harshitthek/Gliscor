@@ -39,7 +39,7 @@ export component Side inherits Rectangle {
         }
         if root.edge.level >= 0: Label {
             text: "%"; font-family: "Bahnschrift"; font-size: root.digits * 0.42;
-            vertical-alignment: bottom; height: root.digits + 3px;
+            vertical-alignment: bottom; height: root.digits - 2px;
         }
     }
     if !root.mapping: Keycap {
@@ -170,6 +170,18 @@ export component Pad inherits Rectangle {
         property <length> left-w: self.width * Desk.data.left.width-pct / 100;
         property <length> right-w: self.width * Desk.data.right.width-pct / 100;
         if Desk.data.guide == "zones": ZoneMap { }
+        if Desk.data.guide == "zones" && Desk.data.overlaps: Rectangle {
+            for i in 4: Rectangle {
+                property <bool> right: mod(i, 2) == 1;
+                property <int> lower: self.right ? Desk.data.lower-right : Desk.data.lower-left;
+                property <bool> assigned: (self.right ? Desk.data.right.action : Desk.data.left.action) != "Disabled";
+                visible: (i < 2 ? Desk.data.top : Desk.data.bottom) != 0 && (self.assigned || (i >= 2 && self.lower != 0));
+                width: self.right ? pad.right-w : pad.left-w; height: parent.height * 0.12;
+                x: self.right ? parent.width - self.width : 0px; y: i < 2 ? 0px : parent.height - self.height;
+                clip: true;
+                Image { x: 0px; y: 0px; width: 160px; height: 80px; source: @image-url("overlap.svg"); }
+            }
+        }
         if Desk.data.guide == "": Rectangle {
             x: pad.left-w; width: pad.width - pad.left-w - pad.right-w; clip: true;
             Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }

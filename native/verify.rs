@@ -114,12 +114,12 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         "settings",
         "cursor",
         "live",
-        "contrast",
         "help",
         "trial",
         "shortcut",
         "contact",
         "multitouch",
+        "contrast",
     ];
     std::fs::create_dir_all("captures")?;
     ui.show()?;
@@ -130,8 +130,12 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
     let mut checking = false;
     timer.start(TimerMode::Repeated, Duration::from_millis(220), move || {
         let ui = weak.upgrade().unwrap();
-        let page = pages[index % pages.len()];
-        let (width, height) = if index < pages.len() { (920, 630) } else { (640, 490) };
+        // Exercise focus last. A focused toolbar control remains focused
+        // across resizes and must not appear in ordinary Preview references.
+        let normal = pages.len() - 1;
+        let contrast = index >= normal * 2;
+        let page = if contrast { "contrast" } else { pages[index % normal] };
+        let (width, height) = if index < normal || index == normal * 2 { (920, 630) } else { (640, 490) };
         if !checking {
             ui.window().set_size(LogicalSize::new(width as f32, height as f32));
             ui.global::<Desk>().set_contrast(page == "contrast");
