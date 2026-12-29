@@ -22,7 +22,7 @@ Download `Gliscor-Windows-x64` for Slint or `Gliscor-Tauri-Windows-x64` for Taur
 
 1. Switch to Preview before quitting, especially if **Remember Live** is on. Disable **Start at sign-in** and apply if you want to move startup to the other copy.
 2. Quit Gliscor from the tray and open the other copy. Both builds read and save `%APPDATA%\dev.harshitthek.glider\settings.json`. Changes you apply in either window carry over.
-3. Re-enable **Start at sign-in** from the copy you want Windows to open.
+3. Re-enable **Start at sign-in** from the copy you want Windows to open and select **Apply changes**.
 
 If you tested an earlier Slint build, your separate `slint\settings.json` stays intact. Slint reads that file in Preview only when the shared file is missing. An unreadable shared file opens recovery instead. Back up both files before changing versions.
 

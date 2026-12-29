@@ -148,7 +148,7 @@ component Guide inherits Rectangle {
             points := LineEdit {
                 x: 115px; width: 67px; height: 33px; accessible-label: "Points per swipe";
                 font-family: "Consolas"; font-size: 16px;
-                input-type: number; text: "10";
+                input-type: number; text: Desk.data.points > 0 ? "" + Desk.data.points : "";
                 edited(v) => {
                     Desk.act("points", v.is-float() && v.to-float() == round(v.to-float()) &&
                         v.to-float() >= 1 && v.to-float() <= 50 ? round(v.to-float()) : 0);

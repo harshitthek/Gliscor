@@ -104,7 +104,15 @@ def checks_for(path: str) -> set[str]:
             path in WINDOWS_ONLY
             or path.startswith("native/")
             or path.startswith(
-                ("src-tauri/src/input/", "src-tauri/src/output/", "src-tauri/src/runtime/", "benchmarks/ipc/")
+                (
+                    "src-tauri/src/input/",
+                    "src-tauri/src/output/",
+                    "src-tauri/src/runtime/",
+                    "src-tauri/src/session/",
+                    "src-tauri/tests/common/reader.rs",
+                    "src-tauri/tests/level_reader.rs",
+                    "benchmarks/ipc/",
+                )
             )
             or (path.startswith("tests-web/") and path != "tests-web/swipes.json")
         ):

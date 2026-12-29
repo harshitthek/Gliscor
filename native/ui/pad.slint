@@ -168,6 +168,7 @@ component ZoneMap inherits Rectangle {
         forward-focus: strip-focus;
         accessible-role: button;
         accessible-label: (region.slot == 0 ? "Top" : region.slot == 1 ? "Bottom" :
+            region.h == 100 ? (region.x == 0 ? "Left" : "Right") :
             region.slot == 2 ? "Lower left" : region.slot == 3 ? "Lower right" : region.x == 0 ? "Upper left" : "Upper right")
             + " · " + (region.horizontal ? region.caption : region.off ? "Off" : region.audio ? "Volume" : "Brightness");
         accessible-enabled: hit.enabled;
@@ -175,7 +176,7 @@ component ZoneMap inherits Rectangle {
         strip-focus := FocusScope {
             enabled: hit.enabled;
             key-pressed(e) => {
-                if e.text == Key.Return || e.text == Key.Space {
+                if hit.enabled && (e.text == Key.Return || e.text == Key.Space) {
                     Desk.focus-slot = region.slot;
                     return accept;
                 }
@@ -300,6 +301,7 @@ export component Pad inherits Rectangle {
             width: parent.width * 0.56; height: 57px; y: parent.height * 0.90 - self.height;
             background: #191a19ed; border-radius: 10px; border-color: #ffffff30; border-width: 1px;
             Label { y: 7px; height: 21px; text: Desk.zone-note; font-family: "Bahnschrift";
+                accessible-role: text; accessible-label: self.text; accessible-live-region: polite;
                 font-size: 16px; font-weight: 600; color: white; horizontal-alignment: center; }
             Label { y: 30px; height: 19px; text: Desk.data.zone-detail;
                 font-size: 13px; color: #cecec6; horizontal-alignment: center; }

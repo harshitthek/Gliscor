@@ -155,6 +155,19 @@ impl Runtime {
         target == Some(job.target)
     }
 
+    #[cfg(test)]
+    pub(crate) fn deliver_for_test(
+        &mut self,
+        target: Destination,
+        now: Instant,
+        result: Result<(), &'static str>,
+    ) -> Option<Command> {
+        let job = self.next_command(now)?;
+        assert!(self.allowed(job, Some(target), now));
+        self.finish_command(job, result);
+        Some(job.command)
+    }
+
     fn finish_command(&mut self, job: Job, result: Result<(), &'static str>) {
         // A cancellation can discard the job after Windows accepted the write.
         if result.is_ok() && job.command == Command::Mute && self.view.live {
@@ -241,10 +254,8 @@ mod tests {
 
     fn drain(state: &mut Runtime, now: Instant) -> Vec<Command> {
         let mut heard = vec![];
-        while let Some(job) = state.next_command(now) {
-            assert!(state.allowed(job, Some(APP), now));
-            heard.push(job.command);
-            state.finish_command(job, Ok(()));
+        while let Some(command) = state.deliver_for_test(APP, now, Ok(())) {
+            heard.push(command);
         }
         heard
     }

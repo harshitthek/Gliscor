@@ -12,6 +12,9 @@ mod paint;
 #[path = "../../native/presenter.rs"]
 mod presenter;
 mod runtime;
+#[cfg(test)]
+#[path = "../../native/services.rs"]
+mod services;
 mod session;
 #[path = "../../native/verify.rs"]
 mod verify;
@@ -158,8 +161,13 @@ fn both_desktops_share_settings_without_overwriting_the_trial() {
 fn load() -> Result<Editing, String> {
     let base = PathBuf::from(std::env::var_os("APPDATA").ok_or("No roaming configuration folder")?)
         .join("dev.harshitthek.glider");
-    let (file, saved) = preferences(&base);
     let program = config::sign_in_program()?;
+    let startup = program.is_enabled().ok();
+    Ok(load_from(&base, program, startup))
+}
+
+fn load_from(base: &Path, program: auto_launch::AutoLaunch, startup: Option<bool>) -> Editing {
+    let (file, saved) = preferences(base);
     let state = runtime::Shared::default();
     {
         let mut guard = state.lock().unwrap();
@@ -168,19 +176,19 @@ fn load() -> Result<Editing, String> {
         } else {
             guard.view.recovery = true;
         }
-        match program.is_enabled() {
-            Ok(enabled) => {
+        match startup {
+            Some(enabled) => {
                 file.lock.lock().unwrap().enabled = Some(enabled);
                 guard.view.settings.startup = enabled;
             }
-            Err(_) => {
+            None => {
                 let settings = guard.view.settings;
                 guard.configure(settings, false);
                 guard.view.error = Some("Could not check startup settings. Started in Preview.");
             }
         }
     }
-    Ok(Editing { state, storage: Some(Storage { file, program }), ..Default::default() })
+    Editing { state, storage: Some(Storage { file, program }), ..Default::default() }
 }
 
 fn appearance(ui: &AppWindow) {

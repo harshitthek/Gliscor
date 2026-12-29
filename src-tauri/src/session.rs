@@ -91,3 +91,6 @@ pub(crate) fn change_mode(
     }
     Ok(guard.snapshot(Instant::now()))
 }
+
+#[cfg(test)]
+mod tests;

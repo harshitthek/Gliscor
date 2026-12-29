@@ -45,6 +45,21 @@ impl Monitor {
 }
 
 impl Runtime {
+    fn level_sources(&self) -> (bool, bool) {
+        use crate::gesture::zones::{Binding, Media};
+        let settings = self.view.settings;
+        let z = settings.zones;
+        let actions = [settings.left.action, settings.right.action, z.lower_left, z.lower_right];
+        let strips = [z.top, z.bottom];
+        let audio = actions.contains(&Action::Volume)
+            || strips.contains(&Binding::Level(Action::Volume))
+            || strips.contains(&Binding::Media(Media::Mute))
+            || self.view.layout.as_ref().is_some_and(|map| map.active_corners());
+        let panel =
+            actions.contains(&Action::Brightness) || strips.contains(&Binding::Level(Action::Brightness));
+        (audio, panel)
+    }
+
     fn can_read_levels(&self) -> bool {
         self.view.live && self.epoch == self.signals.epoch() && !Signals::paused(self.epoch)
     }
@@ -80,6 +95,11 @@ impl Runtime {
         {
             self.refresh_levels();
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sample_for_test(&mut self, volume: Option<(i32, bool)>, brightness: Option<i32>) {
+        self.accept_levels(self.levels.sample, volume, brightness);
     }
 
     fn accept_levels(&mut self, sample: Sample, volume: Option<(i32, bool)>, brightness: Option<i32>) {
@@ -149,9 +169,9 @@ pub(super) fn start(shared: &Shared) {
                 let state = shared.lock().unwrap();
                 // The generation under this lock includes every queued wake.
                 let _ = requests.try_recv();
-                state.can_read_levels().then_some((state.levels.sample, state.view.settings))
+                state.can_read_levels().then(|| (state.levels.sample, state.level_sources()))
             };
-            let Some((sample, settings)) = setup else {
+            let Some((sample, (audio, panel))) = setup else {
                 reader = Probe::default();
                 drop(shared);
                 if requests.recv().is_err() {
@@ -159,16 +179,6 @@ pub(super) fn start(shared: &Shared) {
                 }
                 continue;
             };
-            use crate::gesture::zones::{Binding, Media};
-            let z = settings.zones;
-            let actions = [settings.left.action, settings.right.action, z.lower_left, z.lower_right];
-            let strips = [z.top, z.bottom];
-            let audio = actions.contains(&Action::Volume)
-                || strips.contains(&Binding::Level(Action::Volume))
-                || strips.contains(&Binding::Media(Media::Mute))
-                || z.corners;
-            let panel =
-                actions.contains(&Action::Brightness) || strips.contains(&Binding::Level(Action::Brightness));
             if session != Some(sample.request) {
                 reader = Probe::default();
                 session = Some(sample.request);
@@ -219,10 +229,36 @@ mod tests {
     use super::*;
     use crate::{gesture::Settings, input::hud::Indicator, lifecycle::Event, output::Outcome};
 
+    #[test]
+    fn only_reachable_mute_actions_need_audio_when_no_strip_controls_volume() {
+        use crate::gesture::zones::{Binding, Media};
+        let mut state = Runtime::default();
+        let mut settings = Settings::default();
+        settings.left.action = Action::Off;
+        settings.right.action = Action::Off;
+        settings.zones.corners = true;
+        settings.zones.top = Binding::Media(Media::PlayPause);
+        state.configure(settings, true);
+        assert_eq!(state.level_sources(), (false, false));
+
+        settings.zones.lower_left = Action::Brightness;
+        state.configure(settings, true);
+        assert_eq!(state.level_sources(), (false, true));
+        settings.zones.bottom = Binding::Media(Media::Tracks);
+        state.configure(settings, true);
+        assert_eq!(state.level_sources(), (true, true));
+        settings.zones.corners = false;
+        state.configure(settings, true);
+        assert_eq!(state.level_sources(), (false, true));
+        settings.zones.top = Binding::Media(Media::Mute);
+        state.configure(settings, true);
+        assert_eq!(state.level_sources(), (true, true));
+    }
+
     fn delayed_panel(now: Instant) -> Runtime {
         let mut state = Runtime::default();
         state.configure(Settings::default(), true);
-        state.accept_levels(state.levels.sample, None, Some(71));
+        state.sample_for_test(None, Some(71));
         assert!(state.delivery.push(Action::Brightness, -1, now));
         let ticket = state.delivery.next(now).unwrap();
         assert_eq!(state.target(ticket, 71, false, now), Some(70));

@@ -227,7 +227,7 @@ export component Keycap inherits Rectangle {
     scope := FocusScope {
         enabled: root.enabled;
         key-pressed(e) => {
-            if e.text == Key.Return || e.text == Key.Space { root.clicked(); return accept; }
+            if root.enabled && (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
             return reject;
         }
     }
@@ -272,7 +272,7 @@ export component Switch inherits Rectangle {
     scope := FocusScope {
         enabled: root.enabled;
         key-pressed(e) => {
-            if e.text == Key.Return || e.text == Key.Space { root.toggled(); return accept; }
+            if root.enabled && (e.text == Key.Return || e.text == Key.Space) { root.toggled(); return accept; }
             return reject;
         }
     }

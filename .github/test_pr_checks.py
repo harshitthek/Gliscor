@@ -43,7 +43,15 @@ class PullRequestChecks(unittest.TestCase):
         checks = {"windows", "spelling"}
         for path in ("native/ui/app.slint", ".github/package_windows.ps1"):
             self.assertEqual(select_checks([path], has_nix=True), checks)
-        for path in ("native/editor.rs", "src-tauri/src/native.rs", "src-tauri/src/session.rs"):
+        for path in (
+            "native/editor.rs",
+            "native/tests/level_reader.rs",
+            "src-tauri/src/native.rs",
+            "src-tauri/src/session.rs",
+            "src-tauri/src/session/tests.rs",
+            "src-tauri/tests/common/reader.rs",
+            "src-tauri/tests/level_reader.rs",
+        ):
             self.assertEqual(select_checks([path], has_nix=True), checks | {"rustfmt", "rust_scan"})
         self.assertEqual(
             select_checks(["native/Cargo.lock"], has_nix=True),

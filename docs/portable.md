@@ -27,7 +27,7 @@ If the pointer is held, lift your finger or press Esc. If a control stops respon
 
 Slint and the Tauri fallback from the same run share saved settings, including Remember Live. Extract them into separate folders. Switch to Preview, quit from the tray and open `Gliscor.exe` in the other folder.
 
-Disable Start at sign-in before moving the program. Re-enable it from the copy you want Windows to open. Back up `%APPDATA%\dev.harshitthek.glider\settings.json` before switching between versions. The settings directory deliberately keeps the old name.
+Disable **Start at sign-in** and select **Apply changes** before moving the program. Re-enable it from the copy you want Windows to open and select **Apply changes** again. Back up `%APPDATA%\dev.harshitthek.glider\settings.json` before switching between versions. The settings directory deliberately keeps the old name.
 
 See the included LICENSE and THIRD-PARTY-NOTICES.txt. You need written permission before monetizing Gliscor.
 

@@ -8,10 +8,14 @@ Follow the [Windows build instructions](../docs/development.md#windows-desktop) 
 
 ```powershell
 cargo build --release --locked
+cargo test --manifest-path ../src-tauri/Cargo.toml --release --locked --no-default-features --lib --target-dir target
 cargo test --release --locked
+$env:SLINT_SCALE_FACTOR = "1"
 ./target/release/gliscor-slint.exe --verify-ui | Out-Host
 python -B check_captures.py captures
 ```
+
+The first test command runs the shared gesture library with desktop features disabled. The second exercises the Slint controller, settings recovery, command queue and level-reader process. It uses temporary settings and simulated player replies. The reader test starts the Windows executable in helper mode and checks a reply over redirected pipes.
 
 The visual test runs without the HID reader, tray, startup registration, device writes or settings I/O. It writes 23 views at each of two sizes in `captures`. Compare them with the Tauri reference screens at the same display scale. The checks cover settings, Shift, high contrast, zone instructions and both edge selectors. They exercise opening on press, keyboard preview, Escape, click and drag selection.
 

@@ -40,7 +40,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($tree -match '^(tauri|wry|webview2-com) v') { throw 'Unexpected WebView dependency' }
           cargo build --release --locked
-      - name: Run controller and Windows regression tests
+      - name: Test the shared gesture engine without desktop features on Windows
+        run: >-
+          cargo test --manifest-path src-tauri/Cargo.toml --release --locked
+          --no-default-features --lib --target-dir native/target
+      - name: Test the Slint controller, Windows services and reader process
         working-directory: native
         run: cargo test --release --locked
       - name: Capture the Slint window without device access

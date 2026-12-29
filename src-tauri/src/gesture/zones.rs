@@ -233,6 +233,25 @@ impl ZonePreview {
         Self { options, regions, active: None, corner: None, media: None, pending: None }
     }
 
+    // Only enabled strips can enter Gesture::Choosing. A lower split may
+    // meet the bottom strip without meeting the top one.
+    pub fn has_overlap(&self) -> bool {
+        self.regions.iter().any(|r| {
+            r.axis == Axis::Horizontal
+                && r.tuning.action != Binding::default()
+                && self.regions.iter().any(|side| {
+                    side.axis == Axis::Vertical
+                        && side.tuning.action != Binding::default()
+                        && r.y < side.y + side.height
+                        && side.y < r.y + r.height
+                })
+        })
+    }
+
+    pub fn active_corners(&self) -> bool {
+        self.options.corners && self.has_overlap()
+    }
+
     pub fn show_corner(&mut self, corner: Corner) {
         self.corner = Some(corner);
         let command = match corner.kind {

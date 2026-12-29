@@ -135,20 +135,12 @@ fn region_name(strip: Strip, segment: Segment) -> SharedString {
 fn strip_views(map: &ZonePreview, data: &mut Editor) -> Vec<StripView> {
     let mut strips = Vec::with_capacity(map.regions.len());
     let mut horizontal = false;
-    data.overlaps = false;
+    data.overlaps = map.has_overlap();
     for (i, r) in map.regions.iter().enumerate() {
         let across = r.axis == Axis::Horizontal;
         let action = r.tuning.action;
         let off = action == Binding::Level(Action::Off);
         horizontal |= across && !off;
-        if across && !off {
-            data.overlaps |= map.regions.iter().any(|side| {
-                side.axis == Axis::Vertical
-                    && side.tuning.action != Binding::Level(Action::Off)
-                    && r.y < side.y + side.height
-                    && side.y < r.y + r.height
-            });
-        }
         let caption = match action {
             Binding::Level(Action::Off) => if across { "Off" } else { "–" }.into(),
             Binding::Level(level) if across => format!("{} →", action_name(level)),
@@ -331,7 +323,7 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         "Settings could not be loaded. Review them before using Live."
     } else if v.live && editing.pending.is_some() {
         "Unsaved changes. Live uses saved settings."
-    } else if v.live && zones.corners {
+    } else if v.live && v.layout.as_ref().is_some_and(ZonePreview::active_corners) {
         "Tap an assigned corner lightly to play or pause. A click cancels the gesture."
     } else if v.live && [zones.top, zones.bottom].contains(&Binding::Media(Media::PlayPause)) {
         "Swipe 16% across the assigned strip, then lift to repeat. A click cancels the gesture."

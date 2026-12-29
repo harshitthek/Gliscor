@@ -365,6 +365,8 @@ fn exercise_zones(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, step
             let v = editor.borrow().snapshot();
             assert!(v.live);
             assert_eq!(v.layout.unwrap().options.top, play);
+            assert_eq!((desk.get_left_level(), desk.get_right_level()), (-2, -2));
+            assert!(desk.get_note().as_str().contains("corner"));
             // The boundary handle follows a draft. Live rails describe the
             // applied settings until Apply, even on the next input sample.
             {
@@ -384,14 +386,29 @@ fn exercise_zones(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, step
                 state.lock().unwrap().receive(Ok(frame), Instant::now());
             }
             {
-                let mut rt = state.lock().unwrap();
+                let rt = state.lock().unwrap();
                 let map = rt.view.layout.as_ref().unwrap();
                 assert_eq!(map.media.unwrap().command, crate::gesture::zones::Command::PlayPause);
-                rt.view.command_error = Some("Player unavailable");
+                assert_eq!(rt.view.command_error, Some("No active window for this action."));
             }
             ui.invoke_sample(true);
-            assert_eq!(desk.get_error().as_str(), "Player unavailable");
+            assert_eq!(desk.get_error().as_str(), "No active window for this action.");
             assert!(desk.get_zone_note().is_empty());
+
+            // Exercise the same dispatch and presentation callbacks as the tray
+            // and toolbar. Pausing restores the draft without saving it.
+            desk.invoke_act("pause".into(), 0);
+            assert!(!desk.get_data().live && desk.get_data().changed);
+            assert!(desk.get_error().is_empty());
+            assert_eq!((desk.get_left_level(), desk.get_right_level()), (50, 50));
+            desk.invoke_act("discard".into(), 0);
+            desk.invoke_act("left-action".into(), 2);
+            desk.invoke_act("right-action".into(), 2);
+            desk.invoke_act("apply".into(), 0);
+            desk.invoke_act("mode".into(), 1);
+            assert!(desk.get_data().live && desk.get_data().corners);
+            assert!(desk.get_note().as_str().contains("16%"));
+            assert_eq!((desk.get_left_level(), desk.get_right_level()), (-1, -1));
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
         }
         _ => unreachable!(),
