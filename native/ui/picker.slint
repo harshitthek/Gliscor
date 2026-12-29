@@ -34,7 +34,8 @@ export component ActionPicker inherits Rectangle {
     in property <bool> enabled;
     in property <string> caption;
     property <[string]> choices: ["Volume", "Brightness", "Disabled"];
-    property <int> current: choices.index-of(caption);
+    property <int> current: caption == choices[0] ? 0 :
+        caption == choices[1] ? 1 : caption == choices[2] ? 2 : -1;
     property <int> highlight;
     out property <bool> expanded: menu.is-open;
     height: 39px;
