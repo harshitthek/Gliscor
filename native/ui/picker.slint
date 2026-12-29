@@ -136,16 +136,16 @@ export component ActionPicker inherits Rectangle {
             enabled: root.enabled; mouse-cursor: pointer;
             // A press that opens the list keeps the mouse grab until release.
             // Let the same drag select a row, without committing on a plain click.
-            property <int> row: floor((self.mouse-y - root.menu-top - 1px) / root.row-height);
+            property <int> drag-index: floor((self.mouse-y - root.menu-top - 1px) / root.row-height);
             property <bool> over-row: self.mouse-x >= 1px && self.mouse-x < root.width - 1px &&
-                self.row >= 0 && self.row < root.choices.length;
+                self.drag-index >= 0 && self.drag-index < root.choices.length;
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     root.open-list();
                 } else if root.expanded && self.over-row {
-                    if event.kind == PointerEventKind.move && self.pressed { root.highlight = self.row; }
+                    if event.kind == PointerEventKind.move && self.pressed { root.highlight = self.drag-index; }
                     if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                        root.commit(self.row);
+                        root.commit(self.drag-index);
                     }
                 }
             }
