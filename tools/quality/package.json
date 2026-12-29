@@ -18,9 +18,9 @@
     "globals": "17.15.1",
     "knip": "6.58.0",
     "markdownlint-cli2": "0.25.0",
-    "prettier": "3.7.4",
-    "stylelint": "17.10.0",
-    "typescript": "6.0.3",
+    "prettier": "3.10.3",
+    "stylelint": "18.3.0",
+    "typescript": "7.1.2",
     "typescript-eslint": "8.77.0"
   }
 }
