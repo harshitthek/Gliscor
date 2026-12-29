@@ -33,7 +33,8 @@ pub fn keys() -> impl Iterator<Item = u8> {
     std::iter::once(0).chain(b'A'..=b'Z').chain(b'0'..=b'9').chain(0x25..=0x28).chain(0x70..=0x7b)
 }
 
-pub fn action(n: i32) -> Action {
+// The zone menus put Off or Unsplit first, before Volume and Brightness.
+fn zone_action(n: i32) -> Action {
     match n {
         1 => Action::Volume,
         2 => Action::Brightness,
@@ -47,7 +48,7 @@ pub fn binding(n: i32) -> Binding {
         4 => Binding::Media(Media::PlayPause),
         5 => Binding::Media(Media::Mute),
         6 => Binding::Media(Media::Seek),
-        _ => Binding::Level(action(n)),
+        _ => Binding::Level(zone_action(n)),
     }
 }
 
@@ -63,14 +64,13 @@ fn tune(s: &mut Settings, right: bool, edit: impl FnOnce(&mut EdgeSettings)) {
     }
 }
 
-pub fn propose(guide: &Calibration, settings: Settings, points: i32) -> Option<(Settings, i32)> {
-    if guide.samples.len() != 3 || !(1..=50).contains(&points) {
+pub fn calibration_width(guide: &Calibration) -> Option<u8> {
+    if guide.samples.len() != 3 {
         return None;
     }
     let right = guide.side == Edge::Right;
-    let original = if right { settings.right } else { settings.left };
     let minimum = guide.samples.iter().map(|s| s.min_width()).max()?;
-    let width = (minimum..=22).find(|&width| {
+    (minimum..=22).find(|&width| {
         guide.samples.iter().all(|s| {
             let (x, _) = s.start();
             if right {
@@ -79,7 +79,16 @@ pub fn propose(guide: &Calibration, settings: Settings, points: i32) -> Option<(
                 x <= f32::from(width) / 100.0
             }
         })
-    })?;
+    })
+}
+
+pub fn propose(guide: &Calibration, settings: Settings, points: i32) -> Option<(Settings, i32)> {
+    if !(1..=50).contains(&points) {
+        return None;
+    }
+    let width = calibration_width(guide)?;
+    let right = guide.side == Edge::Right;
+    let original = if right { settings.right } else { settings.left };
     let mut distances =
         guide.samples.iter().map(|s| (s.travel() * 1_000_000.0).round() as i32).collect::<Vec<_>>();
     distances.sort_unstable();
@@ -123,16 +132,25 @@ impl Editing {
 
     fn mode(&mut self, live: bool) -> Result<(), String> {
         let _lock = self.storage.as_ref().map(|s| s.file.lock.lock().unwrap());
-        session::change_mode(&self.state, live, |settings, mode| {
+        let result = session::change_mode(&self.state, live, |settings, mode| {
             if let Some(s) = &self.storage {
                 s.file.save(settings, mode, false)
             } else {
                 Ok(())
             }
-        })?;
-        if !live && !self.snapshot().in_guide() {
-            self.state.lock().unwrap().preview_settings(self.pending)?;
+        });
+        // Pausing takes effect before the startup preference is persisted.
+        // Restore the displayed draft even if that write failed.
+        if !live {
+            let mut rt = self.state.lock().unwrap();
+            if !rt.view.live && !rt.view.in_guide() {
+                let restored = rt.preview_settings(self.pending);
+                self.trial = None;
+                result?;
+                return restored.map_err(String::from);
+            }
         }
+        result?;
         self.trial = None;
         Ok(())
     }
@@ -272,8 +290,8 @@ impl Editing {
                 "binding" => match n / 10 {
                     0 => z.top = binding(n % 10),
                     1 => z.bottom = binding(n % 10),
-                    2 => z.lower_left = action(n % 10),
-                    3 => z.lower_right = action(n % 10),
+                    2 => z.lower_left = zone_action(n % 10),
+                    3 => z.lower_right = zone_action(n % 10),
                     _ => return Err("Unknown zone.".into()),
                 },
                 "corners" => z.corners = !z.corners,
@@ -345,15 +363,18 @@ impl Editing {
                 self.modal = "help";
                 return Ok(());
             }
-            "assign" => {
-                self.right = n == 1;
-                self.modal = if self.right { "assign-right" } else { "assign-left" };
-                return Ok(());
-            }
-            "action" => {
-                self.right = self.modal == "assign-right";
-                self.modal = "";
-                let a = [Action::Volume, Action::Brightness, Action::Off][n.clamp(0, 2) as usize];
+            "left-action" | "right-action" => {
+                // ActionPicker lists Volume, Brightness and Disabled in that order.
+                let a = match n {
+                    0 => Action::Volume,
+                    1 => Action::Brightness,
+                    2 => Action::Off,
+                    _ => return Err("Unknown edge action.".into()),
+                };
+                self.right = name == "right-action";
+                if a == (if self.right { s.right } else { s.left }).action {
+                    return Ok(());
+                }
                 tune(&mut s, self.right, |t| t.action = a);
             }
             "zones" => return self.zones(&v, Some(s.zones)),

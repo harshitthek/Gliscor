@@ -40,8 +40,19 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, WAIT_OBJECT_0},
     System::Threading::{CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject},
-    UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST},
+    UI::WindowsAndMessaging::{
+        MessageBoxW, SystemParametersInfoW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
+        SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
+    },
 };
+
+fn notice(message: &str, icon: u32) {
+    let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+    let title: Vec<u16> = "Gliscor\0".encode_utf16().collect();
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | icon);
+    }
+}
 
 struct Instance(HANDLE, HANDLE);
 
@@ -56,6 +67,7 @@ impl Instance {
             if event.is_null() {
                 return Err(std::io::Error::last_os_error());
             }
+            let has_slint_listener = GetLastError() == ERROR_ALREADY_EXISTS;
             let lock = CreateMutexW(std::ptr::null(), 0, mutex.as_ptr());
             let error = GetLastError();
             let instance = Self(lock, event);
@@ -63,7 +75,15 @@ impl Instance {
                 return Err(std::io::Error::from_raw_os_error(error as i32));
             }
             if error == ERROR_ALREADY_EXISTS {
-                SetEvent(event);
+                // Tauri owns the same mutex but cannot receive the Slint event.
+                if has_slint_listener {
+                    if SetEvent(event) == 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                } else {
+                    drop(instance);
+                    notice("Gliscor is already running. Open it from the Windows tray.", MB_ICONINFORMATION);
+                }
                 return Ok(None);
             }
             Ok(Some(instance))
@@ -189,6 +209,10 @@ fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
             WindowEvent::Focused(focused) => {
                 if *focused {
                     appearance(&ui);
+                } else {
+                    // Winit renders Slint popups inside this window. Moving
+                    // focus into the list does not deactivate the OS window.
+                    ui.invoke_dismiss_picker();
                 }
                 context.borrow_mut().focus(*focused);
                 ui.invoke_sample(true);
@@ -197,7 +221,7 @@ fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
                 if event.state == ElementState::Pressed
                     && event.physical_key == PhysicalKey::Code(KeyCode::Escape) =>
             {
-                if !event.repeat {
+                if !event.repeat && !ui.invoke_dismiss_picker() {
                     dispatch(&ui, &context, "cancel", 0);
                 }
                 return EventResult::PreventDefault;
@@ -232,8 +256,7 @@ impl ContactWake {
     }
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let capture = std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verify-ui"));
+fn run(capture: bool) -> Result<(), Box<dyn std::error::Error>> {
     let instance = if capture {
         None
     } else {
@@ -309,13 +332,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn verification_error(message: &str) {
+    eprintln!("{message}");
+    // A Windows GUI executable may have no stderr, even in a test run.
+    let _ = std::fs::write("verification-error.txt", message);
+}
+
 fn main() {
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(output::probe::MODE)) {
+    let argument = std::env::args_os().nth(1);
+    if argument.as_deref() == Some(std::ffi::OsStr::new(output::probe::MODE)) {
         output::probe::serve();
         return;
     }
-    if let Err(err) = run() {
-        eprintln!("Gliscor failed: {err}");
+    let capture = argument.as_deref() == Some(std::ffi::OsStr::new("--verify-ui"));
+    if capture {
+        std::panic::set_hook(Box::new(|info| verification_error(&info.to_string())));
+    }
+    if let Err(err) = run(capture) {
+        if capture {
+            verification_error(&err.to_string());
+        } else {
+            notice(&format!("Gliscor could not start.\n\n{err}"), MB_ICONERROR);
+        }
         std::process::exit(1);
     }
 }

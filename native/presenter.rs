@@ -1,4 +1,4 @@
-use crate::editor::{index, keys, propose, Editing};
+use crate::editor::{calibration_width, index, keys, propose, Editing};
 use crate::gesture::zones::{Axis, Binding, Command, CornerKind, Media, Segment, Shortcut, Strip, ZonePreview};
 use crate::gesture::{Action, Edge};
 use crate::runtime::Snapshot;
@@ -300,6 +300,7 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         "Slide a finger along either edge to try it."
     };
     if let Some(c) = &v.calibration {
+        data.proposed_width = calibration_width(c).unwrap_or(22).into();
         data.count = c.samples.len() as i32;
         for (i, sample) in c.samples.iter().enumerate() {
             let (x, y) = sample.start();
@@ -313,7 +314,6 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         data.proposed = match propose(c, s, editing.points) {
             Some((new, actual)) => {
                 let edge = if editing.right { new.right } else { new.left };
-                data.proposed_width = edge.width.into();
                 let mut distances = c.samples.iter().map(|sample| sample.travel()).collect::<Vec<_>>();
                 distances.sort_unstable_by(f32::total_cmp);
                 let suffix = if actual == editing.points { "" } else { " (closest speed)" };

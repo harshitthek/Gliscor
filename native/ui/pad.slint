@@ -1,4 +1,5 @@
 import { Desk, EdgeView, Label, Keycap } from "base.slint";
+import { ActionPicker } from "picker.slint";
 
 export component Side inherits Rectangle {
     in property <bool> right;
@@ -6,13 +7,21 @@ export component Side inherits Rectangle {
     property <EdgeView> edge: right ? Desk.data.right : Desk.data.left;
     property <bool> mapping: Desk.data.guide == "zones";
     property <bool> selected: right == Desk.data.right-active;
-    property <length> half: Desk.short ? 85px : 104px;
+    public function dismiss-picker() -> bool { return picker.dismiss(); }
+    // Center the same stack as .channel in the web view. The control gap
+    // depends on window height, even after the shell reaches its width cap.
+    property <length> gap: Desk.short ? 13px : clamp(Desk.viewport-height * 0.037, 18px, 36px);
+    property <length> icon-gap: Desk.short ? 6px : 10px;
+    property <length> half: ((mapping ? 14px : 25px) + gap + 31px + icon-gap + digits +
+        (mapping ? 0px : gap + 39px)) / 2;
+    property <length> title-y: self.height / 2 - half;
+    property <length> icon-y: title-y + (mapping ? 14px : 25px) + gap;
     property <bool> engaged: root.mapping ? Desk.data.zone-meter == root.edge.applied : root.edge.engaged;
     opacity: Desk.data.guide == "calibrate" && !root.selected ? 0.55 : 1;
-    property <length> digits: Desk.compact ? 42px : clamp(self.width * 0.402, 42px, 70px);
-    if root.mapping: Label { text: root.right ? "BRIGHTNESS" : "VOLUME"; y: root.height/2 - (Desk.short ? 57px : 70px); height: 20px; horizontal-alignment: center; font-family: "Bahnschrift"; font-size: 12px; letter-spacing: 1.9px; }
+    property <length> digits: Desk.compact ? 42px : clamp(Desk.viewport-width * 0.059, 42px, 70px);
+    if root.mapping: Label { text: root.right ? "BRIGHTNESS" : "VOLUME"; y: root.title-y; height: 14px; horizontal-alignment: center; font-family: "Bahnschrift"; font-size: 12px; letter-spacing: 1.9px; }
     if !root.mapping: Keycap {
-        y: root.height/2 - root.half; height: 25px; width: root.width;
+        y: root.title-y; height: 25px; width: root.width;
         label: ""; name: root.right ? "Right edge" : "Left edge";
         toggle: true; checked: root.selected; enabled: Desk.editable;
         clicked => { Desk.act("side",root.right ? 1 : 0); }
@@ -24,14 +33,14 @@ export component Side inherits Rectangle {
     if edge.muted: Label { text: "Muted"; font-family: "Bahnschrift"; letter-spacing: 0.3px; font-size: 11px; horizontal-alignment: center; y: root.height / 2 - root.half + 25px; height: 15px; }
     Image {
         width: root.mapping ? 30px : 31px; height: self.width;
-        y: root.height / 2 - (root.mapping ? (Desk.short ? 23px : 31px) : Desk.short ? 47px : 55px);
+        y: root.icon-y;
         source: root.edge.applied == "Disabled" ? @image-url("disabled.svg") :
             root.edge.applied == "Brightness" ? @image-url("brightness.svg") :
             root.edge.muted ? @image-url("muted.svg") : @image-url("volume.svg");
         colorize: root.engaged && !Desk.contrast ? #d64406 : Desk.ink;
     }
     HorizontalLayout {
-        x: 0px; width: parent.width; height: root.digits + 7px; y: root.height/2 - (root.mapping ? -7px : Desk.short ? 13px : 18px);
+        x: 0px; width: parent.width; height: root.digits + 7px; y: root.icon-y + 31px + root.icon-gap - 3.5px;
         alignment: center; spacing: 3px;
         Label {
             text: root.level >= 0 ? "" + root.level : root.level == -2 ? "…" : "—";
@@ -49,13 +58,11 @@ export component Side inherits Rectangle {
         accessible-label: root.level == -2 ? (root.edge.applied == "Brightness" ? "Checking brightness." : "Checking volume.") :
             root.edge.applied + (root.level < 0 ? " reading unavailable." : " reading ready.");
     }
-    if !root.mapping: Keycap {
-        y: root.height/2 + root.half - self.height; height: 39px; width: min(145px,parent.width);
-        name: (root.right ? "Right action, " : "Left action, ") + root.edge.action;
-        enabled: Desk.editable; raised: true;
-        clicked => { Desk.act("assign", root.right ? 1 : 0); }
-        Label { x: Desk.compact ? 10px : 13px; y: 0px; width: parent.width - 34px; height: parent.height; text: root.edge.action; font-size: Desk.compact ? 13px : 14px; font-weight: 600; }
-        Image { x: parent.width - 24px; width: 14px; height: 14px; source: @image-url("chevron.svg"); }
+    picker := ActionPicker {
+        x: (parent.width - self.width) / 2;
+        y: root.height/2 + root.half - self.height; width: min(145px,parent.width);
+        right: root.right; caption: root.edge.action;
+        enabled: Desk.editable; visible: !root.mapping;
     }
 }
 
@@ -227,7 +234,7 @@ export component Pad inherits Rectangle {
                 width: parent.width; height: parent.height * 0.9;
                 opacity: Desk.contacts.length > 0 ? 0.38 : 1;
                 animate lo, ro { duration: Desk.still ? 0ms : 240ms; easing: ease-out; }
-                animate opacity { duration: Desk.still ? 0ms : 230ms; easing: ease-in-out; }
+                animate opacity { duration: Desk.still ? 0ms : 230ms; easing: ease; }
             }
         }
         if Desk.data.guide == "": Rail { x: 0px; width: pad.left-w; edge: Desk.data.left; level: Desk.left-level; }
@@ -265,8 +272,16 @@ export component Pad inherits Rectangle {
                 font-size: 13px; color: #cecec6; horizontal-alignment: center; }
         }
         if !Desk.contrast: Rectangle {
-            border-width: 1px; border-radius: 24px; border-color: #ffffff20;
-            Rectangle { y: 1px; x: 14px; height: 1px; width: parent.width - 28px; background: #ffffff1a; }
+            border-width: 1px; border-radius: 24px;
+            border-color: @linear-gradient(180deg,#ffffff38,#ffffff0b 6%,#ffffff12);
+            Rectangle {
+                x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+                border-radius: 23px; border-width: 2px; border-color: #05050829;
+            }
+            Rectangle {
+                x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px;
+                border-radius: 21px; border-width: 2px; border-color: #05050810;
+            }
         }
         if Desk.data.guide != "zones" && Desk.contacts.length == 1: Rectangle {
             Rectangle { x: parent.width * Desk.contacts[0].x; width: 1px; background: #ffffff40; }

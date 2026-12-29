@@ -211,6 +211,10 @@ component Footer inherits Rectangle {
 export component AppWindow inherits Window {
     callback sample(bool);
     public function focus-settings() { header.focus-settings(); }
+    public function dismiss-picker() -> bool {
+        if left-side.dismiss-picker() { return true; }
+        return right-side.dismiss-picker();
+    }
     title: "Gliscor";
     icon: @image-url("../../frontend/mark.svg");
     preferred-width: 920px; preferred-height: 630px;
@@ -227,8 +231,8 @@ export component AppWindow inherits Window {
             }
         }
     }
-    changed width => { Desk.compact = self.width <= 780px; }
-    changed height => { Desk.short = self.height < 610px; }
+    changed width => { Desk.viewport-width = self.width; }
+    changed height => { Desk.viewport-height = self.height; }
     shell := Rectangle {
         width: min(parent.width,1180px) - 2 * (Desk.compact ? 20px : clamp(parent.width * 0.04,24px,60px));
         header := Toolbar { y: 0px; height: Desk.short ? 65px : 76px; }
@@ -247,8 +251,8 @@ export component AppWindow inherits Window {
             x: 0px; y: header.height; width: parent.width; height: controls.y - header.height;
             property <length> gap: Desk.compact ? 17px : clamp(root.width * 0.038,20px,49px);
             property <length> side-width: Desk.compact ? 114px : max(120px,(self.width - 2 * gap) / 5.8);
-            Side { x: 0px; width: deck.side-width; }
-            Side { x: parent.width - self.width; width: deck.side-width; right: true; }
+            left-side := Side { x: 0px; width: deck.side-width; }
+            right-side := Side { x: parent.width - self.width; width: deck.side-width; right: true; }
             Pad {
                 width: min(655px,parent.width - 2 * (deck.side-width + deck.gap));
                 height: min(parent.height - 16px, (Desk.short ? max(193px,root.height - 285px) : max(Desk.compact ? 220px : 235px,root.height * 0.93 - 286px)) + 6px, max(Desk.short ? 193px : Desk.compact ? 220px : 235px,(self.width - 6px) / 1.67) + 6px);

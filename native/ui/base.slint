@@ -87,8 +87,11 @@ export global Desk {
     in-out property <string> notices;
     in-out property <bool> contrast;
     in-out property <bool> still;
-    in-out property <bool> compact;
-    in-out property <bool> short;
+    in-out property <length> viewport-width: 920px;
+    in-out property <length> viewport-height: 630px;
+    out property <bool> compact: viewport-width <= 780px;
+    out property <bool> short: viewport-height < 610px;
+    out property <bool> short-settings: viewport-height <= 615px;
     out property <bool> editable: data.modal == "" && data.guide == "";
     out property <length> left-hint: data.left.hold && data.left.action == "Disabled" && data.lower-left == 0 ? 20px : 0px;
     out property <length> right-hint: data.right.hold && data.right.action == "Disabled" && data.lower-right == 0 ? 20px : 0px;
@@ -127,25 +130,27 @@ export component KeyFace inherits Rectangle {
     in property <bool> inset;
     property <length> radius: round ? self.height / 2 : inset ? 5px : 8px;
     property <length> lift: down ? 0px : inset ? 1px : 2px;
+    property <bool> light: hovered && !down && !dark && !Desk.contrast;
     Rectangle {
-        y: root.lift; height: parent.height; border-radius: root.radius;
-        background: root.dark ? #141511 : #a5a59d;
+        x: -1px; y: root.lift - 1px; width: parent.width + 2px; height: parent.height + 2px;
+        border-radius: root.radius + 1px;
+        background: root.dark ? #141511 : root.light ? #ababa2 : #a5a59d;
         drop-shadow-blur: root.inset ? 2px : 4px;
-        drop-shadow-color: root.down ? transparent : #18191038;
+        drop-shadow-color: root.down || Desk.contrast ? transparent : #1818112b;
         drop-shadow-offset-y: 1px;
+    }
+    if !root.down && !root.dark && !root.inset && !Desk.contrast: Rectangle {
+        x: -1px; y: 0px; width: parent.width + 2px; height: parent.height + 2px;
+        border-radius: root.radius + 1px; background: root.light ? #bfbfb7 : #b9b9b1;
     }
     Rectangle {
         border-radius: root.radius;
-        border-width: 1px; border-color: Desk.contrast ? Desk.ink : root.dark ? #21221f : #b9b9b1;
-        background: root.down ? (root.dark ? #191a18 : #d8d8d2) :
+        border-width: Desk.contrast || root.dark ? 1px : 0px;
+        border-color: Desk.contrast ? Desk.ink : #21221f;
+        background: root.down ? (root.dark ? #191a18 : @linear-gradient(180deg,#b2b2ae,#d8d8d2 10%,#d8d8d2)) :
             root.dark ? @linear-gradient(180deg,#53544f 0%,#282925 9%,#242522 100%) :
-            @linear-gradient(180deg,#ffffff 0%,#f5f5f1 10%,#e5e5df 100%);
-        if !Desk.contrast: Rectangle {
-            x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
-            border-radius: root.radius - 1px; border-width: 1px;
-            border-color: root.down ? #10110c24 : root.dark ? #ffffff0b : #ffffff59;
-            background: root.hovered && !root.down ? #ffffff24 : transparent;
-        }
+            root.light ? @linear-gradient(180deg,#ffffff 0%,#fdfdf9 5%,#edede7 100%) :
+            @linear-gradient(180deg,#ffffff 0%,#f5f5f1 5%,#e5e5df 100%);
     }
 }
 
@@ -183,7 +188,7 @@ export component Keycap inherits Rectangle {
     opacity: enabled ? 1 : 0.5;
     border-radius: round ? self.height / 2 : 7px;
     if root.raised || root.chosen: KeyFace {
-        y: hit.pressed && !Desk.still ? 1px : 0px; height: root.height;
+        y: hit.pressed ? 1px : 0px; height: root.height;
         dark: root.chosen; hovered: hit.has-hover; down: hit.pressed;
         inset: root.inset; round: root.round;
     }
@@ -200,7 +205,7 @@ export component Keycap inherits Rectangle {
     }
     Label {
         x: root.show-dot ? 7px : root.indent; width: parent.width - self.x;
-        y: hit.pressed && !Desk.still ? 1px : 0px; height: parent.height;
+        y: hit.pressed ? 1px : 0px; height: parent.height;
         text: root.label; color: root.chosen ? white : root.ink;
         horizontal-alignment: center; font-size: root.size; font-weight: root.chosen || root.raised || root.inset ? 600 : 500;
     }

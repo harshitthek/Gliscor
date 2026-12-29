@@ -116,6 +116,129 @@ fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, page:
     ui.window().dispatch_event(WindowEvent::PointerExited);
 }
 
+fn save_frame(ui: &AppWindow, page: &str, width: u32, height: u32) {
+    let image = ui.window().take_snapshot().unwrap();
+    assert_eq!((image.width(), image.height()), (width, height));
+    let file = std::fs::File::create(format!("captures/{page}-{width}.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().unwrap().write_image_data(image.as_bytes()).unwrap();
+}
+
+fn press_key(ui: &AppWindow, text: impl Into<slint::SharedString>) {
+    use slint::platform::WindowEvent;
+    let text = text.into();
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+}
+
+fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height: u32, step: usize) {
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+    let desk = ui.global::<Desk>();
+    let (x, y) = if width == 640 { (77.0, 257.0) } else { (104.0, 336.0) };
+    let button = PointerEventButton::Left;
+    let capture = |name| save_frame(ui, name, width, height);
+    match step {
+        0 => {
+            ui.window().set_size(LogicalSize::new(width as f32, height as f32));
+            desk.set_contrast(false);
+            desk.set_still(true);
+            let e = fixture("preview");
+            {
+                let mut state = e.state.lock().unwrap();
+                state.view.volume = Some(28);
+                state.view.brightness = Some(82);
+            }
+            *editor.borrow_mut() = e;
+            refresh(ui, &editor.borrow());
+        }
+        1 => {
+            let position = slint::LogicalPosition::new(x, y);
+            assert_eq!(desk.get_left_level(), 28);
+            desk.set_still(false);
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            capture("picker-hover");
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            capture("picker-pressed");
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+            capture("picker-open");
+            assert!(editor.borrow().modal.is_empty());
+            press_key(ui, Key::DownArrow);
+            capture("picker-highlight");
+            assert!(editor.borrow().pending.is_none());
+            press_key(ui, Key::Escape);
+            assert!(!ui.invoke_dismiss_picker());
+            assert!(editor.borrow().pending.is_none());
+
+            // Escape must restore focus. Confirming Volume again is a no-op.
+            press_key(ui, Key::Return);
+            press_key(ui, Key::Return);
+            assert!(editor.borrow().pending.is_none());
+            assert_eq!(desk.get_left_level(), 28);
+
+            // The second row changes the meter immediately and animates only the wave.
+            press_key(ui, Key::Return);
+            press_key(ui, Key::DownArrow);
+            assert!(editor.borrow().pending.is_none());
+            let selected = Instant::now();
+            press_key(ui, Key::Return);
+            let first_ms = selected.elapsed().as_millis();
+            assert_eq!(desk.get_left_level(), 82);
+            assert!(editor.borrow().pending.is_some());
+            capture("picker-start");
+            let weak = ui.as_weak();
+            Timer::single_shot(Duration::from_millis(80), move || {
+                let moving_ms = selected.elapsed().as_millis();
+                save_frame(&weak.upgrade().unwrap(), "picker-moving", width, height);
+                std::fs::write(
+                    format!("captures/picker-{width}.csv"),
+                    format!("frame,ms_after_key\nstart,{first_ms}\nmoving,{moving_ms}\n"),
+                )
+                .unwrap();
+            });
+        }
+        2 => {} // Leave more than one animation duration before checking the endpoint.
+        3 => {
+            capture("picker-settled");
+            desk.set_still(true);
+            press_key(ui, "v");
+            assert_eq!(desk.get_left_level(), 28);
+            assert!(editor.borrow().pending.is_none());
+            capture("picker-reduced");
+            press_key(ui, "d");
+            assert_eq!(desk.get_left_level(), -1);
+            press_key(ui, Key::Home);
+            assert!(editor.borrow().pending.is_none());
+
+            let position = slint::LogicalPosition::new(width as f32 - x, y);
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+            capture("picker-right");
+            assert!(editor.borrow().right);
+            assert!(editor.borrow().modal.is_empty());
+            assert!(ui.invoke_dismiss_picker());
+            assert!(editor.borrow().pending.is_none());
+
+            // Click Volume in the first row of the right menu. A wrong
+            // anchor or row hit box must not silently edit the other edge.
+            press_key(ui, Key::Return);
+            let position = slint::LogicalPosition::new(width as f32 - x, y + 34.0);
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            capture("picker-point");
+            assert!(editor.borrow().pending.is_none());
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+            assert_eq!((desk.get_left_level(), desk.get_right_level()), (28, 28));
+            assert!(editor.borrow().pending.is_some());
+            assert!(!ui.invoke_dismiss_picker());
+            ui.window().dispatch_event(WindowEvent::PointerExited);
+        }
+        _ => unreachable!(),
+    }
+}
+
 pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dyn std::error::Error>> {
     let pages = [
         "preview",
@@ -141,6 +264,16 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
     let mut checking = false;
     timer.start(TimerMode::Repeated, Duration::from_millis(220), move || {
         let ui = weak.upgrade().unwrap();
+        if index >= pages.len() * 2 {
+            let frame = index - pages.len() * 2;
+            let (width, height) = if frame < 4 { (920, 630) } else { (640, 490) };
+            exercise_picker(&ui, &editor, width, height, frame % 4);
+            if frame == 7 {
+                slint::quit_event_loop().unwrap();
+            }
+            index += 1;
+            return;
+        }
         // Exercise focus last. A focused toolbar control remains focused
         // across resizes and must not appear in ordinary Preview references.
         let normal = pages.len() - 1;
@@ -165,21 +298,12 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         if page == "trial" {
             assert_eq!(ui.global::<Desk>().get_note().as_str(), "Previewing unsaved changes.");
         }
-        let image = ui.window().take_snapshot().unwrap();
-        assert_eq!((image.width(), image.height()), (width, height));
-        let file = std::fs::File::create(format!("captures/{page}-{width}.png")).unwrap();
-        let mut encoder = png::Encoder::new(file, width, height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.write_header().unwrap().write_image_data(image.as_bytes()).unwrap();
+        save_frame(&ui, page, width, height);
         if matches!(page, "preview" | "shortcut") {
             test_controls(&ui, &editor, width == 640, page);
         }
         checking = false;
         index += 1;
-        if index == pages.len() * 2 {
-            slint::quit_event_loop().unwrap();
-        }
     });
     slint::run_event_loop()?;
     Ok(())
@@ -308,14 +432,63 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_picker_selects_its_edge_even_if_cancelled() {
+    fn reselecting_an_action_keeps_the_trial_and_its_draft() {
+        let mut e = fixture("trial");
+        let draft = e.pending.unwrap();
+        for (name, action) in [("right-action", 1), ("left-action", 0)] {
+            e.act(name, action).unwrap();
+            assert_eq!(e.right, name == "right-action");
+            assert!(e.trial.is_some());
+            assert_eq!(e.snapshot().preview, Some(draft));
+        }
+        e.act("left-action", 2).unwrap();
+        assert!(e.trial.is_none());
+        assert_eq!(e.pending.unwrap().left.action, Action::Off);
+    }
+
+    #[test]
+    fn linked_picker_changes_only_one_assignment_and_rejects_bad_indices() {
         let mut e = fixture("preview");
-        for side in [1, 0] {
-            e.act("assign", side).unwrap();
-            assert_eq!(e.right, side == 1);
-            e.act("cancel", 0).unwrap();
-            assert_eq!(e.right, side == 1);
-            assert!(e.pending.is_none());
+        e.act("link", 0).unwrap();
+        let before = e.pending.unwrap();
+        for index in [-1, 3, i32::MAX] {
+            assert!(e.act("right-action", index).is_err());
+            assert_eq!(e.pending, Some(before));
+        }
+        e.act("right-action", 0).unwrap();
+        let next = e.pending.unwrap();
+        assert!(next.linked);
+        assert_eq!(next.left, before.left);
+        assert_eq!(next.right.action, Action::Volume);
+        assert_eq!(e.snapshot().settings, Settings::default());
+    }
+
+    #[test]
+    fn live_assignment_waits_for_apply() {
+        let mut e = fixture("live");
+        e.act("left-action", 1).unwrap();
+        assert_eq!(e.pending.unwrap().left.action, Action::Brightness);
+        assert_eq!(e.state.lock().unwrap().gesture_settings().left.action, Action::Volume);
+        e.act("apply", 0).unwrap();
+        assert_eq!(e.state.lock().unwrap().gesture_settings().left.action, Action::Brightness);
+    }
+
+    #[test]
+    fn calibration_strip_stays_at_the_measured_width_when_target_is_invalid() {
+        use crate::editor::{calibration_width, propose};
+        let mut e = fixture("calibration");
+        for points in [10, 0, -1, 1, 50, 51] {
+            e.act("points", points).unwrap();
+            let v = e.snapshot();
+            let guide = v.calibration.unwrap();
+            assert_eq!(calibration_width(&guide), Some(9));
+            assert_eq!(propose(&guide, v.settings, e.points).is_some(), (1..=50).contains(&points));
+        }
+        let mut incomplete = e.snapshot().calibration.unwrap();
+        for count in (0..3).rev() {
+            incomplete.samples.truncate(count);
+            assert_eq!(calibration_width(&incomplete), None);
+            assert!(propose(&incomplete, Settings::default(), 10).is_none());
         }
     }
 
@@ -338,6 +511,27 @@ mod tests {
         assert_eq!(e.snapshot().settings, Settings::default());
         e.act("done", 0).unwrap();
         assert!(e.trial.is_none());
+    }
+
+    #[test]
+    fn failed_pause_keeps_the_displayed_draft_active_in_preview() {
+        use crate::{config, editor::Storage};
+        let path = std::env::temp_dir().join(format!("gliscor-draft-{}", std::process::id()));
+        std::fs::File::create_new(&path).unwrap();
+        let file = config::Config::new(path.join("settings.json"));
+        let mut e = fixture("live");
+        e.state.lock().unwrap().view.settings.remember_live = true;
+        e.storage = Some(Storage { file, program: config::sign_in_program().unwrap() });
+        e.act("width", 18).unwrap();
+        let error = e.act("pause", 0).unwrap_err();
+        std::fs::remove_file(path).unwrap();
+        assert!(error.contains("Could not save the startup mode"));
+        let snapshot = e.snapshot();
+        assert!(!snapshot.live);
+        assert!(snapshot.error.is_some());
+        assert_eq!(snapshot.settings.left.width, 12);
+        assert_eq!(snapshot.preview, e.pending);
+        assert_eq!(e.state.lock().unwrap().gesture_settings().left.width, 18);
     }
 
     #[test]

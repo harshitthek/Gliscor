@@ -1,20 +1,6 @@
 import { ScrollView, ComboBox, CheckBox, AboutSlint } from "std-widgets.slint";
-import { Desk, Label, Keycap, KeyFace, Switch, Fader, Rule } from "base.slint";
-
-// Keep the standard widget underneath for focus, accessibility and popup
-// handling. Use its own appearance in high contrast.
-component PickerFace inherits Rectangle {
-    in property <string> caption;
-    in property <bool> focused;
-    visible: !Desk.contrast;
-    KeyFace { }
-    if root.focused: Rectangle {
-        x: -2px; y: -2px; width: parent.width + 4px; height: parent.height + 4px;
-        border-width: 2px; border-radius: 9px; border-color: #ad3500;
-    }
-    Label { x: 12px; width: parent.width - 36px; text: root.caption; font-size: Desk.compact ? 13px : 14px; }
-    Image { x: parent.width - 24px; width: 16px; height: 16px; source: @image-url("chevron.svg"); }
-}
+import { Desk, Label, Keycap, Switch, Fader, Rule } from "base.slint";
+import { PickerFace } from "picker.slint";
 
 component OptionRow inherits Rectangle {
     in property <string> title;
@@ -22,9 +8,9 @@ component OptionRow inherits Rectangle {
     in property <bool> value;
     in property <string> event-name;
     in property <bool> available: true;
-    height: Desk.short ? 54px : 70px;
-    Label { x: 0px; y: Desk.short ? 7px : 13px; height: 21px; font-size: Desk.compact ? 13px : 14px; font-weight: 600; text: root.title; }
-    Label { x: 0px; y: Desk.short ? 27px : 36px; height: parent.height - (Desk.short ? 28px : 37px); width: parent.width - (Desk.short ? 56px : 66px); text: root.note; wrap: word-wrap; font-size: 13px; font-weight: 400; color: Desk.sub; vertical-alignment: top; }
+    height: Desk.short-settings ? 54px : 70px;
+    Label { x: 0px; y: Desk.short-settings ? 7px : 13px; height: 21px; font-size: Desk.compact ? 13px : 14px; font-weight: 600; text: root.title; }
+    Label { x: 0px; y: Desk.short-settings ? 27px : 36px; height: parent.height - (Desk.short-settings ? 28px : 37px); width: parent.width - (Desk.short-settings ? 56px : 66px); text: root.note; wrap: word-wrap; font-size: 13px; font-weight: 400; color: Desk.sub; vertical-alignment: top; }
     Switch { name: root.title; value: root.value; enabled: root.available; x: parent.width - self.width; toggled => { Desk.act(root.event-name,0); } }
     Rule { y: parent.height - 1px; }
 }
@@ -56,9 +42,9 @@ component HoldRow inherits Rectangle {
 }
 
 component Preferences inherits Rectangle {
-    property <length> row-space: Desk.short ? 54px : 70px;
-    property <length> second: Desk.short && Desk.compact ? (Desk.data.hold ? 46px : 52px) : 88px;
-    property <length> pause: Desk.short && Desk.compact ? 81px : 121px;
+    property <length> row-space: Desk.short-settings ? 54px : 70px;
+    property <length> second: Desk.short-settings && Desk.compact ? (Desk.data.hold ? 46px : 52px) : 88px;
+    property <length> pause: Desk.short-settings && Desk.compact ? 81px : 121px;
     property <length> extra: Desk.hold-space;
     property <length> notice: Desk.data.recovery ? 59px : 0px;
     if Desk.data.recovery: Label {
@@ -92,15 +78,15 @@ component Preferences inherits Rectangle {
     Rectangle {
         y: root.notice + root.row-space + root.second + root.extra; height: root.pause;
         Fader {
-            y: Desk.short ? 7px : 14px; height: parent.height - (Desk.short && Desk.compact ? 14px : 27px); typing: true; name: "Pause after typing"; value: Desk.data.typing;
+            y: Desk.short-settings ? 7px : 14px; height: parent.height - (Desk.short-settings && Desk.compact ? 14px : 27px); typing: true; name: "Pause after typing"; value: Desk.data.typing;
             value-text: self.value == 0 ? "Off" : self.value + " ms"; maximum: 1500; step: 50;
             changed-to(v) => { Desk.act("typing",v); }
         }
-        Label { x: 0px; width: parent.width; y: Desk.short ? 26px : 35px; height: Desk.short && Desk.compact ? 21px : 40px; font-size: Desk.short ? 12px : 13px; text: "Ignore new touches during this interval. Gliscor keeps only the last keypress time."; color: Desk.sub; wrap: word-wrap; }
+        Label { x: 0px; width: parent.width; y: Desk.short-settings ? 26px : 35px; height: Desk.short-settings && Desk.compact ? 21px : 40px; font-size: Desk.short-settings ? 12px : 13px; text: "Ignore new touches during this interval. Gliscor keeps only the last keypress time."; color: Desk.sub; wrap: word-wrap; }
         Rule { y: parent.height - 1px; }
     }
     OptionRow { y: root.notice + root.row-space + root.second + root.extra + root.pause; title: "Start at sign-in"; note: "Open this copy of Gliscor when you sign in to Windows."; value: Desk.data.startup; event-name: "startup"; }
-    OptionRow { y: root.notice + root.row-space * 2 + root.second + root.extra + root.pause; height: Desk.short ? 70px : 88px; title: "Remember Live mode"; note: "Start in the last mode you used. Switching to Preview also pauses the next launch."; value: Desk.data.remember; event-name: "remember"; }
+    OptionRow { y: root.notice + root.row-space * 2 + root.second + root.extra + root.pause; height: Desk.short-settings ? 70px : 88px; title: "Remember Live mode"; note: "Start in the last mode you used. Switching to Preview also pauses the next launch."; value: Desk.data.remember; event-name: "remember"; }
 }
 
 component Help inherits Rectangle {
@@ -149,31 +135,20 @@ export component Overlay inherits Rectangle {
     property <bool> prefs: kind == "settings";
     property <bool> record: kind == "top-key" || kind == "bottom-key";
     if Desk.backdrop.width > 0: Image { source: Desk.backdrop; width: root.width; height: root.height; image-fit: fill; }
-    Rectangle { background: root.kind == "assign-left" || root.kind == "assign-right" ? transparent : #1718125e; }
+    Rectangle { background: #1718125e; }
     TouchArea { clicked => { Desk.act("cancel",0); } }
-    if root.kind == "assign-left" || root.kind == "assign-right": Rectangle {
-        width: 150px; height: 118px; background: Desk.paper; border-radius: 8px;
-        x: root.kind == "assign-left" ? parent.width * 0.04 : parent.width * 0.96 - self.width;
-        y: min(parent.height - self.height - 18px, parent.height * 0.54);
-        for choice[i] in ["Volume","Brightness","Disabled"]: Keycap {
-            x: 5px; y: i * 36px + 5px; height: 36px; width: parent.width - 10px;
-            label: choice; toggle: true;
-            checked: choice == (root.kind == "assign-left" ? Desk.data.left.action : Desk.data.right.action);
-            chosen: self.checked; clicked => { Desk.act("action",i); }
-        }
-    }
     if root.prefs || root.help || root.record: Rectangle {
-        width: root.help || root.record ? 440px : min(root.width - 40px,Desk.short ? 535px : 465px);
+        width: root.help || root.record ? 440px : min(root.width * 0.94,Desk.short-settings ? 535px : 465px);
         height: root.help ? root.height * 0.8 : root.record ? 342px :
-            min(parent.height - 22px, Desk.data.hold || Desk.data.recovery ? (Desk.short ? 520px : 580px) :
-                Desk.short && Desk.compact ? 415px : 568px);
+            min(parent.height * (Desk.short-settings ? 0.96 : 0.92), Desk.data.hold || Desk.data.recovery ? (Desk.short-settings ? 520px : 580px) :
+                Desk.short-settings && Desk.compact ? 415px : 568px);
         background: Desk.paper; border-radius: 16px; border-width: 1px; border-color: Desk.contrast ? #111 : #999b91;
         drop-shadow-blur: 18px; drop-shadow-offset-y: 5px; drop-shadow-color: #15151138;
         TouchArea { }
         if root.help: Image { x: 25px; y: 25px; width: 36px; height: 36px; source: @image-url("../../frontend/mark.svg"); }
-        Label { letter-spacing: -0.6px; x: root.help ? 71px : root.record ? 25px : 23px; y: root.help ? 21px : root.record ? 18px : Desk.short ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }
-        if !root.record: Keycap { x: parent.width - 54px; y: root.help ? 28px : Desk.short ? 10px : 16px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
-        if root.prefs: Rule { x: 23px; y: Desk.short ? 50px : 61px; width: parent.width - 46px; }
+        Label { letter-spacing: -0.6px; x: root.help ? 71px : root.record ? 25px : 23px; y: root.help ? 21px : root.record ? 18px : Desk.short-settings ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }
+        if !root.record: Keycap { x: parent.width - 54px; y: root.help ? 28px : Desk.short-settings ? 10px : 16px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
+        if root.prefs: Rule { x: 23px; y: Desk.short-settings ? 50px : 61px; width: parent.width - 46px; }
         if root.record: Rectangle {
             x: 25px; y: 72px; height: 246px; width: parent.width - 50px;
             Rectangle {
@@ -190,7 +165,7 @@ export component Overlay inherits Rectangle {
                 accessible-label: "Modifier"; current-index: Desk.data.key-alt ? 1 : 0;
                 selected(v) => { Desk.act("modifier",self.current-index); }
             }
-            PickerFace { x: modifier.x; y: modifier.y; width: modifier.width; height: modifier.height;
+            PickerFace { visible: !Desk.contrast; x: modifier.x; y: modifier.y; width: modifier.width; height: modifier.height;
                 caption: modifier.current-value; focused: modifier.has-focus; }
             Label { x: 141px; y: 76px; width: 174px; height: 20px; text: "Key"; font-size: 14px; }
             key-choice := ComboBox {
@@ -198,7 +173,7 @@ export component Overlay inherits Rectangle {
                 accessible-label: "Key"; current-index: Desk.data.key-index;
                 selected(v) => { Desk.act("key",self.current-index); }
             }
-            PickerFace { x: key-choice.x; y: key-choice.y; width: key-choice.width; height: key-choice.height;
+            PickerFace { visible: !Desk.contrast; x: key-choice.x; y: key-choice.y; width: key-choice.width; height: key-choice.height;
                 caption: key-choice.current-value; focused: key-choice.has-focus; }
             shift := CheckBox {
                 x: 336px; y: 100px; width: parent.width - self.x; height: 40px;
@@ -229,16 +204,16 @@ export component Overlay inherits Rectangle {
             help-page := Help { x: 0px; y: 0px; width: parent.width - 12px; }
         }
         if root.prefs: ScrollView {
-            x: 23px; y: Desk.short ? 51px : 62px; width: parent.width - 34px;
-            height: parent.height - self.y - (Desk.error != "" ? 96px : Desk.short ? 56px : 64px);
+            x: 23px; y: Desk.short-settings ? 51px : 62px; width: parent.width - 34px;
+            height: parent.height - self.y - (Desk.error != "" ? 96px : Desk.short-settings ? 56px : 64px);
             content-width: self.visible-width;
-            content-height: (Desk.short ? (Desk.compact ? (Desk.data.hold ? 305px : 311px) : 387px) : 437px) + Desk.hold-space + (Desk.data.recovery ? 59px : 0px);
+            content-height: (Desk.short-settings ? (Desk.compact ? (Desk.data.hold ? 305px : 311px) : 387px) : 437px) + Desk.hold-space + (Desk.data.recovery ? 59px : 0px);
             Preferences { x: 0px; width: parent.width - 12px; }
         }
         if root.prefs && Desk.error != "": Label { x: 23px; y: parent.height - 98px; height: 36px; width: parent.width - 46px; text: Desk.error; color: #a52b00; font-size: 12px; wrap: word-wrap; }
-        if root.prefs: Rule { x: 23px; y: parent.height - (Desk.short ? 56px : 64px); width: parent.width - 46px; }
-        if root.prefs: Keycap { x: parent.width - (Desk.data.recovery ? 262px : 215px); y: parent.height - (Desk.short ? 46px : 52px); width: 68px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
-        if root.prefs: Keycap { x: parent.width - self.width - 23px; y: parent.height - (Desk.short ? 46px : 52px); width: Desk.data.recovery ? 165px : 118px; height: 36px; label: Desk.data.recovery ? "Back up and replace" : "Apply changes"; chosen: true; enabled: Desk.data.changed || Desk.data.recovery; clicked => { Desk.act("apply",0); } }
+        if root.prefs: Rule { x: 23px; y: parent.height - (Desk.short-settings ? 56px : 64px); width: parent.width - 46px; }
+        if root.prefs: Keycap { x: parent.width - (Desk.data.recovery ? 262px : 215px); y: parent.height - (Desk.short-settings ? 46px : 52px); width: 68px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+        if root.prefs: Keycap { x: parent.width - self.width - 23px; y: parent.height - (Desk.short-settings ? 46px : 52px); width: Desk.data.recovery ? 165px : 118px; height: 36px; label: Desk.data.recovery ? "Back up and replace" : "Apply changes"; chosen: true; enabled: Desk.data.changed || Desk.data.recovery; clicked => { Desk.act("apply",0); } }
     }
 }
 
@@ -261,7 +236,7 @@ export component ZoneEditor inherits Rectangle {
         changed selected-index => { combo.current-index = self.selected-index; }
         Label { x: 0px; y: 4px; height: 20px; text: name; font-weight: 600; }
         combo := ComboBox {
-            y: 28px; x: 0px; height: 36px; width: parent.width;
+            y: 28px; x: 0px; height: 34px; width: parent.width;
             accessible-label: name; enabled: root.ready;
             model: i >= 2 ? ["Unsplit","Volume","Brightness"] : parent.chord == ""
                 ? ["Off","Volume","Brightness","Tracks","Play / pause","Toggle mute","Seek 10s","Shortcut…"]
@@ -269,7 +244,7 @@ export component ZoneEditor inherits Rectangle {
             current-index: parent.selected-index;
             selected(v) => { Desk.act("binding", i * 10 + min(7,self.current-index)); }
         }
-        PickerFace { x: combo.x; y: combo.y; width: combo.width; height: combo.height;
+        PickerFace { visible: !Desk.contrast; x: combo.x; y: combo.y; width: combo.width; height: combo.height;
             caption: combo.current-value; focused: combo.has-focus; }
     }
 }

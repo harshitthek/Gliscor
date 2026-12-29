@@ -106,14 +106,84 @@ def verify_compact(settings: Image.Image, trial: Image.Image) -> None:
         raise ValueError("Calibration text overlaps the footer")
 
 
+PICKER_STATES = (
+    "picker-hover",
+    "picker-pressed",
+    "picker-open",
+    "picker-highlight",
+    "picker-start",
+    "picker-moving",
+    "picker-settled",
+    "picker-reduced",
+    "picker-right",
+    "picker-point",
+)
+
+
+def verify_picker(pictures: dict[str, Image.Image]) -> None:
+    hover = pictures["picker-hover"]
+    width = hover.width
+    left, top, right = (20, 238, 134) if width == 640 else (37, 317, 171)
+    opened = pictures["picker-open"]
+    highlighted = pictures["picker-highlight"]
+
+    def ink_top(image: Image.Image, x1: int, x2: int) -> int:
+        field = image.crop((x1, top + 6, x2, top + 33)).convert("L")
+        ink = [i for i, v in enumerate(field.tobytes()) if v < 155]
+        if not ink:
+            raise ValueError(f"Missing selector detail at {width}, x={x1}")
+        return ink[0] // field.width
+
+    pressed = pictures["picker-pressed"]
+    for x1, x2, shift in ((left + 5, right - 28, 1), (right - 25, right - 6, 0)):
+        if ink_top(pressed, x1, x2) - ink_top(hover, x1, x2) != shift:
+            raise ValueError(f"Detached selector press at {width}, x={x1}")
+
+    # Opening the menu must leave the edge tuning buttons enabled and undimmed.
+    y = 347 if width == 640 else 462
+    controls = (right + 16, y - 12, right + 165, y + 12)
+    if ImageChops.difference(opened, hover).crop(controls).getbbox():
+        raise ValueError(f"Menu changed the underlying controls at {width}")
+
+    def check_row(image: Image.Image, x1: int, x2: int, row: int) -> None:
+        y = top + 54 + 26 * row
+        band = image.crop((x1 - 4, y - 4, x2 + 4, y + 4)).convert("L")
+        dark = [i % band.width for i, value in enumerate(band.tobytes()) if value < 110]
+        if len(dark) < (x2 - x1) * 5 or abs(min(dark) - 5) > 2 or abs(max(dark) - band.width + 6) > 2:
+            raise ValueError(f"Missing or misplaced selection at {width}, x={x1}, row={row}")
+
+    check_row(opened, left, right, 0)
+    check_row(highlighted, left, right, 1)
+    check_row(pictures["picker-right"], width - right, width - left, 1)
+    check_row(pictures["picker-point"], width - right, width - left, 0)
+
+    # Compare the waveform alone. A changed caption or footer must not count as motion.
+    cx, cy = width // 2, 193 if width == 640 else 253
+    region = (cx - 80, cy - 60, cx + 80, cy + 60)
+    initial = hover.crop(region)
+
+    def distance(page: str) -> float:
+        delta = ImageChops.difference(initial, pictures[page].crop(region))
+        return sum(delta.tobytes()) / (delta.width * delta.height * 3)
+
+    final = distance("picker-settled")
+    if final < 3 or distance("picker-start") >= final:
+        raise ValueError(f"Waveform jumped or never moved at {width}")
+    if distance("picker-moving") < 1:
+        raise ValueError(f"Waveform stayed still through the motion sample at {width}")
+    if distance("picker-reduced") > 1:
+        raise ValueError(f"Reduced motion did not return immediately at {width}")
+
+
 def verify(folder: Path) -> None:
     for width, height in ((640, 490), (920, 630)):
         pictures = {}
-        for page in PAGES:
+        for page in PAGES + PICKER_STATES:
             with Image.open(folder / f"{page}-{width}.png") as picture:
                 if picture.size != (width, height):
                     raise ValueError(f"Unexpected {page} size {picture.size}")
                 pictures[page] = picture.convert("RGB")
+        verify_picker(pictures)
         verify_pad(pictures["preview"])
         verify_controls(pictures["preview"])
         verify_trial_position(pictures["preview"], pictures["trial"])
@@ -125,7 +195,7 @@ def verify(folder: Path) -> None:
             difference = ImageChops.difference(pictures[page], pictures[control])
             if not difference.getbbox():
                 raise ValueError(f"{page} never changed from {control} at {width}")
-        print(f"Checked {len(PAGES)} Slint states at {width} x {height}")
+        print(f"Checked {len(pictures)} Slint states at {width} x {height}")
 
 
 if __name__ == "__main__":
