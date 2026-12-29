@@ -1,6 +1,6 @@
 # Gliscor for Windows
 
-Use Windows 11 x64 with a Windows Precision Touchpad. The Tauri fallback also needs WebView2. This portable development build is unsigned.
+Use Windows 11 x64 with a Windows Precision Touchpad. The Tauri fallback also needs WebView2. Both portable builds are unsigned.
 
 ## Before opening
 

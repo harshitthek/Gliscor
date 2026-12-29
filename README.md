@@ -28,7 +28,7 @@
     <img src="docs/assets/demos/hero.gif" width="820" alt="In Preview, sliding up the left edge raises volume from 50% to 82%. Sliding down the right edge lowers brightness from 50% to 18%. Both return to 50%.">
   </picture>
   <br>
-  <sub>Gliscor on main · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
+  <sub>Tauri interface · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
 </p>
 
 Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Preview](docs/macos.md) on Apple Silicon. Linux also lets you preview swipes from a selected touchpad with read access. Live controls require Windows.
@@ -37,11 +37,16 @@ Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Pre
 
 Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad. Brightness requires a compatible built-in display. All Windows builds are unsigned.
 
-- **Gliscor development build (Slint)**. Sign in to GitHub, open a successful [Windows build on main](https://github.com/harshitthek/Gliscor/actions/workflows/windows.yml?query=branch%3Amain) from a push and download **Gliscor-Windows-x64** under **Artifacts**. Extract the ZIP and open `Gliscor.exe`.
-- **Tauri fallback**. Choose **Gliscor-Tauri-Windows-x64** from the same run if you need the previous interface. Both builds use `Gliscor.exe` and share [your settings](docs/installation.md#switch-between-slint-and-tauri). Extract them into separate folders.
-- **Published release**. Download the ZIP from [Glider v0.1](https://github.com/harshitthek/Gliscor/releases/tag/v0.1), extract it and open `Glider.exe`. This release uses the original name and shared edge settings.
+Open [GitHub Releases](https://github.com/harshitthek/Gliscor/releases) and choose a Windows ZIP.
 
-[Verify a download or upgrade from Glider](docs/installation.md). The steps below use the development build.
+| Build | When to use it |
+| --- | --- |
+| **Slint** | Start here. The native Windows interface runs without WebView2. |
+| **Tauri** | Choose the previous interface if you prefer it or need to work around a Slint issue. Requires Microsoft Edge WebView2. |
+
+Extract the ZIP and open `Gliscor.exe`. If you download both builds, keep them in separate folders. They share your settings. Switch to Preview and quit from the tray before opening the other build.
+
+[Verify the download, get a development build or upgrade from Glider](docs/installation.md). The steps below apply to Gliscor v0.2.
 
 ## Try it in a minute
 
