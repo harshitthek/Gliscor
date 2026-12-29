@@ -21,6 +21,7 @@ slint::include_modules!();
 use editor::{Editing, Storage};
 use slint::winit_030::{
     winit::{
+        dpi::{PhysicalPosition, PhysicalSize},
         event::{ElementState, WindowEvent},
         keyboard::{KeyCode, PhysicalKey},
     },
@@ -160,6 +161,54 @@ fn appearance(ui: &AppWindow) {
     ui.global::<Desk>().set_still(animate == 0);
 }
 
+// Winit reports the client and frame in physical pixels. Keep the complete
+// frame above the taskbar, including on monitors to the left of the primary.
+fn fit_axis(origin: i32, limit: i32, outer: u32, inner: u32) -> (i32, u32) {
+    let space = limit.saturating_sub(origin).max(1) as u32;
+    let border = outer.saturating_sub(inner);
+    let client = inner.min(space.saturating_sub(border)).max(1);
+    (origin + (space.saturating_sub(client.saturating_add(border)) / 2) as i32, client)
+}
+
+fn place_initial_window(ui: &AppWindow) {
+    use windows::Win32::{
+        Foundation::POINT,
+        Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+    };
+
+    ui.window().with_winit_window(|window| {
+        let Some(monitor) = window.current_monitor() else { return };
+        let pos = monitor.position();
+        let point = POINT { x: pos.x, y: pos.y };
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let handle = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
+        if !unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
+            return;
+        }
+        let area = info.rcWork;
+        let outer = window.outer_size();
+        let inner = window.inner_size();
+        let (x, width) = fit_axis(area.left, area.right, outer.width, inner.width);
+        let (y, height) = fit_axis(area.top, area.bottom, outer.height, inner.height);
+        let size = PhysicalSize::new(width, height);
+        if size != inner {
+            let _ = window.request_inner_size(size);
+        }
+        window.set_outer_position(PhysicalPosition::new(x, y));
+    });
+}
+
+#[test]
+fn startup_fits_the_full_frame_inside_the_work_area() {
+    assert_eq!(fit_axis(0, 720, 677, 630), (21, 630));
+    assert_eq!(fit_axis(40, 640, 677, 630), (40, 553));
+    assert_eq!(fit_axis(-1366, 0, 936, 920), (-1151, 920));
+    assert_eq!(fit_axis(0, 0, 47, 0), (0, 1));
+}
+
 fn show(ui: &AppWindow) {
     let _ = ui.show();
     ui.window().set_minimized(false);
@@ -194,6 +243,7 @@ fn bind_controls(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
         }
     });
     let weak = ui.as_weak();
+    ui.global::<Desk>().on_find_choice(presenter::find_choice);
     ui.global::<Desk>().on_act(move |name, value| {
         if let Some(ui) = weak.upgrade() {
             dispatch(&ui, &context, name.as_str(), value);
@@ -299,6 +349,7 @@ fn run(capture: bool) -> Result<(), Box<dyn std::error::Error>> {
         slint::CloseRequestResponse::HideWindow
     });
     ui.show()?;
+    place_initial_window(&ui);
     let mut contact = ContactWake::default();
     let queued = Arc::new(AtomicBool::new(false));
     let weak = ui.as_weak();

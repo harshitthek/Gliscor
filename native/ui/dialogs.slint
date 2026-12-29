@@ -1,6 +1,6 @@
-import { ScrollView, ComboBox, CheckBox, AboutSlint } from "std-widgets.slint";
+import { ScrollView, CheckBox, AboutSlint } from "std-widgets.slint";
 import { Desk, Label, Keycap, Switch, Fader, Rule } from "base.slint";
-import { PickerFace } from "picker.slint";
+import { ActionPicker } from "picker.slint";
 
 component OptionRow inherits Rectangle {
     in property <string> title;
@@ -16,7 +16,11 @@ component OptionRow inherits Rectangle {
         text: root.note; wrap: word-wrap; font-size: 13px; line-height-factor: 0.94;
         color: Desk.sub; vertical-alignment: top;
     }
-    Switch { name: root.title; value: root.value; enabled: root.available; x: parent.width - self.width; toggled => { Desk.act(root.event-name,0); } }
+    TouchArea {
+        enabled: root.available; mouse-cursor: pointer;
+        clicked => { toggle-control.activate(); }
+    }
+    toggle-control := Switch { name: root.title; value: root.value; enabled: root.available; x: parent.width - self.width; toggled => { Desk.act(root.event-name,0); } }
     Rule { y: parent.height - 1px; }
 }
 
@@ -31,7 +35,9 @@ component HoldRow inherits Rectangle {
         text: "Assign an action to the " + (root.right ? "right" : "left") + " edge to use this hold.";
     }
     Label { x: 0px; y: 0px; height: 20px; text: root.side + " edge"; font-size: 13px; }
-    Switch { x: 0px; y: 22px; name: root.right ? "Hold on right edge" : "Hold on left edge"; value: root.on; toggled => { Desk.act(root.key + "hold",0); } }
+    TouchArea { x: 0px; y: 0px; width: 84px; height: 46px; mouse-cursor: pointer;
+        clicked => { hold-switch.activate(); } }
+    hold-switch := Switch { x: 0px; y: 22px; name: root.right ? "Hold on right edge" : "Hold on left edge"; value: root.on; toggled => { Desk.act(root.key + "hold",0); } }
     Fader {
         x: 94px; y: 0px; width: (parent.width - 112px) / 2; small: true; enabled: root.on;
         name: "Travel"; spoken-name: root.side + " hold travel"; value: root.right ? Desk.data.right.distance : Desk.data.left.distance;
@@ -72,7 +78,8 @@ component Preferences inherits Rectangle {
         if Desk.data.top != 0 || Desk.data.bottom != 0: Rectangle {
             y: 145px + Desk.left-hint + Desk.right-hint; height: 30px;
             Label { x: 0px; text: "Hold on top and bottom swipes"; }
-            Switch { x: parent.width - self.width; name: "Hold on top and bottom swipes"; value: Desk.data.horizontal; toggled => { Desk.act("horizontal",0); } }
+            TouchArea { mouse-cursor: pointer; clicked => { across.activate(); } }
+            across := Switch { x: parent.width - self.width; name: "Hold on top and bottom swipes"; value: Desk.data.horizontal; toggled => { Desk.act("horizontal",0); } }
         }
         Label { x: 0px; y: parent.height - 42px; width: parent.width - 146px; height: 32px;
             text: Desk.hold-note != "" ? Desk.hold-note : Desk.data.live && Desk.data.hold-draft ? "Live uses saved settings" : "Pointer free";
@@ -119,7 +126,10 @@ component Help inherits Rectangle {
             text: "In Preview, pick an edge and choose Calibrate. Try three swipes and set how many points each should change. Switching windows stops collection. Apply changes to save.";
         }
         Paragraph {
-            text: "Choose Try zones in Preview to assign media controls or a shortcut. Swipe 16% of the pad width for one track. Choose Keep zones, then Apply changes. In Live, shortcuts go to the active app and playback controls go to the current Windows media session.";
+            text: "In Preview, open Try zones. Pick a top or bottom action, choose Keep zones, then Apply changes. Switch to Live to control the current Windows player or send a shortcut to the active app.";
+        }
+        Paragraph {
+            text: "For Play / pause, swipe across 16% of the pad width inside the assigned strip. Lift before repeating. With corners enabled, tap a striped corner within 220 ms or hold for half a second and lift to toggle mute. Pressing the pad down cancels the gesture.";
         }
         Paragraph {
             text: "Minimize Gliscor to keep it running. Switch back to Preview from the tray, or close the window to quit. Windows settings can restore the previous mode at startup.";
@@ -164,21 +174,19 @@ export component Overlay inherits Rectangle {
                 }
             }
             Label { x: 0px; y: 76px; width: 129px; height: 20px; text: "Modifier"; font-size: 14px; }
-            modifier := ComboBox {
-                x: 0px; y: 100px; width: 129px; height: 40px; model: ["Ctrl", "Alt"];
-                accessible-label: "Modifier"; current-index: Desk.data.key-alt ? 1 : 0;
-                selected(v) => { Desk.act("modifier",self.current-index); }
+            TouchArea { x: 0px; y: 76px; width: 129px; height: 24px; clicked => { modifier.focus(); } }
+            modifier := ActionPicker {
+                x: 0px; y: 100px; width: 129px; height: 40px; choices: ["Ctrl", "Alt"];
+                slot: 4; field-name: "Modifier"; enabled: true; current: Desk.data.key-alt ? 1 : 0;
+                selected-index(v) => { Desk.act("modifier",v); }
             }
-            PickerFace { visible: !Desk.contrast; x: modifier.x; y: modifier.y; width: modifier.width; height: modifier.height;
-                caption: modifier.current-value; focused: modifier.has-focus; }
             Label { x: 141px; y: 76px; width: 174px; height: 20px; text: "Key"; font-size: 14px; }
-            key-choice := ComboBox {
-                x: 141px; y: 100px; width: 183px; height: 40px; model: Desk.keys;
-                accessible-label: "Key"; current-index: Desk.data.key-index;
-                selected(v) => { Desk.act("key",self.current-index); }
+            TouchArea { x: 141px; y: 76px; width: 183px; height: 24px; clicked => { key-choice.focus(); } }
+            key-choice := ActionPicker {
+                x: 141px; y: 100px; width: 183px; height: 40px; choices: Desk.keys;
+                slot: 5; field-name: "Key"; enabled: true; current: Desk.data.key-index;
+                selected-index(v) => { Desk.act("key",v); }
             }
-            PickerFace { visible: !Desk.contrast; x: key-choice.x; y: key-choice.y; width: key-choice.width; height: key-choice.height;
-                caption: key-choice.current-value; focused: key-choice.has-focus; }
             shift := CheckBox {
                 x: 336px; y: 100px; width: parent.width - self.x; height: 40px;
                 text: "Shift"; checked: Desk.data.key-shift; toggled => { Desk.act("shift",0); }
@@ -225,7 +233,11 @@ export component ZoneEditor inherits Rectangle {
     property <bool> ready: Desk.data.modal == "";
     Label { x: 0px; y: 12px; width: 94px; height: 34px; text: "Try zones"; font-weight: 700; font-size: 16px; }
     property <length> corner-x: max(104px, (root.width - 230px) / 2 - (Desk.data.zone-change && Desk.compact ? 32px : 0px));
-    Switch { x: root.corner-x; y: 17px; name: "Corner play/pause and mute"; value: Desk.data.corners;
+    TouchArea {
+        x: root.corner-x; y: 12px; width: 230px; height: 34px; mouse-cursor: pointer;
+        enabled: corner-toggle.enabled; clicked => { corner-toggle.activate(); }
+    }
+    corner-toggle := Switch { x: root.corner-x; y: 17px; name: "Corner play/pause and mute"; value: Desk.data.corners;
         enabled: root.ready && (Desk.data.corners || Desk.data.overlaps);
         toggled => { Desk.act("corners",0); } }
     Label { x: root.corner-x + 57px; y: 12px; width: 180px; font-size: Desk.compact ? 12px : 13px; height: 34px; text: "Corner play/pause and mute"; }
@@ -235,20 +247,19 @@ export component ZoneEditor inherits Rectangle {
         changed jump => { if self.jump == i { combo.focus(); Desk.focus-slot = -1; } }
         property <string> chord: i == 0 ? Desk.data.top-key : i == 1 ? Desk.data.bottom-key : "";
         property <int> selected-index: i == 0 ? Desk.data.top : i == 1 ? Desk.data.bottom : i == 2 ? Desk.data.lower-left : Desk.data.lower-right;
-        property <bool> ready: root.ready;
-        changed ready => { if self.ready { combo.current-index = self.selected-index; } }
-        changed selected-index => { combo.current-index = self.selected-index; }
         Label { x: 0px; y: 4px; height: 20px; text: name; font-weight: 600; }
-        combo := ComboBox {
+        TouchArea {
+            x: 0px; y: 0px; height: 28px; enabled: root.ready; mouse-cursor: pointer;
+            clicked => { combo.focus(); }
+        }
+        combo := ActionPicker {
             y: 28px; x: 0px; height: 34px; width: parent.width;
-            accessible-label: name; enabled: root.ready;
-            model: i >= 2 ? ["Unsplit","Volume","Brightness"] : parent.chord == ""
+            slot: i; field-name: name; enabled: root.ready;
+            choices: i >= 2 ? ["Unsplit","Volume","Brightness"] : parent.chord == ""
                 ? ["Off","Volume","Brightness","Tracks","Play / pause","Toggle mute","Seek 10s","Shortcut…"]
                 : ["Off","Volume","Brightness","Tracks","Play / pause","Toggle mute","Seek 10s",parent.chord,"Edit shortcut…"];
-            current-index: parent.selected-index;
-            selected(v) => { Desk.act("binding", i * 10 + min(7,self.current-index)); }
+            current: parent.selected-index;
+            selected-index(v) => { Desk.act("binding", i * 10 + min(7,v)); }
         }
-        PickerFace { visible: !Desk.contrast; x: combo.x; y: combo.y; width: combo.width; height: combo.height;
-            caption: combo.current-value; focused: combo.has-focus; }
     }
 }

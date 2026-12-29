@@ -82,21 +82,35 @@ fn fixture(page: &str) -> Editing {
     e
 }
 
-fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, page: &str) {
+fn click_at(ui: &AppWindow, x: f32, y: f32) {
     use slint::platform::{PointerEventButton, WindowEvent};
-    let click = |x, y| {
-        let position = slint::LogicalPosition::new(x, y);
-        let button = PointerEventButton::Left;
-        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
-        ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
-        ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
-    };
+    let position = slint::LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+}
+
+fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, page: &str) {
+    use slint::platform::{Key, WindowEvent};
+    let click = |x, y| click_at(ui, x, y);
     if page == "shortcut" {
         let (x, y) = if compact { (462.0, 266.0) } else { (602.0, 336.0) };
         for expected in ["Ctrl + Z", "Ctrl + Shift + Z"] {
             click(x, y);
             assert_eq!(ui.global::<Desk>().get_data().key_chord.as_str(), expected);
         }
+        let field = if compact { 320.0 } else { 460.0 };
+        click(field, y);
+        assert_eq!(ui.global::<Desk>().get_menu_slot(), 5);
+        press_key(ui, Key::End);
+        press_key(ui, Key::Return);
+        assert_eq!(editor.borrow().chord.unwrap().key, 0x7b);
+        click(field - 130.0, y);
+        assert_eq!(ui.global::<Desk>().get_menu_slot(), 4);
+        press_key(ui, Key::End);
+        press_key(ui, Key::Escape);
+        assert!(editor.borrow().chord.unwrap().ctrl);
         assert_eq!(editor.borrow().modal, "top-key");
         assert!(editor.borrow().pending.is_none());
         ui.window().dispatch_event(WindowEvent::PointerExited);
@@ -105,8 +119,18 @@ fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, page:
     let (x, y) = if compact { (560.0, 32.0) } else { (818.0, 38.0) };
     click(x, y);
     assert_eq!(editor.borrow().modal, "settings");
+    // Use the text, not the small switch on its right.
+    let (label_x, label_y) = if compact { (155.0, 158.0) } else { (300.0, 183.0) };
+    click(label_x, label_y);
+    assert!(editor.borrow().pending.unwrap().hold);
     click(10.0, 10.0);
     assert!(editor.borrow().modal.is_empty());
+    assert!(editor.borrow().pending.is_none());
+    let (label_x, label_y) = if compact { (540.0, 381.0) } else { (810.0, 504.0) };
+    click(label_x, label_y);
+    assert!(editor.borrow().pending.unwrap().left.reverse);
+    click(label_x, label_y);
+    assert!(editor.borrow().pending.is_none());
     let y = if compact { 347.0 } else { 462.0 };
     click(if compact { 170.0 } else { 195.0 }, y);
     assert!(editor.borrow().right);
@@ -259,6 +283,89 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
     }
 }
 
+// Drive actual hit boxes through saving and switching mode. No storage or
+// device workers exist in capture mode. Let popup focus settle between steps.
+fn exercise_zones(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, step: usize) {
+    use crate::gesture::zones::{Binding, Media};
+    let desk = ui.global::<Desk>();
+    let click = |x, y| click_at(ui, x, y);
+    let play = Binding::Media(Media::PlayPause);
+    match step {
+        0 => {
+            let (w, h) = if compact { (640.0, 490.0) } else { (920.0, 630.0) };
+            ui.window().set_size(LogicalSize::new(w, h));
+            *editor.borrow_mut() = fixture("preview");
+            refresh(ui, &editor.borrow());
+        }
+        1 => {
+            if compact { click(450.0, 465.0) } else { click(715.0, 600.0) }
+            assert!(editor.borrow().snapshot().zones.is_some());
+            if compact { click(86.0, 412.0) } else { click(110.0, 536.0) }
+            assert_eq!(desk.get_menu_slot(), 0);
+        }
+        2 => {
+            // Fifth row in the Top popup, anchored above its field.
+            if compact { click(86.0, 302.0) } else { click(110.0, 420.0) }
+            assert_eq!(editor.borrow().snapshot().zones.unwrap().options.top, play);
+            if compact { click(236.0, 412.0) } else { click(340.0, 536.0) }
+            assert_eq!(desk.get_menu_slot(), 1);
+        }
+        3 => {
+            press_key(ui, slint::platform::Key::End);
+            // The same outer Escape handler as the Winit window.
+            assert!(ui.invoke_dismiss_picker());
+        }
+        4 => {
+            assert!(!ui.invoke_dismiss_picker());
+            let z = editor.borrow().snapshot().zones.unwrap().options;
+            assert_eq!(z.top, play);
+            assert_eq!(z.bottom, Binding::default());
+            if compact { click(320.0, 349.0) } else { click(480.0, 464.0) }
+            assert!(editor.borrow().snapshot().zones.unwrap().options.corners);
+            if compact { click(565.0, 349.0) } else { click(830.0, 464.0) }
+            assert_eq!(editor.borrow().pending.unwrap().zones.top, play);
+            assert!(!editor.borrow().snapshot().live);
+        }
+        5 => {
+            if compact { click(560.0, 465.0) } else { click(830.0, 600.0) }
+            assert_eq!(editor.borrow().snapshot().settings.zones.top, play);
+            if compact { click(490.0, 32.0) } else { click(740.0, 38.0) }
+            let v = editor.borrow().snapshot();
+            assert!(v.live);
+            assert_eq!(v.layout.unwrap().options.top, play);
+            // The boundary handle follows a draft. Live rails describe the
+            // applied settings until Apply, even on the next input sample.
+            {
+                let mut e = editor.borrow_mut();
+                e.act("width", 20).unwrap();
+                e.act("reverse", 0).unwrap();
+            }
+            ui.invoke_sample(true);
+            let data = desk.get_data();
+            assert_eq!((data.left.width_pct, data.left.applied_width), (20, 12));
+            assert!(data.reverse && !data.left.reversed);
+
+            // Drive the shared recognizer without launching an output worker.
+            let state = editor.borrow().state.clone();
+            for x in [0.30, 0.50] {
+                let frame = Frame { touches: vec![Touch { id: 1, x, y: 0.05 }], blocked: false };
+                state.lock().unwrap().receive(Ok(frame), Instant::now());
+            }
+            {
+                let mut rt = state.lock().unwrap();
+                let map = rt.view.layout.as_ref().unwrap();
+                assert_eq!(map.media.unwrap().command, crate::gesture::zones::Command::PlayPause);
+                rt.view.command_error = Some("Player unavailable");
+            }
+            ui.invoke_sample(true);
+            assert_eq!(desk.get_error().as_str(), "Player unavailable");
+            assert!(desk.get_zone_note().is_empty());
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+        }
+        _ => unreachable!(),
+    }
+}
+
 pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dyn std::error::Error>> {
     let pages = [
         "preview",
@@ -286,11 +393,17 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         let ui = weak.upgrade().unwrap();
         if index >= pages.len() * 2 {
             let frame = index - pages.len() * 2;
-            const STEPS: usize = 5;
-            let (width, height) = if frame < STEPS { (920, 630) } else { (640, 490) };
-            exercise_picker(&ui, &editor, width, height, frame % STEPS);
-            if frame + 1 == STEPS * 2 {
-                slint::quit_event_loop().unwrap();
+            const PICKER: usize = 5;
+            const ZONES: usize = 6;
+            if frame < PICKER * 2 {
+                let (width, height) = if frame < PICKER { (920, 630) } else { (640, 490) };
+                exercise_picker(&ui, &editor, width, height, frame % PICKER);
+            } else {
+                let step = frame - PICKER * 2;
+                exercise_zones(&ui, &editor, step >= ZONES, step % ZONES);
+                if step + 1 == ZONES * 2 {
+                    slint::quit_event_loop().unwrap();
+                }
             }
             index += 1;
             return;
@@ -390,6 +503,87 @@ mod tests {
         e.act("r-delay", 500).unwrap();
         e.act("cancel", 0).unwrap();
         assert_eq!(e.snapshot().preview, draft);
+        assert_eq!(e.pending, draft);
+    }
+
+    #[test]
+    fn zones_clear_corners_when_the_last_horizontal_assignment_is_removed() {
+        let mut e = fixture("zones");
+        e.act("binding", 10).unwrap();
+        assert!(e.snapshot().zones.unwrap().options.corners);
+        let before = e.snapshot().zones.unwrap().options;
+        for invalid in [-1, 8, 18, 23, 33, 40] {
+            assert!(e.act("binding", invalid).is_err());
+            assert_eq!(e.snapshot().zones.unwrap().options, before);
+        }
+        e.act("binding", 0).unwrap();
+        assert!(e.snapshot().zones.unwrap().options.is_empty());
+        e.act("binding", 14).unwrap();
+        assert!(!e.snapshot().zones.unwrap().options.corners);
+        e.act("corners", 0).unwrap();
+        e.act("binding", 17).unwrap();
+        e.act("clear-key", 0).unwrap();
+        assert!(e.snapshot().zones.unwrap().options.is_empty());
+    }
+
+    #[test]
+    fn every_zone_assignment_survives_keep_apply_and_reopening() {
+        for (index, expected) in [
+            (0, Binding::default()),
+            (1, Binding::Level(Action::Volume)),
+            (2, Binding::Level(Action::Brightness)),
+            (3, Binding::Media(Media::Tracks)),
+            (4, Binding::Media(Media::PlayPause)),
+            (5, Binding::Media(Media::Mute)),
+            (6, Binding::Media(Media::Seek)),
+        ] {
+            let mut e = fixture("zones");
+            e.act("binding", index).unwrap();
+            e.act("binding", 10 + index).unwrap();
+            e.act("binding", 21).unwrap();
+            e.act("binding", 32).unwrap();
+            e.act("keep", 0).unwrap();
+            let draft = e.pending.unwrap();
+            assert_eq!(draft.zones.top, expected);
+            assert_eq!(draft.zones.bottom, expected);
+            assert_eq!(draft.zones.lower_left, Action::Volume);
+            assert_eq!(draft.zones.lower_right, Action::Brightness);
+            assert!(e.snapshot().can_save_zones(draft.zones));
+            assert!(e.snapshot().settings.zones.is_empty());
+            e.act("apply", 0).unwrap();
+            e.act("zones", 0).unwrap();
+            assert_eq!(e.snapshot().zones.unwrap().options, draft.zones);
+        }
+    }
+
+    #[test]
+    fn a_drag_cannot_be_committed_or_redirected_before_release() {
+        let mut e = fixture("preview");
+        e.act("drag", 1).unwrap();
+        e.act("move", 20).unwrap();
+        for name in ["apply", "side", "settings", "zones", "left-action"] {
+            e.act(name, 0).unwrap();
+            assert!(e.right && e.modal.is_empty() && !e.snapshot().in_guide());
+        }
+        e.act("pause", 0).unwrap();
+        assert!(e.drag.is_none() && e.pending.is_none());
+        assert_eq!(e.snapshot().settings, Settings::default());
+        assert!(e.snapshot().preview.is_none());
+    }
+
+    #[test]
+    fn cancelling_the_second_calibration_or_preferences_returns_to_the_first_result() {
+        let mut e = fixture("trial");
+        let first = e.trial;
+        let draft = e.pending;
+        e.act("other", 0).unwrap();
+        assert!(e.right);
+        e.act("cancel", 0).unwrap();
+        assert!(!e.right);
+        e.act("settings", 0).unwrap();
+        e.act("hold", 0).unwrap();
+        e.act("cancel", 0).unwrap();
+        assert_eq!(e.trial, first);
         assert_eq!(e.pending, draft);
     }
 

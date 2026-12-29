@@ -191,6 +191,29 @@ fn player_result<T: windows_core::RuntimeType + 'static>(
     op.GetResults().map_err(|_| failure)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum PlaybackAction {
+    Play,
+    Pause,
+    Toggle,
+}
+
+// Some Windows players publish only the state-specific actions. Pick one
+// request up front. Retrying a rejected or late toggle could undo a pause.
+fn playback_action(
+    status: Option<Status>,
+    can_play: bool,
+    can_pause: bool,
+    can_toggle: bool,
+) -> Result<PlaybackAction> {
+    match status {
+        Some(Status::Playing) if can_pause => Ok(PlaybackAction::Pause),
+        Some(Status::Paused | Status::Stopped) if can_play => Ok(PlaybackAction::Play),
+        _ if can_toggle => Ok(PlaybackAction::Toggle),
+        _ => Err(UNSUPPORTED),
+    }
+}
+
 fn playback<G>(command: Command, permit: impl Fn() -> Option<G>) -> Result<()> {
     let sessions = player_result(Sessions::RequestAsync(), PLAYER)?;
     if permit().is_none() {
@@ -214,9 +237,19 @@ fn playback<G>(command: Command, permit: impl Fn() -> Option<G>) -> Result<()> {
             let _guard = check()?;
             session.TrySkipPreviousAsync()
         }
-        Command::PlayPause if controls.IsPlayPauseToggleEnabled().unwrap_or(false) => {
+        Command::PlayPause => {
+            let action = playback_action(
+                info.PlaybackStatus().ok(),
+                controls.IsPlayEnabled().unwrap_or(false),
+                controls.IsPauseEnabled().unwrap_or(false),
+                controls.IsPlayPauseToggleEnabled().unwrap_or(false),
+            )?;
             let _guard = check()?;
-            session.TryTogglePlayPauseAsync()
+            match action {
+                PlaybackAction::Pause => session.TryPauseAsync(),
+                PlaybackAction::Play => session.TryPlayAsync(),
+                PlaybackAction::Toggle => session.TryTogglePlayPauseAsync(),
+            }
         }
         Command::SeekBack | Command::SeekForward if controls.IsPlaybackPositionEnabled().unwrap_or(false) => {
             let timeline = session.GetTimelineProperties().map_err(|_| UNSUPPORTED)?;
@@ -350,6 +383,29 @@ mod tests {
     use super::*;
 
     const CHORD: Shortcut = Shortcut { ctrl: true, alt: false, shift: true, key: b'K' };
+
+    #[test]
+    fn playing_and_paused_sessions_can_expose_separate_commands() {
+        use PlaybackAction::*;
+        for toggle in [false, true] {
+            assert_eq!(playback_action(Some(Status::Playing), false, true, toggle), Ok(Pause));
+            for state in [Status::Paused, Status::Stopped] {
+                assert_eq!(playback_action(Some(state), true, false, toggle), Ok(Play));
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_or_inconsistent_player_state_never_guesses_or_sends_stop() {
+        use PlaybackAction::Toggle;
+        for state in [None, Some(Status::Changing), Some(Status::Playing), Some(Status::Paused)] {
+            assert_eq!(playback_action(state, false, false, true), Ok(Toggle));
+            assert_eq!(playback_action(state, false, false, false), Err(UNSUPPORTED));
+        }
+        assert_eq!(playback_action(None, true, true, false), Err(UNSUPPORTED));
+        assert_eq!(playback_action(Some(Status::Playing), true, false, false), Err(UNSUPPORTED));
+        assert_eq!(playback_action(Some(Status::Paused), false, true, false), Err(UNSUPPORTED));
+    }
 
     #[test]
     fn missing_window_tracking_refuses_shortcuts_before_reading_keys() {

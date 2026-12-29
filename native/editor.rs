@@ -157,6 +157,13 @@ impl Editing {
 
     fn zones(&self, v: &Snapshot, zones: Option<Zones>) -> Result<(), String> {
         // All guide requests are synchronous on the UI thread. No pending IPC.
+        let zones = zones.map(|mut z| {
+            // Removing the last horizontal action also removes its corners.
+            if z.top == binding(0) && z.bottom == binding(0) {
+                z.corners = false;
+            }
+            z
+        });
         self.state.lock().unwrap().request_zones(zones, v.preview_epoch, 1, 0, self.focused)?;
         Ok(())
     }
@@ -189,6 +196,9 @@ impl Editing {
             self.state.lock().unwrap().refresh_levels();
         } else {
             self.state.lock().unwrap().lost_focus();
+            if let Some(side) = self.trial {
+                self.right = side == Edge::Right;
+            }
             if self.chord.take().is_some() {
                 self.modal = "";
             }
@@ -213,20 +223,31 @@ impl Editing {
                     self.change(old)?;
                 }
                 "" if v.zones.is_some() => self.zones(&v, None)?,
-                "" if v.calibration.is_some() => self.calibrate(&v, None)?,
+                "" if v.calibration.is_some() => {
+                    self.calibrate(&v, None)?;
+                    if let Some(side) = self.trial {
+                        self.right = side == Edge::Right;
+                    }
+                }
                 _ => {}
             }
             self.modal = "";
             self.chord = None;
             return Ok(());
         }
+        if self.drag.is_some() && !matches!(name, "release" | "move" | "undo-drag" | "pause") {
+            return Ok(());
+        }
         if name == "pause" {
+            if let Some(previous) = self.drag.take() {
+                self.pending = (previous != v.settings).then_some(previous);
+            }
             // Retry the remembered-mode write even if a previous pause took
             // effect in memory but failed on disk.
             return self.mode(false);
         }
         if name == "mode" {
-            if !self.modal.is_empty() || v.in_guide() || (n == 1 && self.pending.is_some()) {
+            if !self.modal.is_empty() || v.in_guide() || (n == 1 && (v.recovery || self.pending.is_some())) {
                 return Ok(());
             }
             if v.live != (n == 1) {
@@ -276,6 +297,11 @@ impl Editing {
                 }
                 self.chord = Some(key);
                 return Ok(());
+            }
+            if (name == "shortcut" && !matches!(n, 0 | 1))
+                || (name == "binding" && !matches!(n, 0..=7 | 10..=17 | 20..=22 | 30..=32))
+            {
+                return Err("Unknown zone action.".into());
             }
             if name == "shortcut" || (name == "binding" && matches!(n, 7 | 17)) {
                 let top = n == 0 || n == 7;
@@ -420,7 +446,9 @@ impl Editing {
                 }
             }
         }
-        self.trial = None;
+        if self.modal != "settings" {
+            self.trial = None;
+        }
         self.change(s)
     }
 }

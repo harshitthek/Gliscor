@@ -105,8 +105,11 @@ component Boundary inherits Rectangle {
     accessible-value-minimum: 6;
     accessible-value-maximum: 22;
     accessible-value-step: 1;
-    accessible-action-increment => { root.edit(root.value + 1); }
-    accessible-action-decrement => { root.edit(root.value - 1); }
+    accessible-action-increment => { if Desk.editable { root.edit(root.value + 1); } }
+    accessible-action-decrement => { if Desk.editable { root.edit(root.value - 1); } }
+    accessible-action-set-value(v) => {
+        if Desk.editable && v.is-float() { root.edit(round(clamp(v.to-float(), 6, 22))); }
+    }
     Rectangle { x: root.right ? 10px : 9px; width: 1px; background: #131415; }
     Rectangle { x: root.right ? 9px : 10px; width: 1px; background: #ffffff47; }
     Rectangle {
@@ -118,6 +121,13 @@ component Boundary inherits Rectangle {
     }
     scope := FocusScope {
         enabled: Desk.editable;
+        changed has-focus => {
+            if self.has-focus && Desk.editable && Desk.data.right-active != root.right {
+                Desk.act("side", root.right ? 1 : 0);
+            } else if !self.has-focus && hit.pressed {
+                Desk.act("undo-drag", 0);
+            }
+        }
         key-pressed(e) => {
             if e.text == Key.Home { root.edit(6); return accept; }
             if e.text == Key.End { root.edit(22); return accept; }
@@ -153,7 +163,25 @@ component ZoneMap inherits Rectangle {
         x: root.width * region.x / 100; y: root.height * region.y / 100;
         width: root.width * region.w / 100; height: root.height * region.h / 100;
         background: region.active ? #ff6628 : region.off ? #ffffff06 : #f5662429;
-        border-width: 1px; border-color: hit.has-hover ? white : region.off ? #ffffff26 : #f67f4777;
+        border-width: strip-focus.has-focus ? 2px : 1px;
+        border-color: strip-focus.has-focus || hit.has-hover ? white : region.off ? #ffffff26 : #f67f4777;
+        forward-focus: strip-focus;
+        accessible-role: button;
+        accessible-label: (region.slot == 0 ? "Top" : region.slot == 1 ? "Bottom" :
+            region.slot == 2 ? "Lower left" : region.slot == 3 ? "Lower right" : region.x == 0 ? "Upper left" : "Upper right")
+            + " · " + (region.horizontal ? region.caption : region.off ? "Off" : region.audio ? "Volume" : "Brightness");
+        accessible-enabled: hit.enabled;
+        accessible-action-default => { if hit.enabled { Desk.focus-slot = region.slot; } }
+        strip-focus := FocusScope {
+            enabled: hit.enabled;
+            key-pressed(e) => {
+                if e.text == Key.Return || e.text == Key.Space {
+                    Desk.focus-slot = region.slot;
+                    return accept;
+                }
+                return reject;
+            }
+        }
         if !region.horizontal && !region.off: Image {
             width: 16px; height: 16px; y: parent.height / 2 - 18px;
             source: region.audio ? @image-url("volume.svg") : @image-url("brightness.svg");
@@ -166,7 +194,7 @@ component ZoneMap inherits Rectangle {
             font-size: region.horizontal ? 13px : 19px; horizontal-alignment: center; font-weight: 600;
         }
         hit := TouchArea {
-            enabled: region.slot >= 0 && Desk.data.modal == "";
+            enabled: region.slot >= 0 && Desk.data.modal == ""; mouse-cursor: pointer;
             clicked => { Desk.focus-slot = region.slot; }
         }
     }
@@ -202,8 +230,8 @@ export component Pad inherits Rectangle {
         clip: true; border-radius: 24px; border-color: #101110; border-width: 1px;
         background: Desk.contrast ? #000 : #242525;
         if !Desk.contrast: Image { width: parent.width; height: parent.height; source: @image-url("glass.svg"); image-fit: fill; }
-        property <length> left-w: self.width * Desk.data.left.width-pct / 100;
-        property <length> right-w: self.width * Desk.data.right.width-pct / 100;
+        property <length> left-w: self.width * Desk.data.left.applied-width / 100;
+        property <length> right-w: self.width * Desk.data.right.applied-width / 100;
         if Desk.data.guide == "zones": ZoneMap { }
         if Desk.data.guide == "zones" && Desk.data.overlaps: Rectangle {
             for i in 4: Rectangle {
@@ -244,8 +272,8 @@ export component Pad inherits Rectangle {
         }
         if Desk.data.guide == "": Rail { x: 0px; width: pad.left-w; edge: Desk.data.left; level: Desk.left-level; }
         if Desk.data.guide == "": Rail { x: parent.width - self.width; width: pad.right-w; edge: Desk.data.right; level: Desk.right-level; }
-        if Desk.data.guide == "": Boundary { x: pad.left-w - 10px; span: pad.width; value: Desk.data.left.width-pct; edit(v) => { Desk.act("left-width",v); } }
-        if Desk.data.guide == "": Boundary { right: true; x: pad.width - pad.right-w - 10px; span: pad.width; value: Desk.data.right.width-pct; edit(v) => { Desk.act("right-width",v); } }
+        if Desk.data.guide == "": Boundary { x: pad.width * Desk.data.left.width-pct / 100 - 10px; span: pad.width; value: Desk.data.left.width-pct; edit(v) => { Desk.act("left-width",v); } }
+        if Desk.data.guide == "": Boundary { right: true; x: pad.width * (100 - Desk.data.right.width-pct) / 100 - 10px; span: pad.width; value: Desk.data.right.width-pct; edit(v) => { Desk.act("right-width",v); } }
         if Desk.data.guide == "calibrate": Rectangle {
             Image { source: @image-url("grid.svg"); width: 650px; height: 400px; }
             Rectangle {

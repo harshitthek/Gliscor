@@ -126,8 +126,13 @@ component Tuning inherits Rectangle {
         value-text: self.value == 1 ? "Slowest" : self.value == 2 ? "Slow" : self.value == 3 ? "Normal" : self.value == 4 ? "Fast" : "Fastest";
         changed-to(v) => { Desk.act("speed",v); }
     }
-    Label { x: root.width - (Desk.compact ? 96px : 110px); width: Desk.compact ? 96px : 110px; y: width-slider.y; height: 20px; text: "Reverse direction"; font-size: Desk.compact ? 13px : 14px; letter-spacing: Desk.compact ? -0.3px : 0px; font-weight: 600; }
-    Switch { x: root.width - (Desk.compact ? 96px : 110px); y: width-slider.y + 28px; enabled: Desk.editable; name: "Reverse direction"; value: Desk.data.reverse; toggled => { Desk.act("reverse",0); } }
+    reverse-label := Label { x: root.width - (Desk.compact ? 96px : 110px); width: Desk.compact ? 96px : 110px; y: width-slider.y; height: 20px; text: "Reverse direction"; font-size: Desk.compact ? 13px : 14px; letter-spacing: Desk.compact ? -0.3px : 0px; font-weight: 600; }
+    TouchArea {
+        x: reverse-label.x; y: reverse-label.y; width: reverse-label.width; height: 28px;
+        enabled: Desk.editable; mouse-cursor: pointer;
+        clicked => { reverse-switch.activate(); }
+    }
+    reverse-switch := Switch { x: root.width - (Desk.compact ? 96px : 110px); y: width-slider.y + 28px; enabled: Desk.editable; name: "Reverse direction"; value: Desk.data.reverse; toggled => { Desk.act("reverse",0); } }
 }
 
 component Guide inherits Rectangle {
@@ -139,6 +144,7 @@ component Guide inherits Rectangle {
         if Desk.data.count == 3 : Rectangle {
             y: Desk.short ? 51px : 57px; height: 48px;
             Label { x: 0px; width: 115px; height: 32px; text: "Points per swipe"; font-weight: 600; }
+            TouchArea { x: 0px; y: 0px; width: 115px; height: 32px; clicked => { points.focus(); } }
             points := LineEdit {
                 x: 115px; width: 67px; height: 33px; accessible-label: "Points per swipe";
                 font-family: "Consolas"; font-size: 16px;
@@ -223,6 +229,10 @@ export component AppWindow inherits Window {
     callback sample(bool);
     public function focus-settings() { header.focus-settings(); }
     public function dismiss-picker() -> bool {
+        if Desk.menu-slot >= 0 {
+            Desk.menu-slot = -1;
+            return true;
+        }
         if left-side.dismiss-picker() { return true; }
         return right-side.dismiss-picker();
     }

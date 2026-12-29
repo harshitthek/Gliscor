@@ -1,5 +1,6 @@
 export struct EdgeView {
     width-pct: int,
+    applied-width: int,
     action: string,
     applied: string,
     reversed: bool,
@@ -103,6 +104,9 @@ export global Desk {
     out property <color> line: contrast ? #111 : #babab4;
     out property <color> accent: contrast ? #ffff00 : #ff5414;
     in-out property <int> focus-slot: -1;
+    // The zone editor and shortcut sheet share one popup at a time.
+    in-out property <int> menu-slot: -1;
+    pure callback find-choice([string], int, string) -> int;
     callback act(string, int);
 }
 
@@ -230,7 +234,7 @@ export component Keycap inherits Rectangle {
     hit := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { scope.focus(); root.clicked(); }
     }
 }
 
@@ -239,6 +243,12 @@ export component Switch inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> name;
     callback toggled;
+    public function activate() {
+        if root.enabled {
+            scope.focus();
+            root.toggled();
+        }
+    }
     forward-focus: scope;
     width: 47px; height: 24px; border-radius: 13px;
     opacity: enabled ? 1 : 0.45;
@@ -266,7 +276,7 @@ export component Switch inherits Rectangle {
             return reject;
         }
     }
-    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(); } }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.activate(); } }
 }
 
 export component Fader inherits Rectangle {
@@ -299,6 +309,10 @@ export component Fader inherits Rectangle {
     height: small ? 46px : 60px;
     Label { x: 0px; y: 0px; text: root.name; height: 20px; width: parent.width * 0.64; font-size: root.small ? 12px : Desk.compact ? 13px : 14px; font-weight: 600; }
     Label { x: 0px; width: root.width; y: 0px; text: root.value-text; height: 20px; horizontal-alignment: right; font-family: "Consolas"; font-size: Desk.compact ? 13px : 14px; color: Desk.contrast ? Desk.ink : #4f504c; }
+    TouchArea {
+        y: 0px; height: bar.y; enabled: root.enabled;
+        clicked => { focus.focus(); }
+    }
     bar := Rectangle {
         y: root.small ? 22px : root.typing ? root.height - root.knob : 29px; height: root.knob;
         Rectangle {

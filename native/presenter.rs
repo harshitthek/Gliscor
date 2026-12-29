@@ -28,6 +28,23 @@ pub fn key_names() -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(labels))
 }
 
+pub fn find_choice(choices: ModelRc<SharedString>, current: i32, text: SharedString) -> i32 {
+    let [key] = text.as_str().as_bytes() else { return -1 };
+    if !key.is_ascii_alphanumeric() {
+        return -1;
+    }
+    let count = choices.row_count();
+    let start = usize::try_from(current.saturating_add(1)).unwrap_or(0);
+    (0..count)
+        .map(|offset| (start + offset) % count)
+        .find(|&i| {
+            choices
+                .row_data(i)
+                .is_some_and(|word| word.as_str().as_bytes().first().is_some_and(|b| b.eq_ignore_ascii_case(key)))
+        })
+        .map_or(-1, |i| i as i32)
+}
+
 fn chord(key: Shortcut) -> String {
     let modifier = if key.ctrl { "Ctrl" } else { "Alt" };
     let shift = if key.shift { " + Shift" } else { "" };
@@ -113,16 +130,23 @@ fn region_name(strip: Strip, segment: Segment) -> SharedString {
     .into()
 }
 
-fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
-    let mut strips = Vec::new();
+fn strip_views(map: &ZonePreview, data: &mut Editor) -> Vec<StripView> {
+    let mut strips = Vec::with_capacity(map.regions.len());
     let mut horizontal = false;
-    let mut vertical = false;
+    data.overlaps = false;
     for (i, r) in map.regions.iter().enumerate() {
         let across = r.axis == Axis::Horizontal;
         let action = r.tuning.action;
         let off = action == Binding::Level(Action::Off);
         horizontal |= across && !off;
-        vertical |= !across && !off;
+        if across && !off {
+            data.overlaps |= map.regions.iter().any(|side| {
+                side.axis == Axis::Vertical
+                    && side.tuning.action != Binding::Level(Action::Off)
+                    && r.y < side.y + side.height
+                    && side.y < r.y + r.height
+            });
+        }
         let caption = match action {
             Binding::Level(Action::Off) => if across { "Off" } else { "–" }.into(),
             Binding::Level(level) if across => format!("{} →", action_name(level)),
@@ -153,11 +177,12 @@ fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
             audio: action == Binding::Level(Action::Volume),
         });
     }
-    data.overlaps = vertical && horizontal;
     data.zone_detail = if !horizontal {
         "Choose a top or bottom action to try a horizontal swipe."
     } else if data.overlaps && map.options.corners {
-        "Tap to play or pause. Hold ½ second and lift to toggle mute."
+        "Tap a striped corner to play or pause. Hold ½ second and lift to toggle mute."
+    } else if [map.options.top, map.options.bottom].contains(&Binding::Media(Media::PlayPause)) {
+        "Swipe 16% across the strip, then lift. A click cancels the swipe."
     } else if [map.options.top, map.options.bottom].contains(&Binding::Media(Media::Tracks)) {
         "Swipe 16% of the pad width per track."
     } else if data.overlaps {
@@ -166,7 +191,7 @@ fn strip_views(map: &ZonePreview, data: &mut Editor) -> ModelRc<StripView> {
         "Swipe along a strip."
     }
     .into();
-    ModelRc::new(VecModel::from(strips))
+    strips
 }
 
 fn dots(values: Vec<Dot>) -> ModelRc<Dot> {
@@ -202,9 +227,10 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         }
         EdgeView {
             width_pct: tuning.width.into(),
+            applied_width: active.width.into(),
             action: action_name(tuning.action),
             applied: action_name(active.action),
-            reversed: tuning.reverse,
+            reversed: active.reverse,
             muted: active.action == Action::Volume && v.muted,
             engaged: v.edge == Some(if right { Edge::Right } else { Edge::Left }),
             hold: cursor.enabled,
@@ -255,7 +281,18 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
     };
     data.zone_change = zones != s.zones;
     if let Some(map) = &v.zones {
-        desk.set_strips(strip_views(map, &mut data));
+        // Preserve keyboard focus on the map during touch reports.
+        let strips = strip_views(map, &mut data);
+        let current = desk.get_strips();
+        if current.row_count() == strips.len() {
+            for (index, strip) in strips.into_iter().enumerate() {
+                if current.row_data(index).as_ref() != Some(&strip) {
+                    current.set_row_data(index, strip);
+                }
+            }
+        } else {
+            desk.set_strips(ModelRc::new(VecModel::from(strips)));
+        }
     } else if desk.get_strips().row_count() != 0 {
         desk.set_strips(ModelRc::default());
     }
@@ -288,12 +325,20 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         data.summary = labels.join("      ").into();
     }
     let mut starts = Vec::new();
-    let mut note = if v.live && editing.pending.is_some() {
+    let mut note = if v.recovery {
+        "Settings could not be loaded. Review them before using Live."
+    } else if v.live && editing.pending.is_some() {
         "Unsaved changes. Live uses saved settings."
+    } else if v.live && zones.corners {
+        "Tap an assigned corner lightly to play or pause. A click cancels the gesture."
+    } else if v.live && [zones.top, zones.bottom].contains(&Binding::Media(Media::PlayPause)) {
+        "Swipe 16% across the assigned strip, then lift to repeat. A click cancels the gesture."
     } else if v.live {
         "Swipes adjust Windows, even when minimized."
     } else if v.zones.is_some() {
-        "Keep zones to preview your draft. Done or Esc discards these edits."
+        "Preview only. Choose Keep zones, then Apply changes. Done or Esc discards zone edits."
+    } else if editing.pending.is_some() && zones != v.settings.zones {
+        "Apply changes, then choose Live to use these zones."
     } else if editing.pending.is_some() {
         "Previewing unsaved changes."
     } else {
@@ -341,7 +386,7 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         }
         .into();
     }
-    let hold = if !s.hold {
+    let hold = if !applied.hold {
         ""
     } else if v.live && !v.hold_available {
         "Pointer hold unavailable"
@@ -362,7 +407,13 @@ pub fn present(ui: &AppWindow, editing: &Editing, v: &Snapshot) {
         _ => "Lift all fingers".into(),
     });
     let zone = v.zones.as_ref().or(v.layout.as_ref());
-    desk.set_zone_note(zone.map(|map| zone_readout(map, &mut data)).unwrap_or_default());
+    // A step counts a recognized gesture. Do not leave it looking like
+    // confirmation of playback when Windows has refused the command.
+    let readout = zone
+        .filter(|map| !v.live || v.command_error.is_none() || map.media.is_none())
+        .map(|map| zone_readout(map, &mut data))
+        .unwrap_or_default();
+    desk.set_zone_note(readout);
     if let (Some(_), Some(message)) = (&v.zones, v.feedback) {
         data.zone_detail = message.into();
     }
@@ -394,6 +445,34 @@ mod tests {
     use super::*;
     use crate::gesture::zones::{Corner, MediaPreview, Zones};
     use crate::gesture::Settings;
+
+    #[test]
+    fn corners_require_a_real_intersection_with_an_enabled_side() {
+        let mut settings = Settings::default();
+        settings.left.action = Action::Off;
+        settings.right.action = Action::Off;
+        let play = Binding::Media(Media::PlayPause);
+        for (top, bottom, overlaps) in [(play, Binding::default(), false), (Binding::default(), play, true)] {
+            let options = Zones { top, bottom, lower_left: Action::Volume, ..Zones::default() };
+            let mut data = Editor::default();
+            let strips = strip_views(&ZonePreview::new(settings, options), &mut data);
+            assert_eq!(data.overlaps, overlaps);
+            assert_eq!(strips.len(), 5);
+            assert!(data.zone_detail.as_str().contains("16%"));
+        }
+    }
+
+    #[test]
+    fn picker_letters_cycle_and_ignore_non_text_keys() {
+        assert_eq!(find_choice(key_names(), 0, "z".into()), 26);
+        assert_eq!(find_choice(key_names(), 26, "0".into()), 27);
+        assert_eq!(find_choice(key_names(), 6, "F".into()), 41);
+        assert_eq!(find_choice(key_names(), 52, "f".into()), 6);
+        assert_eq!(find_choice(ModelRc::default(), -1, "a".into()), -1);
+        for key in ["", "zz", "!", "←"] {
+            assert_eq!(find_choice(key_names(), 0, key.into()), -1);
+        }
+    }
 
     #[test]
     fn zone_readout_names_the_split_and_its_assigned_meter() {
