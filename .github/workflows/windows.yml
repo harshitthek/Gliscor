@@ -53,9 +53,13 @@ jobs:
           python3 -B -m unittest discover -s benchmarks/ipc
       - run: npm run build
 
+  slint:
+    needs: checks
+    uses: ./.github/workflows/slint-windows.yml
+
   build:
     if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').windows
-    name: Windows build, Clippy, tests and portable package
+    name: Tauri fallback, Clippy, tests and portable package
     needs: checks
     runs-on: windows-2025
     timeout-minutes: 45
@@ -112,21 +116,13 @@ jobs:
           retention-days: 14
       - name: Assemble the portable app
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path portable
-          Copy-Item -LiteralPath src-tauri/target/release/gliscor.exe -Destination portable/Gliscor.exe
-          $expected = (Get-Content -Raw package.json | ConvertFrom-Json).version
-          $actual = (Get-Item portable/Gliscor.exe).VersionInfo.ProductVersion
-          if ($actual -cne $expected) { throw "Executable version $actual differs from $expected" }
-          Copy-Item -LiteralPath THIRD-PARTY-NOTICES.txt, LICENSE -Destination portable/
-          Copy-Item -LiteralPath docs/portable.md -Destination portable/README.md
-          (Get-FileHash portable/Gliscor.exe -Algorithm SHA256).Hash | Set-Content portable/SHA256.txt -Encoding ascii
+        run: ./.github/package_windows.ps1 -Desktop tauri
       - name: Verify the portable app and offline help
-        run: python -B .github/check_portable.py
+        run: python -B .github/check_portable.py --desktop tauri
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: Gliscor-Windows-x64
+          name: Gliscor-Tauri-Windows-x64
           path: portable/
           if-no-files-found: error
           retention-days: 14

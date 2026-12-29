@@ -17,6 +17,7 @@ Run commands from the repository root after [setting up the project](development
 | `npm run build` | TypeScript and the production frontend bundle |
 | `python -B .github/check_versions.py` | Package names and versions across manifests and lockfiles, using Python 3.11 or newer |
 | `python -B -m unittest discover -s .github -v` | PR job selection, labels, Windows package verification and Linux process checks using a simulated process tree |
+| `cargo test --manifest-path native/Cargo.toml --release --locked` | Slint editing, settings compatibility and Windows runtime tests. See [the visual checks](../native/README.md#build-and-check) for the two window sizes. |
 | `python -B tests-web/desktop_ui.py` | Desktop interactions with simulated Tauri replies in headless Edge. Requires a current `dist/`, Python Playwright and Microsoft Edge. |
 | `git diff --check` | Whitespace errors in unstaged changes |
 

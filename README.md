@@ -35,9 +35,10 @@ Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Pre
 
 ## Get the Windows app
 
-Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad and WebView2. Brightness requires a compatible built-in display. Both downloads are unsigned.
+Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad. Brightness requires a compatible built-in display. All Windows builds are unsigned.
 
-- **Gliscor development build** (shown above). Sign in to GitHub, open a successful [Windows build on main](https://github.com/harshitthek/Gliscor/actions/workflows/windows.yml?query=branch%3Amain) from a push and download **Gliscor-Windows-x64** under **Artifacts**. Extract the ZIP and open `Gliscor.exe`.
+- **Gliscor development build (Slint)**. Sign in to GitHub, open a successful [Windows build on main](https://github.com/harshitthek/Gliscor/actions/workflows/windows.yml?query=branch%3Amain) from a push and download **Gliscor-Windows-x64** under **Artifacts**. Extract the ZIP and open `Gliscor.exe`.
+- **Tauri fallback**. Choose **Gliscor-Tauri-Windows-x64** from the same run if you need the previous interface. Both builds use `Gliscor.exe` and share [your settings](docs/installation.md#switch-between-slint-and-tauri). Extract them into separate folders.
 - **Published release**. Download the ZIP from [Glider v0.1](https://github.com/harshitthek/Gliscor/releases/tag/v0.1), extract it and open `Glider.exe`. This release uses the original name and shared edge settings.
 
 [Verify a download or upgrade from Glider](docs/installation.md). The steps below use the development build.
@@ -66,7 +67,7 @@ Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad and WebView
 
 ## How it works
 
-Rust reads touchpad contacts and decides which strip owns each swipe. The React interface runs in Tauri. Preview simulates levels and displays commands. In Live, Windows applies the saved actions. [Architecture](docs/architecture.md) · [Privacy and permissions](docs/privacy.md)
+Rust reads touchpad contacts and decides which strip owns each swipe. Slint displays the Windows controls. The Tauri fallback and Glider v0.1 require WebView2. Preview simulates levels and displays commands. In Live, Windows applies the saved actions. [Architecture](docs/architecture.md) · [Privacy and permissions](docs/privacy.md)
 
 ## Contribute
 

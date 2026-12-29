@@ -16,6 +16,7 @@ These changes describe the development branch. The published Windows ZIP is stil
 
 ### Changed
 
+- Made Slint the default Windows download. Kept Tauri available in a separate ZIP with the same settings and executable name.
 - Renamed Glider to Gliscor and kept the existing settings directory. The executable is now `Gliscor.exe`.
 - Made swipes of the same distance produce consistent steps across different touchpad report rates.
 - Changed Live to read levels on entry and after device changes. A late read can no longer replace a more recent swipe.

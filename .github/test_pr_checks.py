@@ -39,10 +39,33 @@ class PullRequestChecks(unittest.TestCase):
             self.assertEqual("windows" in jobs, not path.startswith("tools/"))
             self.assertNotIn("spelling", jobs)
 
+    def test_slint_builds_both_windows_packages_without_other_desktops(self):
+        checks = {"windows", "spelling"}
+        for path in ("native/ui/app.slint", ".github/package_windows.ps1"):
+            self.assertEqual(select_checks([path], has_nix=True), checks)
+        for path in (
+            "native/editor.rs",
+            "native/tests/level_reader.rs",
+            "src-tauri/src/native.rs",
+            "src-tauri/src/session.rs",
+            "src-tauri/src/session/tests.rs",
+            "src-tauri/tests/common/reader.rs",
+            "src-tauri/tests/level_reader.rs",
+        ):
+            self.assertEqual(select_checks([path], has_nix=True), checks | {"rustfmt", "rust_scan"})
+        self.assertEqual(
+            select_checks(["native/Cargo.lock"], has_nix=True),
+            {"windows", "cargo_audit", "rust_scan", "rustfmt"},
+        )
+        self.assertEqual(
+            select_checks(["native/check_captures.py"], has_nix=True), checks | {"python", "python_scan"}
+        )
+
     def test_workflows_validate_the_jobs_they_define(self):
         for name, jobs in {
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
+            "slint-windows": {"windows"},
             "linux": {"linux", "nix_build"},
             "macos": {"macos"},
             "dependencies": {"npm_audit", "cargo_audit"},

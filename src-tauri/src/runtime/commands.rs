@@ -155,6 +155,19 @@ impl Runtime {
         target == Some(job.target)
     }
 
+    #[cfg(test)]
+    pub(crate) fn deliver_for_test(
+        &mut self,
+        target: Destination,
+        now: Instant,
+        result: Result<(), &'static str>,
+    ) -> Option<Command> {
+        let job = self.next_command(now)?;
+        assert!(self.allowed(job, Some(target), now));
+        self.finish_command(job, result);
+        Some(job.command)
+    }
+
     fn finish_command(&mut self, job: Job, result: Result<(), &'static str>) {
         // A cancellation can discard the job after Windows accepted the write.
         if result.is_ok() && job.command == Command::Mute && self.view.live {
@@ -241,12 +254,41 @@ mod tests {
 
     fn drain(state: &mut Runtime, now: Instant) -> Vec<Command> {
         let mut heard = vec![];
-        while let Some(job) = state.next_command(now) {
-            assert!(state.allowed(job, Some(APP), now));
-            heard.push(job.command);
-            state.finish_command(job, Ok(()));
+        while let Some(command) = state.deliver_for_test(APP, now, Ok(())) {
+            heard.push(command);
         }
         heard
+    }
+
+    #[test]
+    fn live_play_pause_needs_a_full_swipe_or_clean_tap_and_never_repeats_before_lift() {
+        let start = Instant::now();
+        for y in [0.05, 0.95] {
+            let mut state = Runtime::default();
+            let play = Binding::Media(Media::PlayPause);
+            let zones = Zones { top: play, bottom: play, corners: true, ..Zones::default() };
+            state.configure(Settings { zones, ..Settings::default() }, true);
+            state.foreground(Some(APP));
+            let point = |x| Some((x, y));
+            report(&mut state, start, 0, point(0.35));
+            report(&mut state, start, 10, point(0.509));
+            assert!(drain(&mut state, at(start, 11)).is_empty());
+            report(&mut state, start, 20, point(0.51));
+            assert_eq!(drain(&mut state, at(start, 21)), [Command::PlayPause]);
+            report(&mut state, start, 30, point(0.80));
+            report(&mut state, start, 40, point(0.16));
+            report(&mut state, start, 50, None);
+            assert!(drain(&mut state, at(start, 51)).is_empty());
+
+            report(&mut state, start, 60, point(0.05));
+            let click = Frame { touches: vec![Touch { id: 1, x: 0.05, y }], blocked: true };
+            state.receive_report(Some(click), 0, 70, at(start, 70));
+            report(&mut state, start, 80, None);
+            assert!(drain(&mut state, at(start, 81)).is_empty());
+            report(&mut state, start, 90, point(0.05));
+            report(&mut state, start, 150, None);
+            assert_eq!(drain(&mut state, at(start, 151)), [Command::PlayPause]);
+        }
     }
 
     #[test]

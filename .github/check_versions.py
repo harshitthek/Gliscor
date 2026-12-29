@@ -10,14 +10,21 @@ def verify(root: Path) -> str:
         return json.loads((root / path).read_text(encoding="utf-8"))
 
     def cargo(path: str) -> dict:
-        return tomllib.loads((root / "src-tauri" / path).read_text(encoding="utf-8"))
+        return tomllib.loads((root / path).read_text(encoding="utf-8"))
+
+    def locked_version(path: str, name: str) -> str:
+        local = [p for p in cargo(path)["package"] if p["name"] == name and "source" not in p]
+        if len(local) != 1:
+            raise ValueError(f"Expected one local {name} entry in {path}")
+        return local[0]["version"]
 
     frontend = manifest("package.json")
     version = frontend["version"]
     if not isinstance(version, str) or not version.strip():
         raise ValueError("Missing package.json version")
     npm = manifest("package-lock.json")
-    package = cargo("Cargo.toml")["package"]
+    package = cargo("src-tauri/Cargo.toml")["package"]
+    slint = cargo("native/Cargo.toml")["package"]
     desktop = manifest("src-tauri/tauri.conf.json")
     name = desktop["productName"]
     if not isinstance(name, str) or not name.strip():
@@ -32,15 +39,17 @@ def verify(root: Path) -> str:
     ):
         if record["name"] != name.lower():
             raise ValueError(f"{source} must use the package name {name.lower()!r}")
-    locked = [p for p in cargo("Cargo.lock")["package"] if p["name"] == package["name"] and "source" not in p]
-    if len(locked) != 1:
-        raise ValueError("Expected one local application entry in Cargo.lock")
+    if slint["name"] != f"{name.lower()}-slint":
+        raise ValueError("Unexpected Slint package name")
     versions = {
         "package-lock.json": npm["version"],
         "package-lock.json root package": npm["packages"][""]["version"],
         "tauri.conf.json": desktop["version"],
         "Cargo.toml": package["version"],
-        "Cargo.lock": locked[0]["version"],
+        "src-tauri/Cargo.lock": locked_version("src-tauri/Cargo.lock", package["name"]),
+        "native/Cargo.toml": slint["version"],
+        "native/Cargo.lock desktop": locked_version("native/Cargo.lock", slint["name"]),
+        "native/Cargo.lock runtime": locked_version("native/Cargo.lock", package["name"]),
     }
     for source, value in versions.items():
         if value != version:

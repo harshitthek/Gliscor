@@ -373,7 +373,11 @@ impl Drop for Listener {
     }
 }
 
-pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> {
+pub fn listen(
+    state: Shared,
+    wake: SyncSender<()>,
+    mut changed: impl FnMut(usize, Option<i32>, Option<i32>),
+) -> windows::core::Result<()> {
     let signals = state.lock().unwrap().signals.clone();
     SIGNALS.with(|s| {
         let _ = s.set(signals.clone());
@@ -475,6 +479,11 @@ pub fn listen(state: Shared, wake: SyncSender<()>) -> windows::core::Result<()> 
                     || (hold_requested && candidate && !monitoring_contact)
                     || (runtime.view.live && runtime.view.settings.needs_pointer_hook()) != hold_requested;
                 monitoring_contact = candidate;
+                let view = &runtime.view;
+                let sample = (view.touches.len(), view.volume, view.brightness);
+                drop(runtime);
+                // A UI wake must never hold the gesture or output lock.
+                changed(sample.0, sample.1, sample.2);
             }
             if refresh {
                 let (settings, live, indicator) = {

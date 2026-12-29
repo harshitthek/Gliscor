@@ -1,0 +1,86 @@
+name: Slint for Windows
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Windows Slint app and visual checks
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      SLINT_BACKEND: winit-software
+      SLINT_SCALE_FACTOR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Generate the same icon as the Windows build
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run tauri -- icon frontend/mark.svg
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: native
+          key: windows-slint
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - name: Compile without WebView2
+        working-directory: native
+        run: |
+          $tree = cargo tree --locked --edges normal --prefix none
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($tree -match '^(tauri|wry|webview2-com) v') { throw 'Unexpected WebView dependency' }
+          cargo build --release --locked
+      - name: Test the shared gesture engine without desktop features on Windows
+        run: >-
+          cargo test --manifest-path src-tauri/Cargo.toml --release --locked
+          --no-default-features --lib --target-dir native/target
+      - name: Test the Slint controller, Windows services and reader process
+        working-directory: native
+        run: cargo test --release --locked
+      - name: Capture the Slint window without device access
+        timeout-minutes: 3
+        working-directory: native
+        run: |
+          & ./target/release/gliscor-slint.exe --verify-ui | Out-Host
+          if ($LASTEXITCODE) {
+            $code = $LASTEXITCODE
+            if (Test-Path verification-error.txt) { Get-Content verification-error.txt }
+            exit $code
+          }
+          python -m pip install --disable-pip-version-check --only-binary=:all: pillow==12.0.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B check_captures.py captures
+      - name: Archive comparison screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Slint-screens
+          path: |
+            native/captures/*.png
+            native/captures/picker-*.csv
+          retention-days: 7
+      - name: Run Clippy
+        working-directory: native
+        run: cargo clippy --release --locked --all-targets -- -D warnings
+      - name: Assemble the portable app
+        shell: pwsh
+        run: ./.github/package_windows.ps1 -Desktop slint
+      - name: Verify the portable app and offline help
+        run: python -B .github/check_portable.py --desktop slint
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: Gliscor-Windows-x64
+          path: portable/
+          if-no-files-found: error
+          retention-days: 14
