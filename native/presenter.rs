@@ -1,5 +1,7 @@
 use crate::editor::{calibration_width, index, keys, propose, Editing};
-use crate::gesture::zones::{Axis, Binding, Command, CornerKind, Media, Segment, Shortcut, Strip, ZonePreview};
+use crate::gesture::zones::{
+    Axis, Binding, Command, CornerKind, Media, Segment, Shortcut, Strip, ZonePreview,
+};
 use crate::gesture::{Action, Edge};
 use crate::runtime::Snapshot;
 use crate::{AppWindow, Desk, Dot, EdgeView, Editor, StripView};
@@ -38,9 +40,9 @@ pub fn find_choice(choices: ModelRc<SharedString>, current: i32, text: SharedStr
     (0..count)
         .map(|offset| (start + offset) % count)
         .find(|&i| {
-            choices
-                .row_data(i)
-                .is_some_and(|word| word.as_str().as_bytes().first().is_some_and(|b| b.eq_ignore_ascii_case(key)))
+            choices.row_data(i).is_some_and(|word| {
+                word.as_str().as_bytes().first().is_some_and(|b| b.eq_ignore_ascii_case(key))
+            })
         })
         .map_or(-1, |i| i as i32)
 }

@@ -1,17 +1,10 @@
 # Gliscor for Windows with Slint
 
-This opt-in build for [#59](https://github.com/harshitthek/Gliscor/issues/59) uses Winit, Slint’s software renderer and the same Rust input, gesture, Windows output and settings code as Gliscor. The default build still uses Tauri. Close one app before starting the other. Both use the same single-instance mutex.
-
-## Try the comparison build
-
-1. Extract the entire Windows test ZIP. Check the SHA-256 of `Gliscor-Slint.exe` against `SHA256.txt`.
-2. On first launch the app reads the existing settings in `%APPDATA%\dev.harshitthek.glider` and starts in Preview. Apply changes saves a separate `slint\settings.json` under that directory. Keep the original file in place.
-3. Try both edges, the boundary handles, calibration, shortcuts and cursor hold in Preview. Live changes actual Windows levels and can send keyboard shortcuts to the active app. Switch back to Preview from the tray before closing.
-4. Leave **Start at sign-in** unchanged during comparisons. Enabling it points the Windows startup entry at this copy. To revert that change, disable the option here and re-enable it in the original app. Keep the original ZIP for rollback.
+The default Windows build uses Winit and Slint’s software renderer. The [Tauri fallback](../docs/installation.md#switch-between-slint-and-tauri) shares the Rust input reader, gesture logic, Windows controls, settings and single-instance lock. Quit the running copy from the tray before switching. Both builds honor Remember Live.
 
 ## Build and check
 
-Use a Windows MSVC runner. Generate the application icon with the existing frontend setup. Run these commands from this directory after resolving the standalone Cargo lockfile.
+Follow the [Windows build instructions](../docs/development.md#windows-desktop) to generate the icon. Run these commands from `native/` on Windows with Python and Pillow available.
 
 ```powershell
 cargo build --release --locked

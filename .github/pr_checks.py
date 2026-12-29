@@ -12,7 +12,7 @@ DESKTOP = LINUX | {"windows", "macos"}
 ALL = QUALITY | SCANS | DESKTOP | {"ipc", "npm_audit", "cargo_audit"}
 APP_NPM = {"package.json", "package-lock.json"}
 TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
-CARGO = {"src-tauri/Cargo.toml", "src-tauri/Cargo.lock"}
+CARGO = {f"{folder}/Cargo.{ext}" for folder in ("src-tauri", "native") for ext in ("toml", "lock")}
 LINUX_ONLY = {"src-tauri/tauri.linux.conf.json"}
 MAC_ONLY = {"src-tauri/tauri.macos.conf.json", "src-tauri/examples/macos_preview.rs"}
 WINDOWS_ONLY = {
@@ -20,6 +20,8 @@ WINDOWS_ONLY = {
     "src-tauri/src/desktop.rs",
     "src-tauri/src/input.rs",
     "src-tauri/src/lifecycle.rs",
+    "src-tauri/src/native.rs",
+    "src-tauri/src/session.rs",
     "src-tauri/src/output.rs",
     "src-tauri/src/runtime.rs",
     "src-tauri/src/snapshots.rs",
@@ -33,6 +35,7 @@ PACKAGING = {
     ".github/check_versions.py",
     ".github/check_portable.py",
     ".github/test_portable.py",
+    ".github/package_windows.ps1",
 }
 
 
@@ -47,6 +50,7 @@ def checks_for(path: str) -> set[str]:
         workflows = {
             "labels.yml": {"python"},
             "windows.yml": {"windows", "ipc"},
+            "slint-windows.yml": {"windows"},
             "linux.yml": LINUX,
             "macos.yml": {"macos"},
             "dependencies.yml": {"npm_audit", "cargo_audit"},
@@ -63,7 +67,8 @@ def checks_for(path: str) -> set[str]:
     if path in TOOLS_NPM:
         return {"npm_audit", "frontend", "javascript", "markdown"}
     if path in CARGO:
-        return DESKTOP | {"cargo_audit", "rust_scan", "rustfmt"}
+        targets = {"windows"} if path.startswith("native/") else DESKTOP
+        return targets | {"cargo_audit", "rust_scan", "rustfmt"}
     if path in {".github/audit_cargo.py", ".github/test_audit_cargo.py"}:
         return {"cargo_audit", "python", "python_scan"}
     if path in {".github/linux_preview.py", ".github/test_linux_preview.py"}:
@@ -85,7 +90,7 @@ def checks_for(path: str) -> set[str]:
     if path in PACKAGING:
         return {"windows", "python", "python_scan"} if path.endswith(".py") else {"windows"}
     if (
-        path.startswith(("frontend/", "tests-web/", "benchmarks/ipc/", "src-tauri/"))
+        path.startswith(("frontend/", "tests-web/", "benchmarks/ipc/", "src-tauri/", "native/"))
         or path == "tsconfig.json"
     ):
         jobs = DESKTOP.copy()
@@ -97,6 +102,7 @@ def checks_for(path: str) -> set[str]:
             jobs.discard("windows")
         elif (
             path in WINDOWS_ONLY
+            or path.startswith("native/")
             or path.startswith(
                 ("src-tauri/src/input/", "src-tauri/src/output/", "src-tauri/src/runtime/", "benchmarks/ipc/")
             )
@@ -132,6 +138,7 @@ def select_checks(paths: list[str], *, has_nix: bool) -> set[str]:
             "package-lock.json",
             "tools/quality/package-lock.json",
             "src-tauri/Cargo.lock",
+            "native/Cargo.lock",
             "THIRD-PARTY-NOTICES.txt",
         }:
             selected.add("spelling")

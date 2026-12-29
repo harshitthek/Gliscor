@@ -1,6 +1,6 @@
 # Install Gliscor on Windows
 
-Use Windows 11 x64 with a Windows Precision Touchpad and the Microsoft Edge WebView2 Runtime. [Check your hardware](compatibility.md) before troubleshooting individual actions.
+Use Windows 11 x64 with a Windows Precision Touchpad for the Slint desktop. Glider v0.1 and the Tauri fallback also need the Microsoft Edge WebView2 Runtime. [Check your hardware](compatibility.md) before troubleshooting individual actions.
 
 ## Choose a build
 
@@ -14,7 +14,17 @@ Use Windows 11 x64 with a Windows Precision Touchpad and the Microsoft Edge WebV
 
 For a development build, sign in to GitHub, open a successful **push** run on `main`, scroll to **Artifacts** and download **Gliscor-Windows-x64**. Pull requests do not publish the portable ZIP. Artifacts expire after 14 days. Check a newer push if the download has expired.
 
-Both builds are unsigned. Use a trusted download and follow your device’s security policy. Neither ZIP needs an installer. Extract the whole archive to a folder you intend to keep.
+All builds are unsigned. Download from a trusted source and follow your device’s security policy. Extract the whole archive to a folder you intend to keep.
+
+## Switch between Slint and Tauri
+
+Download `Gliscor-Windows-x64` for Slint or `Gliscor-Tauri-Windows-x64` for Tauri from the same run. Extract them into separate folders. Both contain `Gliscor.exe`.
+
+1. Switch to Preview before quitting, especially if **Remember Live** is on. Disable **Start at sign-in** and apply if you want to move startup to the other copy.
+2. Quit Gliscor from the tray and open the other copy. Both builds read and save `%APPDATA%\dev.harshitthek.glider\settings.json`. Changes you apply in either window carry over.
+3. Re-enable **Start at sign-in** from the copy you want Windows to open.
+
+If you tested an earlier Slint build, your separate `slint\settings.json` stays intact. Slint reads that file in Preview only when the shared file is missing. An unreadable shared file opens recovery instead. Back up both files before changing versions.
 
 ## Verify the download
 

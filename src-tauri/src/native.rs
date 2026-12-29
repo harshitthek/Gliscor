@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Opt-in Windows entry point built only by native/Cargo.toml.
+//! Windows desktop entry point built by native/Cargo.toml.
 use gliscor::gesture;
 mod config;
 #[path = "../../native/editor.rs"]
@@ -30,7 +30,7 @@ use slint::winit_030::{
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
     cell::RefCell,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -103,21 +103,64 @@ impl Drop for Instance {
     }
 }
 
+fn preferences(base: &Path) -> (config::Config, Option<(gesture::Settings, bool)>) {
+    let path = base.join("settings.json");
+    let shared = config::Config::new(path.clone());
+    // Never bypass recovery or replace existing Tauri settings with a trial copy.
+    let saved = if matches!(path.try_exists(), Ok(false)) {
+        let trial = config::Config::new(base.join("slint").join("settings.json"));
+        trial.load().map(|(settings, _)| (settings, false))
+    } else {
+        shared.load()
+    };
+    (shared, saved)
+}
+
+#[test]
+fn both_desktops_share_settings_without_overwriting_the_trial() {
+    use gesture::zones::{Binding, Media, Zones};
+    use std::fs;
+
+    let base = std::env::temp_dir().join(format!("gliscor-switch-{}", std::process::id()));
+    fs::create_dir(&base).unwrap();
+    let path = base.join("settings.json");
+    let trial_path = base.join("slint").join("settings.json");
+    let tauri = config::Config::new(path.clone());
+    let trial = config::Config::new(trial_path.clone());
+    let zones = Zones { top: Binding::Media(Media::Seek), ..Zones::default() };
+    let mut settings = gesture::Settings { zones, remember_live: true, ..Default::default() };
+
+    assert_eq!(preferences(&base).1, Some((gesture::Settings::default(), false)));
+    trial.save(settings, true, false).unwrap();
+    let original = fs::read(&trial_path).unwrap();
+    let (slint, saved) = preferences(&base);
+    assert_eq!(saved, Some((settings, false)));
+    assert!(!path.exists());
+
+    settings.hold = true;
+    settings.cursor.right.enabled = false;
+    slint.save(settings, false, false).unwrap();
+    assert_eq!(tauri.load(), Some((settings, false)));
+    tauri.save(settings, true, false).unwrap();
+    assert_eq!(preferences(&base).1, Some((settings, true)));
+
+    fs::write(&path, b"{").unwrap();
+    assert_eq!(preferences(&base).1, None);
+    assert!(slint.save(settings, false, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"{");
+    assert_eq!(fs::read(&trial_path).unwrap(), original);
+    fs::remove_file(path).unwrap();
+    fs::remove_file(trial_path).unwrap();
+    fs::remove_dir(base.join("slint")).unwrap();
+    fs::remove_dir(base).unwrap();
+}
+
 fn load() -> Result<Editing, String> {
     let base = PathBuf::from(std::env::var_os("APPDATA").ok_or("No roaming configuration folder")?)
         .join("dev.harshitthek.glider");
-    let path = base.join("slint").join("settings.json");
-    let first = !path.try_exists().map_err(|e| e.to_string())?;
-    let file = config::Config::new(path);
+    let (file, saved) = preferences(&base);
     let program = config::sign_in_program()?;
     let state = runtime::Shared::default();
-    // Import the previous configuration read-only. A first launch must
-    // never inherit Live mode, even if the original installation used it.
-    let saved = if first {
-        config::Config::new(base.join("settings.json")).load().map(|(settings, _)| (settings, false))
-    } else {
-        file.load()
-    };
     {
         let mut guard = state.lock().unwrap();
         if let Some((settings, live)) = saved {
@@ -180,10 +223,8 @@ fn place_initial_window(ui: &AppWindow) {
         let Some(monitor) = window.current_monitor() else { return };
         let pos = monitor.position();
         let point = POINT { x: pos.x, y: pos.y };
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
+        let mut info =
+            MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         let handle = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
         if !unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
             return;

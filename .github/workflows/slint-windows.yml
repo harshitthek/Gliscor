@@ -1,19 +1,12 @@
-name: Slint Windows comparison
+name: Slint for Windows
 
 on:
-  push:
-    branches: [feat/slint-desktop-59]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  baseline:
-    uses: ./.github/workflows/windows.yml
-    with:
-      checks: '{"windows":true,"ipc":false}'
-
   native:
     name: Windows Slint app and visual checks
     runs-on: windows-2025
@@ -38,24 +31,8 @@ jobs:
         with:
           workspaces: native
           key: windows-slint
-          cache-on-failure: true
-      - name: Prepare native dependency and format review
-        run: |
-          cargo metadata --manifest-path native/Cargo.toml --locked --no-deps --format-version 1 | Out-Null
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($source in (git ls-files 'native/*.rs' src-tauri/src/native.rs src-tauri/src/session.rs)) {
-            rustfmt --edition 2021 --config skip_children=true,max_width=110,use_small_heuristics=Max $source
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          git diff --output=native-format.patch -- '*.rs'
-          git restore --worktree -- '*.rs'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Slint-review
-          path: |
-            native/Cargo.lock
-            native-format.patch
-          retention-days: 7
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Compile without WebView2
         working-directory: native
         run: |
@@ -91,15 +68,15 @@ jobs:
       - name: Run Clippy
         working-directory: native
         run: cargo clippy --release --locked --all-targets -- -D warnings
-      - name: Assemble the isolated test build
-        run: |
-          New-Item -ItemType Directory -Path test-build | Out-Null
-          Copy-Item native/target/release/gliscor-slint.exe test-build/Gliscor-Slint.exe
-          Copy-Item native/README.md, LICENSE, THIRD-PARTY-NOTICES.txt test-build/
-          (Get-FileHash test-build/Gliscor-Slint.exe -Algorithm SHA256).Hash | Set-Content test-build/SHA256.txt -Encoding ascii
+      - name: Assemble the portable app
+        shell: pwsh
+        run: ./.github/package_windows.ps1 -Desktop slint
+      - name: Verify the portable app and offline help
+        run: python -B .github/check_portable.py --desktop slint
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
-          name: Gliscor-Slint-Windows-x64
-          path: test-build/
+          name: Gliscor-Windows-x64
+          path: portable/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14

@@ -298,16 +298,32 @@ fn exercise_zones(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, step
             refresh(ui, &editor.borrow());
         }
         1 => {
-            if compact { click(450.0, 465.0) } else { click(715.0, 600.0) }
+            if compact {
+                click(450.0, 465.0)
+            } else {
+                click(715.0, 600.0)
+            }
             assert!(editor.borrow().snapshot().zones.is_some());
-            if compact { click(86.0, 412.0) } else { click(110.0, 536.0) }
+            if compact {
+                click(86.0, 412.0)
+            } else {
+                click(110.0, 536.0)
+            }
             assert_eq!(desk.get_menu_slot(), 0);
         }
         2 => {
             // Fifth row in the Top popup, anchored above its field.
-            if compact { click(86.0, 302.0) } else { click(110.0, 420.0) }
+            if compact {
+                click(86.0, 302.0)
+            } else {
+                click(110.0, 420.0)
+            }
             assert_eq!(editor.borrow().snapshot().zones.unwrap().options.top, play);
-            if compact { click(236.0, 412.0) } else { click(340.0, 536.0) }
+            if compact {
+                click(236.0, 412.0)
+            } else {
+                click(340.0, 536.0)
+            }
             assert_eq!(desk.get_menu_slot(), 1);
         }
         3 => {
@@ -320,16 +336,32 @@ fn exercise_zones(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, step
             let z = editor.borrow().snapshot().zones.unwrap().options;
             assert_eq!(z.top, play);
             assert_eq!(z.bottom, Binding::default());
-            if compact { click(320.0, 349.0) } else { click(480.0, 464.0) }
+            if compact {
+                click(320.0, 349.0)
+            } else {
+                click(480.0, 464.0)
+            }
             assert!(editor.borrow().snapshot().zones.unwrap().options.corners);
-            if compact { click(565.0, 349.0) } else { click(830.0, 464.0) }
+            if compact {
+                click(565.0, 349.0)
+            } else {
+                click(830.0, 464.0)
+            }
             assert_eq!(editor.borrow().pending.unwrap().zones.top, play);
             assert!(!editor.borrow().snapshot().live);
         }
         5 => {
-            if compact { click(560.0, 465.0) } else { click(830.0, 600.0) }
+            if compact {
+                click(560.0, 465.0)
+            } else {
+                click(830.0, 600.0)
+            }
             assert_eq!(editor.borrow().snapshot().settings.zones.top, play);
-            if compact { click(490.0, 32.0) } else { click(740.0, 38.0) }
+            if compact {
+                click(490.0, 32.0)
+            } else {
+                click(740.0, 38.0)
+            }
             let v = editor.borrow().snapshot();
             assert!(v.live);
             assert_eq!(v.layout.unwrap().options.top, play);

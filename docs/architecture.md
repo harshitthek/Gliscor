@@ -1,6 +1,6 @@
 # How a swipe reaches Windows
 
-The React window displays a snapshot of the Rust runtime. The native input thread keeps processing contacts when the window is minimized. Dragging the on-screen pad in a browser uses a separate simulation.
+The Slint window and the Tauri fallback display the same Rust runtime state. The native input thread keeps processing contacts when the window is minimized. Dragging the on-screen pad in a browser uses a separate simulation.
 
 ```mermaid
 flowchart TD
@@ -16,7 +16,7 @@ flowchart TD
     Commands --> Audio
     Commands --> Keys["Keyboard shortcut"]
     Reader["Isolated level reader"] --> Runtime
-    Runtime --> UI["Tauri snapshot → React"]
+    Runtime --> UI["Slint presenter or Tauri with React"]
     Runtime --> Meter["Windows level meter"]
     UI -->|Settings and mode changes| Runtime
 ```
@@ -54,11 +54,13 @@ hold timing.
 2. [Gesture recognition](../src-tauri/src/gesture.rs) picks candidates at touch-down. [Regions](../src-tauri/src/gesture/zones.rs) describe the same boundaries the zone guide draws. A dominant direction resolves an overlap. A center start cannot acquire an edge later.
 3. The recognizer rounds travel in millionths of the pad dimension. It subtracts the previously emitted whole steps from the new total. At Normal speed a half-height swipe gives 15 whole steps of two points each, regardless of how many reports delivered the movement.
 4. In Live, the [runtime](../src-tauri/src/runtime.rs) queues the action. [Delivery](../src-tauri/src/runtime/delivery.rs) combines adjustments within a swipe and preserves reversals near 0 and 100. A worker reads the starting level and rechecks the ticket before writing.
-5. [Windows output](../src-tauri/src/output.rs) adjusts the default audio endpoint or the built-in panel. [The level monitor](../src-tauri/src/runtime/levels.rs) rejects readings superseded by a newer request or write. [React](../frontend/main.tsx) receives the latest snapshot.
+5. [Windows output](../src-tauri/src/output.rs) adjusts the default audio endpoint or the built-in panel. [The level monitor](../src-tauri/src/runtime/levels.rs) rejects readings superseded by a newer request or write. The [Slint presenter](../native/presenter.rs) or [React window](../frontend/main.tsx) receives the latest snapshot.
 
 ## Desktop updates
 
-While visible, the desktop waits 40 ms between polls. It sends the revision of the
+The [Slint desktop](../src-tauri/src/native.rs) reads state directly in Rust. It wakes on contact and updates its controls without sending JSON through a WebView. Both Windows builds use [the same settings and mode changes](../src-tauri/src/session.rs).
+
+While visible, the Tauri fallback waits 40 ms between polls. It sends the revision of the
 last snapshot it displayed. [Rust](../src-tauri/src/snapshots.rs) compares the complete
 JSON after releasing the input lock. It returns `null` only when the content and
 revision both match. Otherwise the reply contains a revision and the full snapshot.

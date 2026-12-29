@@ -9,11 +9,11 @@
 
 ## Verify the package
 
-The Windows job assembles the portable folder for [pull requests that affect the app or package](testing.md#ci-and-security-checks), pushes to `main` and manual runs. It checks the executable version, compares all four copied files with their sources and verifies the SHA-256 file. Missing or extra files fail the build.
+Each Windows job assembles a portable folder for [pull requests that affect the app or package](testing.md#ci-and-security-checks), pushes to `main` and manual runs. It checks the executable version, compares all four copied files with their sources and verifies the SHA-256 file. Missing or extra files fail the build.
 
-To repeat the file checks locally, run `python -B .github/check_portable.py` from the checkout that staged `portable/`. Keep the original `src-tauri/target/release/gliscor.exe`, `docs/portable.md`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in that checkout. Rebuilding the executable can change the bytes the verifier compares.
+To repeat the checks, run `python -B .github/check_portable.py --desktop slint` or `python -B .github/check_portable.py --desktop tauri` from the checkout that staged `portable/`. Keep the original `native/target/release/gliscor-slint.exe` or `src-tauri/target/release/gliscor.exe` alongside `docs/portable.md`, `LICENSE` and `THIRD-PARTY-NOTICES.txt` in that checkout. Rebuilding the executable can change the bytes the verifier compares.
 
-Only push and manual runs upload **Gliscor-Windows-x64**. Download the artifact from the exact run you intend to release. Keep the run URL, full commit and package version together.
+Only push and manual runs upload **Gliscor-Windows-x64** (Slint) and **Gliscor-Tauri-Windows-x64** (fallback). Download the artifact from the exact run you intend to release. Keep the run URL, full commit and package version together.
 
 The extracted folder should contain `Gliscor.exe`, `SHA256.txt`, `README.md`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`. Compare the executable with its checksum using [the installation steps](installation.md#verify-the-download). Check the executable version from that folder.
 
