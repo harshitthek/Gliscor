@@ -1490,6 +1490,7 @@ version = "0.2.0"
 dependencies = [
  "auto-launch",
  "gliscor",
+ "i-slint-core",
  "image",
  "png",
  "resvg",

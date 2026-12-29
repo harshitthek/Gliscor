@@ -156,7 +156,6 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
         1 => {
             let position = slint::LogicalPosition::new(x, y);
             assert_eq!(desk.get_left_level(), 28);
-            desk.set_still(false);
             ui.window().dispatch_event(WindowEvent::PointerMoved { position });
             capture("picker-hover");
             ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
@@ -167,6 +166,7 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
             press_key(ui, Key::DownArrow);
             capture("picker-highlight");
             assert!(editor.borrow().pending.is_none());
+            assert_eq!(desk.get_left_level(), 28);
             press_key(ui, Key::Escape);
             assert!(!ui.invoke_dismiss_picker());
             assert!(editor.borrow().pending.is_none());
@@ -176,7 +176,15 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
             press_key(ui, Key::Return);
             assert!(editor.borrow().pending.is_none());
             assert_eq!(desk.get_left_level(), 28);
-
+        }
+        2 => {
+            // Start on a fresh event-loop tick, after encoding the menu images.
+            // Winit also reads the Windows animation setting. Override only the
+            // verifier's Slint context, never the desktop or the host setting.
+            let context = i_slint_core::SlintContext::current().unwrap();
+            println!("Picker {width}x{height}, starting motion {:?}", context.motion_preference());
+            context.set_motion_preference(i_slint_core::MotionPreference::NoPreference);
+            desk.set_still(false);
             // The second row changes the meter immediately and animates only the wave.
             press_key(ui, Key::Return);
             press_key(ui, Key::DownArrow);
@@ -186,7 +194,6 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
             let first_ms = selected.elapsed().as_millis();
             assert_eq!(desk.get_left_level(), 82);
             assert!(editor.borrow().pending.is_some());
-            capture("picker-start");
             let weak = ui.as_weak();
             Timer::single_shot(Duration::from_millis(80), move || {
                 let moving_ms = selected.elapsed().as_millis();
@@ -197,9 +204,10 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
                 )
                 .unwrap();
             });
+            capture("picker-start");
         }
-        2 => {} // Leave more than one animation duration before checking the endpoint.
-        3 => {
+        3 => {} // Leave more than one animation duration before checking the endpoint.
+        4 => {
             capture("picker-settled");
             desk.set_still(true);
             press_key(ui, "v");
@@ -232,6 +240,18 @@ fn exercise_picker(ui: &AppWindow, editor: &RefCell<Editing>, width: u32, height
             ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
             assert_eq!((desk.get_left_level(), desk.get_right_level()), (28, 28));
             assert!(editor.borrow().pending.is_some());
+            assert!(!ui.invoke_dismiss_picker());
+
+            // Drag directly into the second row without releasing on the field.
+            let position = slint::LogicalPosition::new(width as f32 - x, y);
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            let position = slint::LogicalPosition::new(width as f32 - x, y + 62.0);
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            assert_eq!(desk.get_right_level(), 28);
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+            assert_eq!((desk.get_left_level(), desk.get_right_level()), (28, 82));
+            assert!(editor.borrow().pending.is_none());
             assert!(!ui.invoke_dismiss_picker());
             ui.window().dispatch_event(WindowEvent::PointerExited);
         }
@@ -266,9 +286,10 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         let ui = weak.upgrade().unwrap();
         if index >= pages.len() * 2 {
             let frame = index - pages.len() * 2;
-            let (width, height) = if frame < 4 { (920, 630) } else { (640, 490) };
-            exercise_picker(&ui, &editor, width, height, frame % 4);
-            if frame == 7 {
+            const STEPS: usize = 5;
+            let (width, height) = if frame < STEPS { (920, 630) } else { (640, 490) };
+            exercise_picker(&ui, &editor, width, height, frame % STEPS);
+            if frame + 1 == STEPS * 2 {
                 slint::quit_event_loop().unwrap();
             }
             index += 1;

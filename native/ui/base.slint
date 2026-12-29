@@ -176,7 +176,7 @@ export component Keycap inherits Rectangle {
     in property <length> indent;
     in property <bool> toggle;
     in property <color> ink: Desk.ink;
-    in property <length> size: 13px;
+    in property <length> size: chosen && !inset ? 14px : 13px;
     callback clicked;
     forward-focus: scope;
     accessible-role: button;
@@ -185,7 +185,8 @@ export component Keycap inherits Rectangle {
     accessible-checkable: toggle;
     accessible-checked: checked;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    opacity: enabled ? 1 : 0.5;
+    // Compositing several translucent bevels individually muddies disabled keys.
+    opacity: enabled || chosen || raised ? 1 : 0.5;
     border-radius: round ? self.height / 2 : 7px;
     if root.raised || root.chosen: KeyFace {
         y: hit.pressed ? 1px : 0px; height: root.height;
@@ -207,12 +208,17 @@ export component Keycap inherits Rectangle {
         x: root.show-dot ? 7px : root.indent; width: parent.width - self.x;
         y: hit.pressed ? 1px : 0px; height: parent.height;
         text: root.label; color: root.chosen ? white : root.ink;
-        horizontal-alignment: center; font-size: root.size; font-weight: root.chosen || root.raised || root.inset ? 600 : 500;
+        horizontal-alignment: center; font-size: root.size;
+        font-weight: root.chosen && !root.inset ? 700 : root.chosen || root.raised || root.inset ? 600 : 500;
     }
     if root.show-dot: Rectangle {
         x: 16px; y: (parent.height - self.height) / 2;
         width: 7px; height: 7px; border-radius: 4px; background: Desk.accent;
         drop-shadow-color: #ff62127a; drop-shadow-blur: 6px;
+    }
+    if !root.enabled && (root.chosen || root.raised): Rectangle {
+        x: -1px; y: -1px; width: parent.width + 2px; height: parent.height + 4px;
+        border-radius: root.border-radius + 1px; background: Desk.contrast ? #ffffff55 : #efefeb80;
     }
     scope := FocusScope {
         enabled: root.enabled;
@@ -294,16 +300,16 @@ export component Fader inherits Rectangle {
     Label { x: 0px; y: 0px; text: root.name; height: 20px; width: parent.width * 0.64; font-size: root.small ? 12px : Desk.compact ? 13px : 14px; font-weight: 600; }
     Label { x: 0px; width: root.width; y: 0px; text: root.value-text; height: 20px; horizontal-alignment: right; font-family: "Consolas"; font-size: Desk.compact ? 13px : 14px; color: Desk.contrast ? Desk.ink : #4f504c; }
     bar := Rectangle {
-        y: root.small ? 22px : root.typing ? root.height - root.knob : 28px; height: root.knob;
+        y: root.small ? 22px : root.typing ? root.height - root.knob : 29px; height: root.knob;
         Rectangle {
             y: (parent.height - self.height) / 2; height: 5px; border-radius: 3px; background: @linear-gradient(180deg,#191a18,#54554e);
             drop-shadow-color: white; drop-shadow-offset-y: 1px;
         }
         if !root.small && !root.typing: Rectangle {
-            x: root.knob / 2; width: parent.width - root.knob;
+            x: 12px; width: parent.width - 24px;
             for i in 1 + (root.maximum - root.minimum): Rectangle {
                 x: parent.width * i / (root.maximum - root.minimum); width: 1px;
-                y: root.knob + 2px; height: root.maximum == 5 || mod(i, 4) == 0 ? 6px : 3px;
+                y: root.knob + 3px; height: root.maximum == 5 || mod(i, 4) == 0 ? 6px : 3px;
                 background: self.height == 6px ? #74756e : #999a93;
             }
         }

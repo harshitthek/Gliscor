@@ -17,7 +17,6 @@ export component Side inherits Rectangle {
     property <length> title-y: self.height / 2 - half;
     property <length> icon-y: title-y + (mapping ? 14px : 25px) + gap;
     property <bool> engaged: root.mapping ? Desk.data.zone-meter == root.edge.applied : root.edge.engaged;
-    opacity: Desk.data.guide == "calibrate" && !root.selected ? 0.55 : 1;
     property <length> digits: Desk.compact ? 42px : clamp(Desk.viewport-width * 0.059, 42px, 70px);
     if root.mapping: Label { text: root.right ? "BRIGHTNESS" : "VOLUME"; y: root.title-y; height: 14px; horizontal-alignment: center; font-family: "Bahnschrift"; font-size: 12px; letter-spacing: 1.9px; }
     if !root.mapping: Keycap {
@@ -72,7 +71,7 @@ component Rail inherits Rectangle {
     background: edge.engaged ? #ff571016 : #10111259;
     opacity: edge.applied == "Disabled" ? 0.4 : 1;
     for i in 2: Label {
-        y: i == 0 ? root.height * 0.06 : root.height * 0.86; width: parent.width; height: root.height * 0.08;
+        y: i == 0 ? root.height * 0.072 : root.height * 0.848; width: parent.width; height: root.height * 0.08;
         horizontal-alignment: center; color: #d5d5ce; font-size: 18px; font-family: "Consolas";
         text: root.edge.applied == "Disabled" ? "" : (i == 0) != root.edge.reversed ? "+" : "−";
     }
@@ -171,12 +170,18 @@ component ZoneMap inherits Rectangle {
             clicked => { Desk.focus-slot = region.slot; }
         }
     }
-    Label { y: parent.height / 2 - 35px; width: parent.width * 0.62; height: 30px;
+    Label { y: parent.height / 2 - 38px; width: parent.width * 0.62; height: 30px;
         text: Desk.zone-note == "" ? "Touchpad zones" : Desk.zone-note;
         font-family: "Bahnschrift"; font-size: Desk.compact ? 17px : 23px; font-weight: 600;
         horizontal-alignment: center; color: white; accessible-role: text; accessible-label: self.text; accessible-live-region: polite; }
-    Label { y: parent.height / 2 - 1px; width: parent.width * 0.54; height: 48px;
-        text: Desk.data.zone-detail; wrap: word-wrap; horizontal-alignment: center; font-size: 13px; color: #cecec6; }
+    // A compound instruction can need three lines at the minimum width.
+    // A plain Text wraps from the first line instead of eliding the whole label.
+    Text {
+        y: parent.height / 2 - 3px; width: parent.width * 0.56; height: 60px;
+        text: Desk.data.zone-detail; wrap: word-wrap; horizontal-alignment: center;
+        vertical-alignment: top; font-size: 13px; color: #cecec6;
+        accessible-role: text; accessible-label: self.text;
+    }
 }
 
 export component Pad inherits Rectangle {

@@ -70,7 +70,8 @@ fn paper_grain() -> SharedPixelBuffer<Rgba8Pixel> {
         seed ^= seed << 13;
         seed ^= seed >> 17;
         seed ^= seed << 5;
-        p[3] = (seed >> 29) as u8;
+        // Keep the small variation in the paper without darkening the entire shell.
+        p[3] = (((seed >> 29) * 4 + 3) / 7) as u8;
     }
     pixels
 }
@@ -127,7 +128,7 @@ mod tests {
         assert_eq!(tile.as_bytes(), paper_grain().as_bytes());
         let alphas = tile.as_slice().iter().map(|p| p.a);
         assert_eq!(alphas.clone().min(), Some(0));
-        assert_eq!(alphas.max(), Some(7));
+        assert_eq!(alphas.max(), Some(4));
     }
 
     #[test]

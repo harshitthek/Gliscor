@@ -20,7 +20,9 @@ cargo test --release --locked
 python -B check_captures.py captures
 ```
 
-The visual test runs without the HID reader, tray, startup registration, device writes or settings I/O. It writes 23 views at each of two sizes in `captures`. The checks cover settings, the edge selectors, Shift, high contrast and the waveform when switching from 28% volume to 82% brightness. The picker sequence covers hover, press, opening the list, moving the highlight with the keyboard and mouse, Escape, selection and reduced motion. Compare them with the Tauri reference screens at the same display scale. The shared engine has independent regression tests. A passing image check alone cannot establish parity in screen reader behavior, physical input, swipe latency or memory use.
+The visual test runs without the HID reader, tray, startup registration, device writes or settings I/O. It writes 23 views at each of two sizes in `captures`. Compare them with the Tauri reference screens at the same display scale. The checks cover settings, Shift, high contrast, zone instructions and both edge selectors. They exercise opening on press, keyboard preview, Escape, click and drag selection.
+
+The verifier logs Slint’s motion preference and enables animations inside its own process for the change from 28% volume to 82% brightness. It checks the starting tilt, an intermediate frame and the settled position. It then checks that reduced motion restores the original tilt immediately. The desktop still follows Windows animation settings. Screen readers, physical input, swipe latency and memory use need separate checks.
 
 Repeat the [seven workloads](https://github.com/harshitthek/Gliscor/tree/6a6a3405db0f39b4681e8f406ad64d517e897b44/benchmarks/native-ui) four times each on the same laptop. Alternate the two builds and include all WebView2 children in Tauri measurements. Record the monitor scale, power mode, release revision and process tree. Report private working set before, during and after swipes and while minimized, idle and active CPU, time to first usable window and indicator latency separately. Report accessibility and physical-device findings under #38.
 

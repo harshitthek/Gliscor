@@ -10,7 +10,12 @@ component OptionRow inherits Rectangle {
     in property <bool> available: true;
     height: Desk.short-settings ? 54px : 70px;
     Label { x: 0px; y: Desk.short-settings ? 7px : 13px; height: 21px; font-size: Desk.compact ? 13px : 14px; font-weight: 600; text: root.title; }
-    Label { x: 0px; y: Desk.short-settings ? 27px : 36px; height: parent.height - (Desk.short-settings ? 28px : 37px); width: parent.width - (Desk.short-settings ? 56px : 66px); text: root.note; wrap: word-wrap; font-size: 13px; font-weight: 400; color: Desk.sub; vertical-alignment: top; }
+    Text {
+        x: 0px; y: Desk.short-settings ? 26px : 35px; height: parent.height - self.y - 1px;
+        width: parent.width - (Desk.short-settings ? 56px : 66px);
+        text: root.note; wrap: word-wrap; font-size: 13px; line-height-factor: 0.94;
+        color: Desk.sub; vertical-alignment: top;
+    }
     Switch { name: root.title; value: root.value; enabled: root.available; x: parent.width - self.width; toggled => { Desk.act(root.event-name,0); } }
     Rule { y: parent.height - 1px; }
 }
@@ -89,36 +94,35 @@ component Preferences inherits Rectangle {
     OptionRow { y: root.notice + root.row-space * 2 + root.second + root.extra + root.pause; height: Desk.short-settings ? 70px : 88px; title: "Remember Live mode"; note: "Start in the last mode you used. Switching to Preview also pauses the next launch."; value: Desk.data.remember; event-name: "remember"; }
 }
 
+component Paragraph inherits Text {
+    color: Desk.ink; wrap: word-wrap; font-size: 14px; line-height-factor: 1.15;
+}
+
 component Help inherits Rectangle {
     property <bool> expanded;
     height: notices.y + (root.expanded ? notices.height : 0px) + 12px;
     // Each paragraph wraps independently when the system substitutes a font.
     content := VerticalLayout {
         x: 0px; y: 0px; width: root.width; height: self.preferred-height;
-        spacing: 16px;
-        Text {
+        spacing: 14px;
+        Paragraph {
             text: "Start with one finger inside an edge and slide up or down. A click or a second finger cancels the swipe until you lift. The pointer can still move.";
-            color: Desk.ink; wrap: word-wrap; font-size: 14px;
         }
-        Text {
-            text: "Preview lets you try gestures without changing Windows. Choose Live to read and adjust the default audio output and your laptop display. A dash means Windows hasn’t reported a level.";
-            color: Desk.ink; wrap: word-wrap; font-size: 14px;
+        StyledText {
+            text: @markdown("**Preview** lets you try gestures without changing Windows. Choose **Live** to read and adjust the default audio output and your laptop display. A dash means Windows hasn’t reported a level.");
+            default-color: Desk.ink; default-font-size: 14px;
         }
-        Text {
+        Paragraph {
             text: "Drag a boundary or select a side and use the arrow keys. Link copies the selected side’s tuning to both edges. Swap actions leaves the tuning in place.";
-            color: Desk.ink; wrap: word-wrap; font-size: 14px;
         }
-        Text {
+        Paragraph {
             text: "In Preview, pick an edge and choose Calibrate. Try three swipes and set how many points each should change. Switching windows stops collection. Apply changes to save.";
-            color: Desk.ink; wrap: word-wrap; font-size: 14px;
         }
-        Text {
+        Paragraph {
             text: "Choose Try zones in Preview to assign media controls or a shortcut. Swipe 16% of the pad width for one track. Choose Keep zones, then Apply changes. In Live, shortcuts go to the active app and playback controls go to the current Windows media session.";
-            color: Desk.ink; wrap: word-wrap; font-size: 14px;
         }
-        Text {
+        Paragraph {
             text: "Minimize Gliscor to keep it running. Switch back to Preview from the tray, or close the window to quit. Windows settings can restore the previous mode at startup.";
-            color: Desk.ink; wrap: word-wrap; font-size: 14px;
         }
         AboutSlint { height: 196px; }
         Keycap {
@@ -143,7 +147,7 @@ export component Overlay inherits Rectangle {
             min(parent.height * (Desk.short-settings ? 0.96 : 0.92), Desk.data.hold || Desk.data.recovery ? (Desk.short-settings ? 520px : 580px) :
                 Desk.short-settings && Desk.compact ? 415px : 568px);
         background: Desk.paper; border-radius: 16px; border-width: 1px; border-color: Desk.contrast ? #111 : #999b91;
-        drop-shadow-blur: 18px; drop-shadow-offset-y: 5px; drop-shadow-color: #15151138;
+        drop-shadow-blur: 32px; drop-shadow-offset-y: 9px; drop-shadow-color: #15160d47;
         TouchArea { }
         if root.help: Image { x: 25px; y: 25px; width: 36px; height: 36px; source: @image-url("../../frontend/mark.svg"); }
         Label { letter-spacing: -0.6px; x: root.help ? 71px : root.record ? 25px : 23px; y: root.help ? 21px : root.record ? 18px : Desk.short-settings ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }

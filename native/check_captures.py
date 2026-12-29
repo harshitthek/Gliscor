@@ -120,12 +120,25 @@ PICKER_STATES = (
 )
 
 
+def verify_zone_instructions(image: Image.Image) -> None:
+    # The complete tap and hold hint needs at least two lines in this fixture.
+    cx = image.width // 2
+    top = 187 if image.width == 640 else 252
+    detail = image.crop((cx - 104, top, cx + 104, top + 58)).convert("L")
+    lit = [
+        y
+        for y in range(detail.height)
+        if sum(v > 150 for v in detail.crop((0, y, detail.width, y + 1)).tobytes()) >= 4
+    ]
+    if not lit or lit[-1] - lit[0] < 23:
+        raise ValueError(f"Clipped zone instructions at {image.width}")
+
+
 def verify_picker(pictures: dict[str, Image.Image]) -> None:
     hover = pictures["picker-hover"]
     width = hover.width
     left, top, right = (20, 238, 134) if width == 640 else (37, 317, 171)
     opened = pictures["picker-open"]
-    highlighted = pictures["picker-highlight"]
 
     def ink_top(image: Image.Image, x1: int, x2: int) -> int:
         field = image.crop((x1, top + 6, x2, top + 33)).convert("L")
@@ -145,19 +158,46 @@ def verify_picker(pictures: dict[str, Image.Image]) -> None:
     if ImageChops.difference(opened, hover).crop(controls).getbbox():
         raise ValueError(f"Menu changed the underlying controls at {width}")
 
-    def check_row(image: Image.Image, x1: int, x2: int, row: int) -> None:
-        y = top + 54 + 26 * row
-        band = image.crop((x1 - 4, y - 4, x2 + 4, y + 4)).convert("L")
-        dark = [i % band.width for i, value in enumerate(band.tobytes()) if value < 110]
-        if len(dark) < (x2 - x1) * 5 or abs(min(dark) - 5) > 2 or abs(max(dark) - band.width + 6) > 2:
-            raise ValueError(f"Missing or misplaced selection at {width}, x={x1}, row={row}")
 
+def verify_menu(pictures: dict[str, Image.Image]) -> None:
+    opened = pictures["picker-open"]
+    width = opened.width
+    left, top, right = (20, 238, 134) if width == 640 else (37, 317, 171)
+    highlighted = pictures["picker-highlight"]
+
+    def check_row(image: Image.Image, x1: int, x2: int, row: int) -> None:
+        # The native Windows select uses #767676. Check both edges along
+        # with the bounds so the old charcoal fill cannot pass.
+        row_height = 25 if width == 640 else 27
+        y = top + 44 + row_height * row + row_height // 2
+        band = image.crop((x1 - 4, y - 4, x2 + 4, y + 4)).convert("L")
+        fill = [i % band.width for i, value in enumerate(band.tobytes()) if 115 <= value <= 121]
+        if len(fill) < (x2 - x1) * 5 or abs(min(fill) - 5) > 2 or abs(max(fill) - band.width + 6) > 2:
+            raise ValueError(f"Missing or misplaced selection at {width}, x={x1}, row={row}")
+        outline = image.crop((x1 - 8, top + 10, x1, top + 29))
+        pixels = iter(outline.tobytes())
+        if sum(r > 140 and g < 92 and b < 45 for r, g, b in zip(pixels, pixels, pixels, strict=True)) < 16:
+            raise ValueError(f"Missing picker focus ring at {width}, x={x1}")
+
+    check_row(pictures["picker-pressed"], left, right, 0)
     check_row(opened, left, right, 0)
     check_row(highlighted, left, right, 1)
     check_row(pictures["picker-right"], width - right, width - left, 1)
     check_row(pictures["picker-point"], width - right, width - left, 0)
 
+    # Only the caption should preview Brightness. The 28% meter is still Volume.
+    tail = (left + 60, top + 9, right - 29, top + 30)
+    if sum(v < 155 for v in highlighted.crop(tail).convert("L").tobytes()) < 10:
+        raise ValueError(f"Missing Brightness preview at {width}")
+    meter = (left, top - 64, right, top - 12)
+    if ImageChops.difference(opened.crop(meter), highlighted.crop(meter)).getbbox():
+        raise ValueError(f"Preview changed the meter before confirmation at {width}")
+
+
+def verify_motion(pictures: dict[str, Image.Image]) -> None:
     # Compare the waveform alone. A changed caption or footer must not count as motion.
+    hover = pictures["picker-hover"]
+    width = hover.width
     cx, cy = width // 2, 193 if width == 640 else 253
     region = (cx - 80, cy - 60, cx + 80, cy + 60)
     initial = hover.crop(region)
@@ -171,6 +211,23 @@ def verify_picker(pictures: dict[str, Image.Image]) -> None:
         raise ValueError(f"Waveform jumped or never moved at {width}")
     if distance("picker-moving") < 1:
         raise ValueError(f"Waveform stayed still through the motion sample at {width}")
+
+    # Compare vertical positions, independently of antialiasing in the cached raster.
+    def wave_y(page: str) -> float:
+        half = 120 if width == 640 else 167
+        height = 78 if width == 640 else 128
+        area = pictures[page].crop((cx - half, cy - height, cx, cy + height))
+        pixels = iter(area.tobytes())
+        weights = [max(0, r - g - 8) for r, g, _ in zip(pixels, pixels, pixels, strict=True)]
+        if not sum(weights):
+            raise ValueError(f"Missing waveform at {width} in {page}")
+        return sum((i // half) * weight for i, weight in enumerate(weights)) / sum(weights)
+
+    start = wave_y("picker-start")
+    middle = wave_y("picker-moving")
+    end = wave_y("picker-settled")
+    if abs(start - wave_y("picker-hover")) > 2 or not end + 1 < middle < start - 1:
+        raise ValueError(f"Expected an intermediate tilt at {width}, got {start}, {middle}, {end}")
     if distance("picker-reduced") > 1:
         raise ValueError(f"Reduced motion did not return immediately at {width}")
 
@@ -184,6 +241,9 @@ def verify(folder: Path) -> None:
                     raise ValueError(f"Unexpected {page} size {picture.size}")
                 pictures[page] = picture.convert("RGB")
         verify_picker(pictures)
+        verify_menu(pictures)
+        verify_motion(pictures)
+        verify_zone_instructions(pictures["zones"])
         verify_pad(pictures["preview"])
         verify_controls(pictures["preview"])
         verify_trial_position(pictures["preview"], pictures["trial"])

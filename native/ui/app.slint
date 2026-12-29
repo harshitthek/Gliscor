@@ -74,14 +74,14 @@ component Tuning inherits Rectangle {
             property <int> pct: i == 0 ? Desk.data.left.width-pct : Desk.data.right.width-pct;
             name: title + " " + self.pct + "%";
             Rectangle {
-                x: Desk.compact ? 9px : 15px; height: 12px; width: 16px; border-radius: 3px;
+                x: (Desk.compact ? 10px : 15px) - (i == 1 ? 5px : 0px); height: 12px; width: 16px; border-radius: 3px;
                 border-width: 1px; border-color: root.right == (i == 1) ? #ff7843 : #555651;
                 Rectangle { x: i == 0 ? 0px : 11px; width: 5px; background: parent.border-color; border-radius: 2px; }
             }
             toggle: true; chosen: root.right == (i == 1); enabled: Desk.editable;
-            Label { x: Desk.compact ? 32px : 38px; width: 35px; text: title;
+            Label { x: (Desk.compact ? 33px : 38px) - (i == 1 ? 5px : 0px); width: 34px; text: title;
                 font-size: 13px; font-weight: 600; color: parent.chosen ? white : Desk.sub; }
-            Label { x: parent.width - (Desk.compact ? 32px : 37px); width: 30px; text: parent.pct + "%";
+            Label { x: (Desk.compact ? 63px : 68px) + (i == 1 ? 5px : 0px); width: 25px; text: parent.pct + "%";
                 font-family: "Consolas"; font-size: 13px; color: parent.chosen ? white : Desk.sub; }
             clicked => { Desk.act("side",i); }
         }
@@ -139,16 +139,27 @@ component Guide inherits Rectangle {
         if Desk.data.count == 3 : Rectangle {
             y: Desk.short ? 51px : 57px; height: 48px;
             Label { x: 0px; width: 115px; height: 32px; text: "Points per swipe"; font-weight: 600; }
-            LineEdit {
+            points := LineEdit {
                 x: 115px; width: 67px; height: 33px; accessible-label: "Points per swipe";
+                font-family: "Consolas"; font-size: 16px;
                 input-type: number; text: "10";
                 edited(v) => {
                     Desk.act("points", v.is-float() && v.to-float() == round(v.to-float()) &&
                         v.to-float() >= 1 && v.to-float() <= 50 ? round(v.to-float()) : 0);
                 }
             }
-            Label { x: 189px; width: parent.width - 189px; y: 0px; height: 24px; text: Desk.data.proposed; horizontal-alignment: right; font-weight: 600; }
-            Label { x: 189px; width: parent.width - 189px; y: 23px; height: 24px; text: Desk.data.detail; horizontal-alignment: right; color: Desk.sub; font-size: 13px; }
+            Rectangle {
+                x: points.x; y: points.y; width: points.width; height: points.height;
+                border-radius: 6px; border-width: points.has-focus ? 2px : 1px;
+                border-color: Desk.contrast ? Desk.ink : points.has-focus ? #ad3500 : #8c8d84;
+            }
+            Text {
+                x: summary.x; width: summary.width; y: -4px; height: Desk.data.detail == "" ? 46px : 24px;
+                text: Desk.data.proposed; font-weight: 600; font-size: 14px; vertical-alignment: center;
+                wrap: word-wrap; color: Desk.ink;
+            }
+            summary := Label { x: parent.width - self.width; width: min(parent.width - 189px, 324px);
+                y: 19px; height: 24px; text: Desk.data.detail; color: Desk.sub; font-size: 13px; font-weight: 400; }
         }
         if Desk.data.count < 3 : Rectangle {
             y: 55px; height: 52px;
@@ -200,7 +211,7 @@ component Footer inherits Rectangle {
             label: "Try zones"; clicked => { Desk.act("zones",0); } }
         if Desk.data.changed: Keycap { x: parent.width - 205px; width: 76px; height: 35px; enabled: Desk.editable;
             label: "Discard"; clicked => { Desk.act("discard",0); } }
-        Keycap { x: parent.width - 122px; width: 122px; height: 35px; chosen: Desk.data.changed;
+        Keycap { x: parent.width - self.width; width: Desk.data.changed ? 115px : 122px; height: 35px; chosen: Desk.data.changed;
             if !Desk.data.changed: Image { x: 5px; width: 14px; height: 14px; source: @image-url("reset.svg"); }
             indent: Desk.data.changed ? 0px : 20px;
             enabled: Desk.editable; label: Desk.data.changed ? "Apply changes" : "Restore defaults";

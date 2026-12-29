@@ -14,14 +14,15 @@ export component PickerFace inherits Rectangle {
         KeyFace { hovered: root.hovered; down: root.down; }
         Label {
             x: root.inset-x; width: parent.width - self.x - 27px;
+            y: -1px; height: parent.height;
             text: root.caption; font-size: Desk.compact ? 13px : 14px; font-weight: 600;
             color: Desk.contrast ? Desk.ink : #272822;
             accessible-role: none;
         }
     }
     if root.focused: Rectangle {
-        x: -5px; y: -5px; width: parent.width + 10px; height: parent.height + 10px;
-        border-width: 2px; border-radius: 12px; border-color: Desk.contrast ? Desk.ink : #ad3500;
+        x: -6px; y: -6px; width: parent.width + 12px; height: parent.height + 12px;
+        border-width: 2px; border-radius: 14px; border-color: Desk.contrast ? Desk.ink : #ad3500;
     }
     Image {
         x: parent.width - 24px; width: 14px; height: 14px;
@@ -37,13 +38,17 @@ export component ActionPicker inherits Rectangle {
     property <int> current: caption == choices[0] ? 0 :
         caption == choices[1] ? 1 : caption == choices[2] ? 2 : -1;
     property <int> highlight;
+    // Arrows preview the label without changing the draft. Hover only shades a row.
+    property <int> preview: -1;
+    property <string> displayed: expanded && preview >= 0 ? choices[preview] : caption;
+    property <length> row-height: Desk.compact ? 25px : 27px;
+    property <length> menu-top: root.height + (Desk.compact ? 4px : 5px);
     out property <bool> expanded: menu.is-open;
     height: 39px;
-    opacity: enabled ? 1 : 0.5;
     forward-focus: field;
     accessible-role: combobox;
     accessible-label: right ? "Right edge" : "Left edge";
-    accessible-value: caption;
+    accessible-value: displayed;
     accessible-enabled: enabled;
     accessible-expandable: true;
     accessible-expanded: expanded;
@@ -59,6 +64,7 @@ export component ActionPicker inherits Rectangle {
             field.focus();
             root.select-edge();
             root.highlight = root.current;
+            root.preview = -1;
             menu.show();
         }
     }
@@ -75,9 +81,12 @@ export component ActionPicker inherits Rectangle {
     }
     property <int> cursor-index: expanded ? highlight : current;
     function move-to(index: int) {
-        if root.expanded { root.highlight = index; } else { root.commit(index); }
+        if root.expanded {
+            root.highlight = index;
+            root.preview = index;
+        } else { root.commit(index); }
     }
-    // Closed arrows commit, while navigating the list only changes its highlight.
+    // Escape discards the preview. Only confirmation changes an open list's action.
     function navigate(event: KeyEvent) -> EventResult {
         if !root.enabled { return reject; }
         if event.text == Key.Escape || event.text == Key.Tab {
@@ -112,8 +121,12 @@ export component ActionPicker inherits Rectangle {
     }
 
     PickerFace {
-        caption: root.caption; down: hit.pressed; hovered: hit.has-hover;
-        focused: field.has-focus && !hit.has-hover && !root.expanded;
+        caption: root.displayed; down: hit.pressed; hovered: hit.has-hover;
+        focused: root.expanded || field.has-focus;
+    }
+    if !root.enabled: Rectangle {
+        x: -1px; y: -1px; width: parent.width + 2px; height: parent.height + 4px;
+        border-radius: 9px; background: Desk.contrast ? #ffffff55 : #efefeb80;
     }
     field := FocusScope {
         enabled: root.enabled;
@@ -121,31 +134,45 @@ export component ActionPicker inherits Rectangle {
         key-pressed(event) => { return root.navigate(event); }
         hit := TouchArea {
             enabled: root.enabled; mouse-cursor: pointer;
-            clicked => { root.open-list(); }
+            // A press that opens the list keeps the mouse grab until release.
+            // Let the same drag select a row, without committing on a plain click.
+            property <int> row: floor((self.mouse-y - root.menu-top - 1px) / root.row-height);
+            property <bool> over-row: self.mouse-x >= 1px && self.mouse-x < root.width - 1px &&
+                self.row >= 0 && self.row < root.choices.length;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    root.open-list();
+                } else if root.expanded && self.over-row {
+                    if event.kind == PointerEventKind.move && self.pressed { root.highlight = self.row; }
+                    if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                        root.commit(self.row);
+                    }
+                }
+            }
         }
     }
-    // The 80px list fits below either field even at the 490px window minimum.
+    // Keep the first row clear of the field bevel at both type sizes.
     menu := PopupWindow {
-        x: 0px; y: root.height + 1px; width: root.width;
-        height: 2px + root.choices.length * 26px;
+        x: 0px; y: root.menu-top; width: root.width;
+        height: 2px + root.choices.length * root.row-height;
         close-policy: close-on-click-outside;
         forward-focus: list-focus;
         list-focus := FocusScope {
             key-pressed(event) => { return root.navigate(event); }
             Rectangle {
                 background: Desk.contrast ? white : #f6f6f3;
-                border-color: Desk.contrast ? black : #85857e; border-width: 1px;
+                border-color: Desk.contrast ? black : #deded9; border-width: 1px;
                 for choice[i] in root.choices: Rectangle {
-                    x: 1px; y: 1px + i * 26px; width: parent.width - 2px; height: 26px;
+                    x: 1px; y: 1px + i * root.row-height; width: parent.width - 2px; height: root.row-height;
                     property <bool> marked: i == root.highlight;
-                    background: self.marked ? (Desk.contrast ? black : #30312e) : transparent;
+                    background: self.marked ? (Desk.contrast ? black : #767676) : transparent;
                     accessible-role: list-item; accessible-label: choice;
                     accessible-item-selectable: true; accessible-item-selected: self.marked;
                     accessible-item-index: i;
                     accessible-action-default => { root.commit(i); }
                     Label {
                         x: Desk.compact ? 9px : 12px; width: parent.width - self.x - 4px;
-                        text: choice; font-size: Desk.compact ? 13px : 14px;
+                        text: choice; font-size: Desk.compact ? 13px : 14px; font-weight: 400;
                         color: parent.marked ? white : Desk.contrast ? black : #20211d;
                         accessible-role: none;
                     }
