@@ -23,8 +23,9 @@ flowchart TD
 
 ## Shared gesture processing
 
-The [Rust library](../src-tauri/src/lib.rs) handles contact frames, calibration,
-gesture recognition and Preview levels. [Replay](../src-tauri/src/replay.rs)
+Slint, Tauri and the standalone benchmark depend directly on
+[`gliscor-core`](../crates/gliscor-core/src/lib.rs). The library handles contact frames, calibration,
+gesture recognition and Preview levels. [Replay](../crates/gliscor-core/src/replay.rs)
 accepts a source ID, an elapsed time in milliseconds and a frame. It starts at
 50% on both meters and ignores sign-in, Live and pointer hold preferences.
 It never opens a device or reads a settings file.
@@ -42,7 +43,7 @@ between two pads preserves each unfinished frame. A device change notification
 resets both decoders. Calibration starts over when the user changes pads.
 
 The [Windows desktop](../src-tauri/src/desktop.rs) supplies physical frames.
-Both paths use [the same snapshot update](../src-tauri/src/preview.rs).
+Both paths use [the same snapshot update](../crates/gliscor-core/src/preview.rs).
 In Preview a swipe changes a simulated level or displays a command. In Live
 the update returns an action to the Windows runtime for delivery. The Windows
 runtime also handles delayed writes, typing, calibration sessions and pointer
@@ -51,7 +52,7 @@ hold timing.
 ## Follow one swipe
 
 1. [Input](../src-tauri/src/input.rs) reconstructs complete frames. A pad can split one multi-finger frame across reports. The runtime can cancel as soon as a second finger is known, without displaying successive partial contact sets.
-2. [Gesture recognition](../src-tauri/src/gesture.rs) picks candidates at touch-down. [Regions](../src-tauri/src/gesture/zones.rs) describe the same boundaries the zone guide draws. A dominant direction resolves an overlap. A center start cannot acquire an edge later.
+2. [Gesture recognition](../crates/gliscor-core/src/gesture.rs) picks candidates at touch-down. [Regions](../crates/gliscor-core/src/gesture/zones.rs) describe the same boundaries the zone guide draws. A dominant direction resolves an overlap. A center start cannot acquire an edge later.
 3. The recognizer rounds travel in millionths of the pad dimension. It subtracts the previously emitted whole steps from the new total. At Normal speed a half-height swipe gives 15 whole steps of two points each, regardless of how many reports delivered the movement.
 4. In Live, the [runtime](../src-tauri/src/runtime.rs) queues the action. [Delivery](../src-tauri/src/runtime/delivery.rs) combines adjustments within a swipe and preserves reversals near 0 and 100. A worker reads the starting level and rechecks the ticket before writing.
 5. [Windows output](../src-tauri/src/output.rs) adjusts the default audio endpoint or the built-in panel. [The level monitor](../src-tauri/src/runtime/levels.rs) rejects readings superseded by a newer request or write. The [Slint presenter](../native/presenter.rs) or [React window](../frontend/main.tsx) receives the latest snapshot.

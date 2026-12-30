@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Windows desktop entry point built by native/Cargo.toml.
-use gliscor::gesture;
+use gliscor_core::gesture;
 mod config;
 #[path = "../../native/editor.rs"]
 mod editor;

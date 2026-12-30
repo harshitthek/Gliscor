@@ -10,9 +10,9 @@ use crate::input::hud::Indicator;
 use crate::lifecycle::Signals;
 use crate::output::Outcome;
 use delivery::{Delivery, Ticket, WRITE_INTERVAL};
-use gliscor::calibration;
-pub use gliscor::preview::Snapshot;
-use gliscor::preview::{ContactSources, LiveAction, Report, INPUT_TIMEOUT};
+use gliscor_core::calibration;
+pub use gliscor_core::preview::Snapshot;
+use gliscor_core::preview::{ContactSources, LiveAction, Report, INPUT_TIMEOUT};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 

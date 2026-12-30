@@ -560,7 +560,7 @@ fn deliver(state: &mut Runtime, now: Instant, expected: Action, level: &mut i32)
 
 #[test]
 fn a_second_pad_cannot_rearm_the_first_pad_before_its_own_lift() {
-    use gliscor::replay::Replay;
+    use gliscor_core::replay::Replay;
 
     for live in [false, true] {
         let mut state = Runtime::default();
@@ -599,7 +599,7 @@ fn a_second_pad_cannot_rearm_the_first_pad_before_its_own_lift() {
 
 #[test]
 fn a_center_contact_cannot_acquire_an_edge_when_the_first_pad_lifts() {
-    use gliscor::replay::Replay;
+    use gliscor_core::replay::Replay;
 
     for live in [false, true] {
         let mut state = Runtime::default();

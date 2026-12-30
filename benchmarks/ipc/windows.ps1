@@ -12,6 +12,11 @@ New-Item -Type Directory -Path $project | Out-Null
 foreach ($name in 'Cargo.toml','Cargo.lock','build.rs','src','icons') {
     Copy-Item -LiteralPath (Join-Path 'src-tauri' $name) -Destination $project -Recurse
 }
+$core = Join-Path $run 'crates/gliscor-core'
+New-Item -ItemType Directory -Path $core | Out-Null
+foreach ($name in 'Cargo.toml','src') {
+    Copy-Item -LiteralPath (Join-Path 'crates/gliscor-core' $name) -Destination $core -Recurse
+}
 Get-ChildItem -LiteralPath "$PSScriptRoot/native" -File | Copy-Item -Destination "$project/src"
 $config = Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json -AsHashtable
 $config.identifier = 'dev.harshitthek.gliscor.ipcbench'

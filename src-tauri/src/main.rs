@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 #[cfg(all(windows, feature = "desktop"))]
-use gliscor::gesture;
+use gliscor_core::gesture;
 #[cfg(all(windows, feature = "desktop"))]
 mod config;
 #[cfg(all(windows, feature = "desktop"))]

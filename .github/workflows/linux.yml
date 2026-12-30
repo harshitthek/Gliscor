@@ -58,6 +58,7 @@ jobs:
           cargo clippy --release --locked --all-targets --features tauri/custom-protocol -- \
             -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
           cargo test --release --locked --features tauri/custom-protocol
+          cargo test --manifest-path ../crates/gliscor-core/Cargo.toml --release --locked --lib --target-dir target
       - name: Check both packages and extract the app as an ordinary user
         working-directory: src-tauri/target/release/bundle
         run: |

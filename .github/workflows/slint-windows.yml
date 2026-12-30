@@ -42,8 +42,8 @@ jobs:
           cargo build --release --locked
       - name: Test the shared gesture engine without desktop features on Windows
         run: >-
-          cargo test --manifest-path src-tauri/Cargo.toml --release --locked
-          --no-default-features --lib --target-dir native/target
+          cargo test --manifest-path crates/gliscor-core/Cargo.toml --release --locked
+          --lib --target-dir native/target
       - name: Test the Slint controller, Windows services and reader process
         working-directory: native
         run: cargo test --release --locked

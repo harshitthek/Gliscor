@@ -28,7 +28,8 @@ class PullRequestLabels(unittest.TestCase):
 
     def test_slint_ui_and_dependencies_are_labeled(self):
         self.assertEqual(labels_for(["native/ui/app.slint"]), {"frontend"})
-        self.assertEqual(labels_for(["native/Cargo.lock"]), {"backend", "rust", "dependencies"})
+        for path in ("native/Cargo.lock", "crates/gliscor-core/Cargo.lock"):
+            self.assertEqual(labels_for([path]), {"backend", "rust", "dependencies"})
 
     def test_no_skip_for_empty_unknown_or_mixed_changes(self):
         for paths in ([], [""], ["README.md", "new.file"], ["docs/guide.md", "LICENSE"]):

@@ -22,7 +22,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directories: [/src-tauri, /native]
+    directories: [/src-tauri, /native, /crates/gliscor-core]
     schedule:
       interval: weekly
       day: monday

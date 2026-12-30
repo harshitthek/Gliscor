@@ -5,7 +5,7 @@ mod session;
 
 use device::Device;
 use evdev::Reader;
-use gliscor::gesture::{Edge, Settings, Touch};
+use gliscor_core::gesture::{Edge, Settings, Touch};
 use serde::Serialize;
 use session::Session;
 use std::io;
@@ -167,7 +167,7 @@ pub(crate) fn stop_touchpad(state: tauri::State<'_, Devices>, token: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gliscor::replay;
+    use gliscor_core::replay;
 
     #[test]
     fn denied_access_and_unplug_have_distinct_errors_and_leave_replay_available() {

@@ -21,6 +21,8 @@ pkgs.rustPlatform.buildRustPackage {
       ./tsconfig.json
       ./package.json
       ./package-lock.json
+      ./crates/gliscor-core/Cargo.toml
+      ./crates/gliscor-core/src
       ./src-tauri/src
       ./src-tauri/tests
       ./tests-web/swipes.json

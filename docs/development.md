@@ -47,21 +47,25 @@ The executable is `src-tauri\target\release\gliscor.exe`. The [Windows workflow]
 
 ## Gesture development on other platforms
 
-With Rust installed, run `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --lib`
-from the repository root. On Linux and macOS this tests the recognizer,
+With Rust installed, run `cargo test --manifest-path crates/gliscor-core/Cargo.toml --locked --lib`
+from the repository root. On Windows, Linux and macOS this tests the recognizer,
 calibration and simulated replay without Tauri, generated icons or access to
 input devices. For a native window, see [Linux Preview](linux.md) or [macOS Preview](macos.md).
+
+The [core manifest](../crates/gliscor-core/Cargo.toml) has its own lockfile.
+When changing core dependencies, check the locks in `crates/gliscor-core/`,
+`native/` and `src-tauri/`. Each desktop resolves its own dependency tree.
 
 ### Measure the standalone gesture engine
 
 On Linux, run these commands from the repository root with stable Rust, Python 3.11 or later and access to `/proc`.
 
 ```sh
-cargo build --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --example gesture_engine
-python3 -B .github/gesture_engine.py src-tauri/target/release/examples/gesture_engine
+cargo build --manifest-path crates/gliscor-core/Cargo.toml --release --locked --example gesture_engine
+python3 -B .github/gesture_engine.py crates/gliscor-core/target/release/examples/gesture_engine
 ```
 
-The [observer](../.github/gesture_engine.py) starts one [Rust process](../src-tauri/examples/gesture_engine.rs) and samples it at four checkpoints. The engine waits on a pipe between stages. It never opens a touchpad or window.
+The [observer](../.github/gesture_engine.py) starts one [Rust process](../crates/gliscor-core/examples/gesture_engine.rs) and samples it at four checkpoints. The engine waits on a pipe between stages. It never opens a touchpad or window.
 
 | Checkpoint | Engine state |
 | --- | --- |
@@ -84,8 +88,8 @@ The [workflow](../.github/workflows/engine.yml) reports the numbers for relevant
 | Touchpad drawing and boundaries | [surface.tsx](../frontend/surface.tsx), [controls.tsx](../frontend/controls.tsx) |
 | Calibration or extra zones | [calibration.tsx](../frontend/calibration.tsx), [zones.tsx](../frontend/zones.tsx) |
 | Browser gesture model | [model.ts](../frontend/model.ts) |
-| Input and gesture rules | [input.rs](../src-tauri/src/input.rs), [gesture.rs](../src-tauri/src/gesture.rs) |
-| Shared frame processing and replay | [preview.rs](../src-tauri/src/preview.rs), [replay.rs](../src-tauri/src/replay.rs) |
+| Input and gesture rules | [input.rs](../src-tauri/src/input.rs), [gesture.rs](../crates/gliscor-core/src/gesture.rs) |
+| Shared frame processing and replay | [preview.rs](../crates/gliscor-core/src/preview.rs), [replay.rs](../crates/gliscor-core/src/replay.rs) |
 | Slint window, controls and shared settings | [native.rs](../src-tauri/src/native.rs), [editor.rs](../native/editor.rs), [session.rs](../src-tauri/src/session.rs) |
 | Tauri commands, tray and startup | [desktop.rs](../src-tauri/src/desktop.rs), [config.rs](../src-tauri/src/config.rs) |
 | Device output and readback | [Architecture](architecture.md) |

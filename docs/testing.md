@@ -39,6 +39,7 @@ CI also checks Rust formatting, including the standalone benchmark modules. On a
 After generating the icon and building the frontend, these are the Windows runner’s native checks.
 
 ```powershell
+cargo fmt --manifest-path crates/gliscor-core/Cargo.toml --check
 cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --release --locked --all-targets --features tauri/custom-protocol -- -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
 cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol
@@ -48,12 +49,12 @@ The [reader integration test](../src-tauri/tests/level_reader.rs) launches the e
 
 ## Replay without a touchpad
 
-The Ubuntu checks job runs `cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets`.
+The Ubuntu checks job runs `cargo test --manifest-path crates/gliscor-core/Cargo.toml --locked --all-targets`.
 The [Linux workflow](../.github/workflows/linux.yml) also builds the desktop feature
 and checks the [packaged app in WebKitGTK](linux.md#verification).
 The [macOS workflow](../.github/workflows/macos.yml) checks the app bundle
 and runs [two WKWebView sessions](macos.md#automated-checks) on Apple Silicon.
-The [replay tests](../src-tauri/src/replay/tests.rs) feed the same swipe fixtures
+The [replay tests](../crates/gliscor-core/src/replay/tests.rs) feed the same swipe fixtures
 to both edges and check starts in the center, interrupted contacts and report
 gaps around 250 ms. They also check that saved desktop preferences cannot
 activate Live during replay. The Windows job runs the library tests alongside

@@ -2,7 +2,7 @@ use crate::config::{self, Config};
 use crate::runtime::{self, Runtime, Shared, Snapshot};
 use crate::session::{self, change_mode};
 use crate::{output, snapshots};
-use gliscor::gesture::{zones::Zones, Edge, Settings};
+use gliscor_core::gesture::{zones::Zones, Edge, Settings};
 use std::time::Instant;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},

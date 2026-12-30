@@ -2,6 +2,7 @@
 extend-exclude = [
   "package-lock.json",
   "tools/quality/package-lock.json",
+  "crates/gliscor-core/Cargo.lock",
   "src-tauri/Cargo.lock",
   "native/Cargo.lock",
   "docs/assets/",

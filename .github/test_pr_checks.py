@@ -79,12 +79,12 @@ class PullRequestChecks(unittest.TestCase):
         self.assertNotIn("ipc", select_checks(["frontend/main.tsx"], has_nix=True))
 
     def test_standalone_engine_does_not_schedule_desktop_builds(self):
-        paths = ["src-tauri/examples/gesture_engine.rs", ".github/gesture_engine.py"]
+        paths = ["crates/gliscor-core/examples/gesture_engine.rs", ".github/gesture_engine.py"]
         self.assertEqual(
             select_checks(paths, has_nix=True),
             {"engine", "rustfmt", "rust_scan", "python", "python_scan", "spelling"},
         )
-        for path in ("src-tauri/src/gesture/zones.rs", "src-tauri/src/replay.rs"):
+        for path in ("crates/gliscor-core/src/gesture/zones.rs", "crates/gliscor-core/src/replay.rs"):
             jobs = select_checks([path], has_nix=True)
             self.assertTrue({"engine", "linux", "macos", "windows", "nix_build"} <= jobs)
         for path in ("docs/testing.md", "frontend/main.tsx", "src-tauri/src/input.rs", "default.nix"):
@@ -97,14 +97,21 @@ class PullRequestChecks(unittest.TestCase):
                 checks.add("spelling")
             with self.subTest(name=name):
                 self.assertEqual(select_checks([f"native/{name}"], has_nix=True), checks)
+                desktop = checks | {"linux", "macos", "nix_build"}
+                self.assertEqual(select_checks([f"src-tauri/{name}"], has_nix=True), desktop)
                 self.assertEqual(
-                    select_checks([f"src-tauri/{name}"], has_nix=True),
-                    checks | {"engine", "linux", "macos", "nix_build"},
+                    select_checks([f"crates/gliscor-core/{name}"], has_nix=True), desktop | {"engine"}
                 )
+
+    def test_new_core_modules_get_both_replay_and_desktop_checks(self):
+        jobs = select_checks(["crates/gliscor-core/src/new.rs"], has_nix=True)
+        self.assertEqual(
+            jobs, {"windows", "linux", "macos", "nix_build", "engine", "rustfmt", "rust_scan", "spelling"}
+        )
 
     def test_shared_inputs_rebuild_all_desktop_targets(self):
         for path in (
-            "src-tauri/src/replay.rs",
+            "crates/gliscor-core/src/replay.rs",
             "src-tauri/build.rs",
             "src-tauri/Cargo.lock",
             "src-tauri/tauri.conf.json",
@@ -149,8 +156,8 @@ class PullRequestChecks(unittest.TestCase):
                 self.assertIn("windows", jobs)
                 self.assertFalse({"linux", "nix_build", "macos"} & jobs)
 
-    def test_cargo_audit_covers_both_manifests_and_lockfiles_without_nix(self):
-        for folder in ("src-tauri", "native"):
+    def test_cargo_audit_covers_all_manifests_and_lockfiles_without_nix(self):
+        for folder in ("src-tauri", "native", "crates/gliscor-core"):
             for filename in ("Cargo.toml", "Cargo.lock"):
                 path = f"{folder}/{filename}"
                 with self.subTest(path=path):

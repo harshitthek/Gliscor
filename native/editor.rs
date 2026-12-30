@@ -3,7 +3,7 @@ use crate::gesture::zones::{Binding, Media, Shortcut, Zones};
 use crate::gesture::{Action, Edge, EdgeSettings, Settings};
 use crate::runtime::{Shared, Snapshot};
 use crate::{config, session};
-use gliscor::calibration::Calibration;
+use gliscor_core::calibration::Calibration;
 use std::time::Instant;
 
 pub struct Storage {
