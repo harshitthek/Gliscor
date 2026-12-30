@@ -27,6 +27,7 @@ use slint::winit_030::{
         dpi::{PhysicalPosition, PhysicalSize},
         event::{ElementState, WindowEvent},
         keyboard::{KeyCode, PhysicalKey},
+        window::Window as WinitWindow,
     },
     EventResult, WinitWindowAccessor,
 };
@@ -221,33 +222,33 @@ fn fit_axis(origin: i32, limit: i32, outer: u32, inner: u32) -> (i32, u32) {
     (origin + (space.saturating_sub(client.saturating_add(border)) / 2) as i32, client)
 }
 
-fn place_initial_window(ui: &AppWindow) {
+fn initial_frame(window: &WinitWindow) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
     use windows::Win32::{
         Foundation::POINT,
         Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
     };
 
-    ui.window().with_winit_window(|window| {
-        let Some(monitor) = window.current_monitor() else { return };
-        let pos = monitor.position();
-        let point = POINT { x: pos.x, y: pos.y };
-        let mut info =
-            MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let handle = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
-        if !unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
-            return;
-        }
-        let area = info.rcWork;
-        let outer = window.outer_size();
-        let inner = window.inner_size();
-        let (x, width) = fit_axis(area.left, area.right, outer.width, inner.width);
-        let (y, height) = fit_axis(area.top, area.bottom, outer.height, inner.height);
-        let size = PhysicalSize::new(width, height);
-        if size != inner {
-            let _ = window.request_inner_size(size);
-        }
-        window.set_outer_position(PhysicalPosition::new(x, y));
-    });
+    let pos = window.current_monitor()?.position();
+    let point = POINT { x: pos.x, y: pos.y };
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let handle = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
+    if !unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
+        return None;
+    }
+    let area = info.rcWork;
+    let outer = window.outer_size();
+    let inner = window.inner_size();
+    let (x, width) = fit_axis(area.left, area.right, outer.width, inner.width);
+    let (y, height) = fit_axis(area.top, area.bottom, outer.height, inner.height);
+    Some((PhysicalPosition::new(x, y), PhysicalSize::new(width, height)))
+}
+
+fn place_initial_window(window: &WinitWindow) {
+    let Some((position, size)) = initial_frame(window) else { return };
+    if size != window.inner_size() {
+        let _ = window.request_inner_size(size);
+    }
+    window.set_outer_position(position);
 }
 
 #[test]
@@ -300,9 +301,19 @@ fn bind_controls(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
     });
 }
 
-fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>) {
+fn wire(ui: &AppWindow, context: Rc<RefCell<Editing>>, capture: bool) {
     let weak = ui.as_weak();
-    ui.window().on_winit_window_event(move |_, ev| {
+    let mut first_draw = true;
+    ui.window().on_winit_window_event(move |window, ev| {
+        // show() can return before Winit creates the native frame. Fit it
+        // on the first redraw only, so later moves and resizes stay put.
+        if first_draw && matches!(ev, WindowEvent::RedrawRequested) {
+            first_draw = false;
+            window.with_winit_window(place_initial_window);
+        }
+        if capture {
+            return EventResult::Propagate;
+        }
         let Some(ui) = weak.upgrade() else { return EventResult::Propagate };
         match ev {
             WindowEvent::Focused(focused) => {
@@ -371,10 +382,10 @@ fn run(capture: bool) -> Result<(), Box<dyn std::error::Error>> {
     appearance(&ui);
     refresh(&ui, &context.borrow());
     bind_controls(&ui, context.clone());
+    wire(&ui, context.clone(), capture);
     if capture {
         return verify::capture(ui, context);
     }
-    wire(&ui, context.clone());
     let tray = Tray::new()?;
     let weak = ui.as_weak();
     tray.on_restore(move || {
@@ -398,7 +409,6 @@ fn run(capture: bool) -> Result<(), Box<dyn std::error::Error>> {
         slint::CloseRequestResponse::HideWindow
     });
     ui.show()?;
-    place_initial_window(&ui);
     let mut contact = ContactWake::default();
     let queued = Arc::new(AtomicBool::new(false));
     let weak = ui.as_weak();

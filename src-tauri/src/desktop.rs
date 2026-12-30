@@ -18,23 +18,46 @@ fn show(app: &AppHandle) {
     }
 }
 
+// WebView2 can hold keyboard focus in a child while the top-level window
+// reports false. Require this exact foreground window, even within our process.
+fn preview_has_focus(handle: Option<usize>, foreground: Option<output::commands::Destination>) -> bool {
+    foreground.is_some_and(|target| {
+        target.window != 0 && Some(target.window) == handle && target.process == std::process::id()
+    })
+}
+
 fn preview_request(
     window: tauri::Window,
     state: State<'_, Shared>,
     file: State<'_, Config>,
     update: impl FnOnce(&mut Runtime, u64, bool) -> Result<(), &'static str>,
 ) -> Result<Snapshot, String> {
-    let focused = window.is_focused().unwrap_or(false);
+    let handle = window.hwnd().ok().map(|hwnd| hwnd.0 as usize);
     // Never queue a start behind a slow settings write. Check the webview's
     // absolute deadline and epoch while holding the lock that commits the change.
     let _write = file.lock.try_lock().map_err(|_| "Settings are busy. Try again.")?;
     let mut guard = state.lock().unwrap();
+    let focused = preview_has_focus(handle, output::commands::foreground());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "Could not read the system clock.")?
         .as_millis() as u64;
     update(&mut guard, now, focused)?;
     Ok(guard.snapshot(Instant::now()))
+}
+
+#[test]
+fn preview_requires_the_same_foreground_window_and_process() {
+    use output::commands::Destination;
+
+    let active = Destination { window: 42, process: std::process::id(), generation: 1 };
+    assert!(preview_has_focus(Some(42), Some(active)));
+    assert!(!preview_has_focus(Some(43), Some(active)));
+    assert!(!preview_has_focus(None, Some(active)));
+    assert!(!preview_has_focus(Some(42), None));
+    assert!(!preview_has_focus(None, None));
+    assert!(!preview_has_focus(Some(0), Some(Destination { window: 0, ..active })));
+    assert!(!preview_has_focus(Some(42), Some(Destination { process: 0, ..active })));
 }
 
 #[tauri::command]

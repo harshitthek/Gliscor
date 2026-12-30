@@ -2,6 +2,7 @@
 use crate::editor::Editing;
 use crate::gesture::{Frame, Touch};
 use crate::{refresh, AppWindow, Desk};
+use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
 use std::{
     cell::RefCell,
@@ -432,6 +433,9 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         "contrast",
     ];
     std::fs::create_dir_all("captures")?;
+    // Start away from the target position. A coincidentally centered Windows
+    // cascade must not hide a missing first-draw placement.
+    ui.window().set_position(slint::PhysicalPosition::new(0, 0));
     ui.show()?;
     ui.global::<Desk>().set_still(true);
     let weak = ui.as_weak();
@@ -440,6 +444,16 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
     let mut checking = false;
     timer.start(TimerMode::Repeated, Duration::from_millis(220), move || {
         let ui = weak.upgrade().unwrap();
+        if index == 0 && !checking {
+            // Check the actual frame before the fixture overrides its size.
+            ui.window()
+                .with_winit_window(|window| {
+                    let (position, size) = crate::initial_frame(window).expect("startup monitor work area");
+                    assert_eq!(window.outer_position().unwrap(), position, "initial window position");
+                    assert_eq!(window.inner_size(), size, "initial window size");
+                })
+                .expect("native window before capture");
+        }
         if index >= pages.len() * 2 {
             let frame = index - pages.len() * 2;
             const PICKER: usize = 5;
