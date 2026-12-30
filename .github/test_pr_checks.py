@@ -66,6 +66,7 @@ class PullRequestChecks(unittest.TestCase):
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
             "slint-windows": {"windows"},
+            "distribution": {"windows", "python", "python_scan"},
             "linux": {"linux", "nix_build"},
             "macos": {"macos"},
             "dependencies": {"npm_audit", "cargo_audit"},

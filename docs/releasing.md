@@ -25,6 +25,8 @@ Use a clean Windows profile to verify first launch in Preview, then a backed-up 
 
 ## Publish deliberately
 
+Use the [Windows signing workflow](windows-signing.md#release-workflow) to prepare both ZIPs, their signature bundles and checksums. Verify all five files before publishing the draft.
+
 Prepare release notes with the tag, exact commit, build link, changes, upgrade path, known issues and signing status. Give the archive a versioned filename. Calculate the SHA-256 of the final ZIP separately from the executable hash in the archive. Get maintainer approval for the exact tag, files and notes before publishing.
 
 After publication, verify the download from the release page and check its hash. Update the stable download link and version references. Do not use a temporary Actions artifact URL as a permanent release link.

@@ -34,6 +34,10 @@ PACKAGING = {
     "docs/portable.md",
     ".github/check_versions.py",
     ".github/check_portable.py",
+    ".github/distribution.py",
+    ".github/test_distribution.py",
+    ".github/store_test.py",
+    ".github/StoreTest.xml",
     ".github/test_portable.py",
     ".github/package_windows.ps1",
 }
@@ -51,6 +55,7 @@ def checks_for(path: str) -> set[str]:
             "labels.yml": {"python"},
             "windows.yml": {"windows", "ipc"},
             "slint-windows.yml": {"windows"},
+            "distribution.yml": {"windows", "python", "python_scan"},
             "linux.yml": LINUX,
             "macos.yml": {"macos"},
             "dependencies.yml": {"npm_audit", "cargo_audit"},
