@@ -18,8 +18,10 @@
 <p align="center">
   <a href="https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip"><img src="https://img.shields.io/badge/Download_Slint-v0.2_ZIP-b44814?style=for-the-badge" alt="Download Slint v0.2 portable ZIP for Windows x64"></a>
   <a href="https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip"><img src="https://img.shields.io/badge/Download_Tauri-v0.2_ZIP-51534d?style=for-the-badge" alt="Download Tauri v0.2 portable ZIP for Windows x64"></a>
-  <br>
-  <sub>Windows 11 x64 · Microsoft Store certification pending</sub>
+</p>
+
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9PPQ7Z35G717"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="161" height="44" align="middle" alt="Gliscor on the Microsoft Store"></a> &nbsp; <strong>Soon</strong>
 </p>
 
 <p align="center">
