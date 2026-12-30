@@ -16,7 +16,15 @@
 </p>
 
 <p align="center">
-  <a href="docs/installation.md"><strong>Get Gliscor</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip"><img src="https://img.shields.io/badge/Download_Slint-v0.2_ZIP-b44814?style=for-the-badge" alt="Download Slint v0.2 portable ZIP for Windows x64"></a>
+  <a href="https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip"><img src="https://img.shields.io/badge/Download_Tauri-v0.2_ZIP-51534d?style=for-the-badge" alt="Download Tauri v0.2 portable ZIP for Windows x64"></a>
+  <br>
+  <sub>Windows 11 x64 · Microsoft Store certification pending</sub>
+</p>
+
+<p align="center">
+  <a href="#get-the-windows-app"><strong>Compare builds</strong></a> &nbsp;·&nbsp;
+  <a href="docs/installation.md">Installation</a> &nbsp;·&nbsp;
   <a href="docs/README.md">User guide</a> &nbsp;·&nbsp;
   <a href="docs/troubleshooting.md">Troubleshooting</a> &nbsp;·&nbsp;
   <a href="docs/roadmap.md">Roadmap</a>
@@ -35,16 +43,16 @@ Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Pre
 
 ## Get the Windows app
 
-Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad. Brightness requires a compatible built-in display. All Windows builds are unsigned.
+Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad. Brightness requires a compatible built-in display.
 
-Open [GitHub Releases](https://github.com/harshitthek/Gliscor/releases) and choose a Windows ZIP.
+Choose one portable ZIP from [GitHub Releases](https://github.com/harshitthek/Gliscor/releases). Both builds run without installation.
 
-| Build | When to use it |
+| Portable download | When to use it |
 | --- | --- |
-| **Slint** | Start here. The native Windows interface runs without WebView2. |
-| **Tauri** | Choose the previous interface if you prefer it or need to work around a Slint issue. Requires Microsoft Edge WebView2. |
+| [Slint v0.2 ZIP](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip) | The native Windows interface runs without WebView2. |
+| [Tauri v0.2 ZIP](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip) | The previous interface requires Microsoft Edge WebView2. |
 
-Extract the ZIP and open `Gliscor.exe`. If you download both builds, keep them in separate folders. They share your settings. Switch to Preview and quit from the tray before opening the other build.
+Windows may show an unknown publisher for the unsigned portable executables. [Verify the ZIP’s Sigstore signature](docs/windows-signing.md), extract the whole archive and open `Gliscor.exe`. Keep the portable builds in separate folders. They share your settings. Switch to Preview and quit from the tray before opening another build.
 
 [Verify the download, get a development build or upgrade from Glider](docs/installation.md). The steps below apply to Gliscor v0.2.
 

@@ -29,4 +29,10 @@ Use the [Windows signing workflow](windows-signing.md#release-workflow) to prepa
 
 Prepare release notes with the tag, exact commit, build link, changes, upgrade path, known issues and signing status. Give the archive a versioned filename. Calculate the SHA-256 of the final ZIP separately from the executable hash in the archive. Get maintainer approval for the exact tag, files and notes before publishing.
 
-After publication, verify the download from the release page and check its hash. Update the stable download link and version references. Do not use a temporary Actions artifact URL as a permanent release link.
+Link both portable ZIPs by tag and keep their verification steps with the downloads. Once the public Microsoft Store listing offers Gliscor for installation, replace the pending notice in the README and release notes with the badge below. Update the installation guide and keep both portable options available.
+
+```markdown
+[![Download Gliscor from the Microsoft Store](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9PPQ7Z35G717)
+```
+
+After publication, verify both downloads from the release page and check their hashes. Update the README’s portable links and version references. Do not use a temporary Actions artifact URL as a permanent release link.
