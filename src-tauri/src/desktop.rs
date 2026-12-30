@@ -1,8 +1,7 @@
 use crate::config::{self, Config};
 use crate::runtime::{self, Runtime, Shared, Snapshot};
+use crate::session::{self, change_mode};
 use crate::{output, snapshots};
-#[cfg(test)]
-use gliscor::gesture;
 use gliscor::gesture::{zones::Zones, Edge, Settings};
 use std::time::Instant;
 use tauri::{
@@ -19,23 +18,46 @@ fn show(app: &AppHandle) {
     }
 }
 
+// WebView2 can hold keyboard focus in a child while the top-level window
+// reports false. Require this exact foreground window, even within our process.
+fn preview_has_focus(handle: Option<usize>, foreground: Option<output::commands::Destination>) -> bool {
+    foreground.is_some_and(|target| {
+        target.window != 0 && Some(target.window) == handle && target.process == std::process::id()
+    })
+}
+
 fn preview_request(
     window: tauri::Window,
     state: State<'_, Shared>,
     file: State<'_, Config>,
     update: impl FnOnce(&mut Runtime, u64, bool) -> Result<(), &'static str>,
 ) -> Result<Snapshot, String> {
-    let focused = window.is_focused().unwrap_or(false);
+    let handle = window.hwnd().ok().map(|hwnd| hwnd.0 as usize);
     // Never queue a start behind a slow settings write. Check the webview's
     // absolute deadline and epoch while holding the lock that commits the change.
     let _write = file.lock.try_lock().map_err(|_| "Settings are busy. Try again.")?;
     let mut guard = state.lock().unwrap();
+    let focused = preview_has_focus(handle, output::commands::foreground());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "Could not read the system clock.")?
         .as_millis() as u64;
     update(&mut guard, now, focused)?;
     Ok(guard.snapshot(Instant::now()))
+}
+
+#[test]
+fn preview_requires_the_same_foreground_window_and_process() {
+    use output::commands::Destination;
+
+    let active = Destination { window: 42, process: std::process::id(), generation: 1 };
+    assert!(preview_has_focus(Some(42), Some(active)));
+    assert!(!preview_has_focus(Some(43), Some(active)));
+    assert!(!preview_has_focus(None, Some(active)));
+    assert!(!preview_has_focus(Some(42), None));
+    assert!(!preview_has_focus(None, None));
+    assert!(!preview_has_focus(Some(0), Some(Destination { window: 0, ..active })));
+    assert!(!preview_has_focus(Some(42), Some(Destination { process: 0, ..active })));
 }
 
 #[tauri::command]
@@ -73,11 +95,6 @@ fn preview_settings(settings: Option<Settings>, state: State<'_, Shared>) -> Res
     Ok(guard.snapshot(Instant::now()))
 }
 
-fn startup(manager: &auto_launch::AutoLaunch, enable: bool) -> Result<(), String> {
-    let result = if enable { manager.enable() } else { manager.disable() };
-    result.map_err(|e| format!("Could not update sign-in startup: {e}"))
-}
-
 #[tauri::command]
 fn save_settings(
     settings: Settings,
@@ -86,149 +103,13 @@ fn save_settings(
     state: State<'_, Shared>,
     file: State<'_, Config>,
 ) -> Result<Snapshot, String> {
-    let mut sign_in = file.lock.lock().unwrap();
-    let previous = state.lock().unwrap().view.clone();
-    if previous.in_guide() {
-        return Err("Close the guide before saving.".into());
-    }
-    if previous.recovery && !recover {
-        return Err("Confirm settings recovery first.".into());
-    }
-    if !settings.valid() {
-        return Err("Gesture settings are out of range.".into());
-    }
-    if !previous.can_save_zones(settings.zones) {
-        return Err("Preview the new zones before applying them.".into());
-    }
-    if let Err(error) = sign_in.save(
-        settings.startup,
-        |enabled| startup(&program, enabled),
-        || program.is_enabled().ok(),
-        || file.save(settings, previous.live, recover && previous.recovery),
-    ) {
-        let mut guard = state.lock().unwrap();
-        if let Some(enabled) = sign_in.enabled {
-            guard.view.settings.startup = enabled;
-        } else {
-            guard.view.error = Some("Sign-in startup is unknown. Apply settings to retry.");
-        }
-        return Err(error);
-    }
-    let mut guard = state.lock().unwrap();
-    guard.configure(settings, previous.live);
-    guard.view.recovery = false;
-    Ok(guard.snapshot(Instant::now()))
+    session::save_settings(settings, recover, &program, &state, &file)
 }
 
 #[tauri::command]
 fn set_live(live: bool, state: State<'_, Shared>, file: State<'_, Config>) -> Result<Snapshot, String> {
     let _write = file.lock.lock().unwrap();
     change_mode(&state, live, |settings, mode| file.save(settings, mode, false))
-}
-
-fn change_mode(
-    state: &Shared,
-    live: bool,
-    save: impl FnOnce(Settings, bool) -> Result<(), String>,
-) -> Result<Snapshot, String> {
-    const SAVE_ERROR: &str = "Could not save the startup mode.";
-    let settings = {
-        let mut guard = state.lock().unwrap();
-        let in_guide = guard.view.in_guide();
-        if live && in_guide {
-            return Err("Close the guide before switching to Live.".into());
-        }
-        if live && guard.view.recovery {
-            return Err("Recover your settings before enabling Live.".into());
-        }
-        if live && guard.view.preview.is_some() {
-            return Err("Apply or discard your changes before switching to Live.".into());
-        }
-        let settings = guard.view.settings;
-        // Both guides are already paused. Keep their state and retry the
-        // remembered-mode write even if an earlier pause failed to persist.
-        if !live && !in_guide {
-            guard.configure(settings, false);
-        }
-        settings
-    };
-    if settings.remember_live {
-        if let Err(e) = save(settings, live) {
-            state.lock().unwrap().view.error = Some(SAVE_ERROR);
-            return Err(format!("Could not save the startup mode: {e}"));
-        }
-    }
-    let mut guard = state.lock().unwrap();
-    if guard.view.error == Some(SAVE_ERROR) {
-        guard.view.error = None;
-    }
-    if live {
-        guard.configure(settings, true);
-    }
-    Ok(guard.snapshot(Instant::now()))
-}
-
-#[test]
-fn live_receipt_and_tray_pause_are_ordered_even_when_the_mode_switches_back() {
-    let state = Shared::default();
-    let initial = state.lock().unwrap().view.preview_epoch;
-    let live = change_mode(&state, true, |_, _| Ok(())).unwrap();
-    let paused = change_mode(&state, false, |_, _| Ok(())).unwrap();
-    assert!(live.live && !paused.live);
-    assert!(initial < live.preview_epoch && live.preview_epoch < paused.preview_epoch);
-}
-
-#[test]
-fn zone_preview_blocks_live_and_survives_tray_pause_retries() {
-    let state = Shared::default();
-    let settings = Settings { remember_live: true, ..Settings::default() };
-    {
-        let mut guard = state.lock().unwrap();
-        guard.configure(settings, false);
-        let epoch = guard.view.preview_epoch;
-        let options =
-            Zones { top: gesture::zones::Binding::Level(gesture::Action::Volume), ..Zones::default() };
-        guard.request_zones(Some(options), epoch, 1000, 0, true).unwrap();
-    }
-    assert!(change_mode(&state, true, |_, _| panic!("must stay in Preview")).is_err());
-    assert!(change_mode(&state, false, |_, _| Err("read only".into())).is_err());
-    let mut written = None;
-    let view = change_mode(&state, false, |saved, live| {
-        written = Some((saved, live));
-        Ok(())
-    })
-    .unwrap();
-    assert_eq!(written, Some((settings, false)));
-    assert!(!view.live && view.error.is_none());
-    assert_eq!(view.zones.unwrap().options.top, gesture::zones::Binding::Level(gesture::Action::Volume));
-}
-
-#[test]
-fn tray_pause_retries_the_saved_mode_without_discarding_calibration() {
-    let state = Shared::default();
-    let saved = Settings { remember_live: true, ..Settings::default() };
-    state.lock().unwrap().configure(saved, true);
-    assert!(change_mode(&state, false, |_, _| Err("read only".into())).is_err());
-    let draft = Settings { typing_ms: 500, ..saved };
-    {
-        let mut guard = state.lock().unwrap();
-        assert!(!guard.view.live);
-        guard.preview_settings(Some(draft)).unwrap();
-        let epoch = guard.view.preview_epoch;
-        guard.request_calibration(Some(Edge::Left), epoch, 1000, 0, true).unwrap();
-    }
-    assert!(change_mode(&state, true, |_, _| panic!("must stay in Preview")).is_err());
-    assert!(change_mode(&state, false, |_, _| Err("still read only".into())).is_err());
-    let mut written = None;
-    let view = change_mode(&state, false, |settings, live| {
-        written = Some((settings, live));
-        Ok(())
-    })
-    .unwrap();
-    assert_eq!(written, Some((saved, false)));
-    assert!(!view.live && view.error.is_none());
-    assert_eq!(view.preview, Some(draft));
-    assert_eq!(view.calibration.unwrap().side, Edge::Left);
 }
 
 pub(super) fn run() {
@@ -296,7 +177,7 @@ pub(super) fn run() {
                     _ => {}
                 })
                 .build(app)?;
-            runtime::start(state);
+            runtime::start(state, |_, _, _| {});
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

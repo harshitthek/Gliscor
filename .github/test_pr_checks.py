@@ -39,11 +39,31 @@ class PullRequestChecks(unittest.TestCase):
             self.assertEqual("windows" in jobs, not path.startswith("tools/"))
             self.assertNotIn("spelling", jobs)
 
+    def test_slint_builds_both_windows_packages_without_other_desktops(self):
+        checks = {"windows", "spelling"}
+        for path in ("native/ui/app.slint", ".github/package_windows.ps1"):
+            self.assertEqual(select_checks([path], has_nix=True), checks)
+        for path in (
+            "native/editor.rs",
+            "native/tests/level_reader.rs",
+            "src-tauri/src/native.rs",
+            "src-tauri/src/session.rs",
+            "src-tauri/src/session/tests.rs",
+            "src-tauri/tests/common/reader.rs",
+            "src-tauri/tests/level_reader.rs",
+        ):
+            self.assertEqual(select_checks([path], has_nix=True), checks | {"rustfmt", "rust_scan"})
+        self.assertEqual(
+            select_checks(["native/check_captures.py"], has_nix=True), checks | {"python", "python_scan"}
+        )
+
     def test_workflows_validate_the_jobs_they_define(self):
         for name, jobs in {
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
             "engine": {"engine"},
+            "slint-windows": {"windows"},
+            "distribution": {"windows", "python", "python_scan"},
             "linux": {"linux", "nix_build"},
             "macos": {"macos"},
             "dependencies": {"npm_audit", "cargo_audit"},
@@ -64,11 +84,23 @@ class PullRequestChecks(unittest.TestCase):
             select_checks(paths, has_nix=True),
             {"engine", "rustfmt", "rust_scan", "python", "python_scan", "spelling"},
         )
-        for path in ("src-tauri/src/gesture/zones.rs", "src-tauri/src/replay.rs", "src-tauri/Cargo.toml"):
+        for path in ("src-tauri/src/gesture/zones.rs", "src-tauri/src/replay.rs"):
             jobs = select_checks([path], has_nix=True)
             self.assertTrue({"engine", "linux", "macos", "windows", "nix_build"} <= jobs)
         for path in ("docs/testing.md", "frontend/main.tsx", "src-tauri/src/input.rs", "default.nix"):
             self.assertNotIn("engine", select_checks([path], has_nix=True))
+
+    def test_cargo_changes_select_engine_for_shared_crate_only(self):
+        for name in ("Cargo.toml", "Cargo.lock"):
+            checks = {"windows", "rustfmt", "rust_scan", "cargo_audit"}
+            if name == "Cargo.toml":
+                checks.add("spelling")
+            with self.subTest(name=name):
+                self.assertEqual(select_checks([f"native/{name}"], has_nix=True), checks)
+                self.assertEqual(
+                    select_checks([f"src-tauri/{name}"], has_nix=True),
+                    checks | {"engine", "linux", "macos", "nix_build"},
+                )
 
     def test_shared_inputs_rebuild_all_desktop_targets(self):
         for path in (

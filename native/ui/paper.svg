@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="158" viewBox="0 0 230 158" preserveAspectRatio="none">
+  <!-- CSS radial-gradient(ellipse at 48% -20%, ...) in object space. -->
+  <defs>
+    <radialGradient id="paper" cx=".48" cy="-.2" r="1"
+      gradientTransform="translate(.48 -.2) scale(.73539 1.69706) translate(-.48 .2)">
+      <stop stop-color="#f4f4f0"/>
+      <stop offset=".6" stop-color="#e6e6e1"/>
+      <stop offset="1" stop-color="#dcdcd6"/>
+    </radialGradient>
+  </defs>
+  <rect width="230" height="158" fill="url(#paper)"/>
+</svg>

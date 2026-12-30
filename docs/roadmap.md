@@ -7,7 +7,8 @@ The version in the development manifests identifies a build. It does not tell yo
 | Stage | Scope |
 | --- | --- |
 | [Glider v0.1](https://github.com/harshitthek/Gliscor/releases/tag/v0.1) | Two edges, shared tuning, volume, brightness and Preview |
-| Gliscor on `main`, phases 1–3 | Consistent steps, interrupted gesture recovery, tray controls and Windows preferences |
+| Gliscor v0.2 for Windows | Slint desktop, Tauri fallback and the controls from phases 1–7 |
+| Phases 1–3 | Consistent steps, interrupted gesture recovery, tray controls and Windows preferences |
 | Phases [4](https://github.com/harshitthek/Gliscor/pull/5) and [5](https://github.com/harshitthek/Gliscor/pull/6) | Independent edges, linking and guided calibration |
 | [Phase 6](https://github.com/harshitthek/Gliscor/pull/7) | Top and bottom strips, split sides and corners in Preview |
 | [Phase 7](https://github.com/harshitthek/Gliscor/pull/8) | Saved zones, [media controls and keyboard shortcuts](gestures.md#media-and-shortcuts) |
@@ -17,7 +18,7 @@ The version in the development manifests identifies a build. It does not tell yo
 - **Test coverage.** Replay more device reports and interruptions, add accessibility and visual checks, and measure how long the Windows checks take.
 - **Cursor control.** Verify [per-edge hold settings](configuration.md#pointer-hold) on physical touchpads. Check that another mouse stays usable and the cursor releases after an interruption.
 - **Windows installation.** Add a per-user installer while keeping the portable ZIP. Preserve preferences and update the startup path on upgrades.
-- **macOS and Linux.** Share gesture recognition and build a Preview on each platform. Validate input permissions and device support before offering Live controls.
+- **macOS and Linux.** Test [Linux Preview](linux.md) with physical touchpads and [macOS Preview](macos.md) with simulated swipes. Validate input permissions and device support before offering Live controls.
 
 ## Later work
 

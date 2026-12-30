@@ -14,7 +14,7 @@ class PortablePackage(unittest.TestCase):
         self.folder = self.root / "portable"
         self.folder.mkdir()
         for source, name in [
-            ("src-tauri/target/release/gliscor.exe", "Gliscor.exe"),
+            ("native/target/release/gliscor-slint.exe", "Gliscor.exe"),
             ("docs/portable.md", "README.md"),
             ("LICENSE", "LICENSE"),
             ("THIRD-PARTY-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"),
@@ -28,6 +28,19 @@ class PortablePackage(unittest.TestCase):
 
     def test_accepts_the_windows_checksum_format(self):
         self.assertEqual(verify(self.root), self.digest)
+
+    def test_desktops_cannot_be_swapped_even_with_matching_checksums(self):
+        tauri = self.root / "src-tauri/target/release/gliscor.exe"
+        tauri.parent.mkdir(parents=True)
+        tauri.write_bytes(b"tauri fallback")
+        with self.assertRaisesRegex(ValueError, "Gliscor.exe differs"):
+            verify(self.root, "tauri")
+        digest = hashlib.sha256(tauri.read_bytes()).hexdigest()
+        (self.folder / "Gliscor.exe").write_bytes(tauri.read_bytes())
+        (self.folder / "SHA256.txt").write_text(digest)
+        self.assertEqual(verify(self.root, "tauri"), digest)
+        with self.assertRaisesRegex(ValueError, "Gliscor.exe differs"):
+            verify(self.root)
 
     def test_rejects_missing_notices_and_unexpected_files(self):
         (self.folder / "settings.json").write_text("{}")

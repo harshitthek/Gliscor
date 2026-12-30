@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
-These changes describe the development branch. The published Windows ZIP is still Glider v0.1.
+Linux and macOS remain in Preview. Live controls are available on Windows.
+
+## [v0.2] — Windows
+
+Choose Slint for the default interface or Tauri for the previous one. Extract the ZIPs into separate folders. Both use `Gliscor.exe` and share saved settings. [Back up your settings before upgrading from Glider](docs/installation.md#upgrade-from-glider).
 
 ### Added
 
@@ -16,6 +20,7 @@ These changes describe the development branch. The published Windows ZIP is stil
 
 ### Changed
 
+- Made Slint the default Windows download. Kept Tauri available in a separate ZIP with the same settings and executable name.
 - Renamed Glider to Gliscor and kept the existing settings directory. The executable is now `Gliscor.exe`.
 - Made swipes of the same distance produce consistent steps across different touchpad report rates.
 - Changed Live to read levels on entry and after device changes. A late read can no longer replace a more recent swipe.
@@ -27,10 +32,13 @@ These changes describe the development branch. The published Windows ZIP is stil
 - Fixed false brightness failures on panels whose Windows brightness method returns no output.
 - Cancelled interrupted gestures on missing input, sleep, session lock and device changes.
 - Fixed startup registration checks after moving or renaming the executable.
+- Fixed Play / pause for Windows players that expose separate Play and Pause controls.
+- Fixed a misleading corner-tap hint when the enabled strips do not overlap.
 
 ## [v0.1] — 2026-12-15
 
 First portable Windows release under the name **Glider**. It introduced one-finger volume and brightness swipes, Preview and Live modes, and shared width, speed and direction settings.
 
-[Unreleased]: https://github.com/harshitthek/Gliscor/compare/v0.1...main
+[Unreleased]: https://github.com/harshitthek/Gliscor/compare/v0.2...main
+[v0.2]: https://github.com/harshitthek/Gliscor/releases/tag/v0.2
 [v0.1]: https://github.com/harshitthek/Gliscor/releases/tag/v0.1

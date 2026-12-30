@@ -16,7 +16,17 @@
 </p>
 
 <p align="center">
-  <a href="docs/installation.md"><strong>Get Gliscor</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip"><img src="https://img.shields.io/badge/Download_Slint-v0.2_ZIP-b44814?style=for-the-badge" alt="Download Slint v0.2 portable ZIP for Windows x64"></a>
+  <a href="https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip"><img src="https://img.shields.io/badge/Download_Tauri-v0.2_ZIP-51534d?style=for-the-badge" alt="Download Tauri v0.2 portable ZIP for Windows x64"></a>
+</p>
+
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9PPQ7Z35G717"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="161" height="44" align="middle" alt="Gliscor on the Microsoft Store"></a> &nbsp; <strong>Soon</strong>
+</p>
+
+<p align="center">
+  <a href="#get-the-windows-app"><strong>Compare builds</strong></a> &nbsp;·&nbsp;
+  <a href="docs/installation.md">Installation</a> &nbsp;·&nbsp;
   <a href="docs/README.md">User guide</a> &nbsp;·&nbsp;
   <a href="docs/troubleshooting.md">Troubleshooting</a> &nbsp;·&nbsp;
   <a href="docs/roadmap.md">Roadmap</a>
@@ -28,19 +38,25 @@
     <img src="docs/assets/demos/hero.gif" width="820" alt="In Preview, sliding up the left edge raises volume from 50% to 82%. Sliding down the right edge lowers brightness from 50% to 18%. Both return to 50%.">
   </picture>
   <br>
-  <sub>Gliscor on main · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
+  <sub>Tauri interface · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
 </p>
 
 Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Preview](docs/macos.md) on Apple Silicon. Linux also lets you preview swipes from a selected touchpad with read access. Live controls require Windows.
 
 ## Get the Windows app
 
-Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad and WebView2. Brightness requires a compatible built-in display. Both downloads are unsigned.
+Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad. Brightness requires a compatible built-in display.
 
-- **Gliscor development build** (shown above). Sign in to GitHub, open a successful [Windows build on main](https://github.com/harshitthek/Gliscor/actions/workflows/windows.yml?query=branch%3Amain) from a push and download **Gliscor-Windows-x64** under **Artifacts**. Extract the ZIP and open `Gliscor.exe`.
-- **Published release**. Download the ZIP from [Glider v0.1](https://github.com/harshitthek/Gliscor/releases/tag/v0.1), extract it and open `Glider.exe`. This release uses the original name and shared edge settings.
+Choose one portable ZIP from [GitHub Releases](https://github.com/harshitthek/Gliscor/releases). Both builds run without installation.
 
-[Verify a download or upgrade from Glider](docs/installation.md). The steps below use the development build.
+| Portable download | When to use it |
+| --- | --- |
+| [Slint v0.2 ZIP](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip) | The native Windows interface runs without WebView2. |
+| [Tauri v0.2 ZIP](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip) | The previous interface requires Microsoft Edge WebView2. |
+
+Windows may show an unknown publisher for the unsigned portable executables. [Verify the ZIP’s Sigstore signature](docs/windows-signing.md), extract the whole archive and open `Gliscor.exe`. Keep the portable builds in separate folders. They share your settings. Switch to Preview and quit from the tray before opening another build.
+
+[Verify the download, get a development build or upgrade from Glider](docs/installation.md). The steps below apply to Gliscor v0.2.
 
 ## Try it in a minute
 
@@ -66,7 +82,7 @@ Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad and WebView
 
 ## How it works
 
-Rust reads touchpad contacts and decides which strip owns each swipe. The React interface runs in Tauri. Preview simulates levels and displays commands. In Live, Windows applies the saved actions. [Architecture](docs/architecture.md) · [Privacy and permissions](docs/privacy.md)
+Rust reads touchpad contacts and decides which strip owns each swipe. Slint displays the Windows controls. The Tauri fallback and Glider v0.1 require WebView2. Preview simulates levels and displays commands. In Live, Windows applies the saved actions. [Architecture](docs/architecture.md) · [Privacy and permissions](docs/privacy.md)
 
 ## Contribute
 

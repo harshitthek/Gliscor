@@ -15,6 +15,8 @@ on:
       - tools/quality/package-lock.json
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
+      - native/Cargo.toml
+      - native/Cargo.lock
       - .github/workflows/dependencies.yml
       - .github/audit_cargo.py
       - .github/test_audit_cargo.py
@@ -76,3 +78,6 @@ jobs:
       - name: Check locked crates against RustSec
         working-directory: src-tauri
         run: python3 -B ../.github/audit_cargo.py
+      - name: Check locked Slint crates against RustSec
+        working-directory: native
+        run: cargo audit

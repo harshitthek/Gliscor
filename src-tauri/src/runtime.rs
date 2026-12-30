@@ -530,7 +530,7 @@ impl Runtime {
     }
 }
 
-pub fn start(shared: Shared) {
+pub fn start(shared: Shared, changed: impl FnMut(usize, Option<i32>, Option<i32>) + Send + 'static) {
     levels::start(&shared);
     commands::start(&shared);
     // The queue holds one target per swipe. A single outstanding wake-up is enough.
@@ -556,7 +556,7 @@ pub fn start(shared: Shared) {
         }
     });
     std::thread::spawn(move || {
-        let _ = crate::input::listen(shared.clone(), wake);
+        let _ = crate::input::listen(shared.clone(), wake, changed);
         shared.lock().unwrap().receive(Err("Touchpad input unavailable"), Instant::now());
     });
 }

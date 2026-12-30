@@ -15,6 +15,8 @@ mod output;
 #[cfg(all(windows, feature = "desktop"))]
 mod runtime;
 #[cfg(all(windows, feature = "desktop"))]
+mod session;
+#[cfg(all(windows, feature = "desktop"))]
 mod snapshots;
 
 #[cfg(all(windows, feature = "desktop"))]
