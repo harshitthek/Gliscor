@@ -289,7 +289,12 @@ export function Surface({
             {view.layout && <LayoutFeedback layout={view.layout} />}
           </>
         )}
-        {origin && <div className="scan" style={{ left: percent(origin.x), top: percent(origin.y) }} />}
+        {origin && (
+          <div
+            className="scan"
+            style={{ '--x': percent(origin.x), '--y': percent(origin.y) } as CSSProperties}
+          />
+        )}
         {touches.length > 0 && (
           <div className="coords">
             {view.hold_ready

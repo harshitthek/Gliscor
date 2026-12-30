@@ -149,11 +149,13 @@ class PullRequestChecks(unittest.TestCase):
                 self.assertIn("windows", jobs)
                 self.assertFalse({"linux", "nix_build", "macos"} & jobs)
 
-    def test_audit_checks_run_when_the_advisory_policy_or_its_tests_change(self):
-        for path in (".github/audit_cargo.py", ".github/test_audit_cargo.py"):
-            self.assertEqual(
-                select_checks([path], has_nix=True), {"cargo_audit", "python", "python_scan", "spelling"}
-            )
+    def test_cargo_audit_covers_both_manifests_and_lockfiles_without_nix(self):
+        for folder in ("src-tauri", "native"):
+            for filename in ("Cargo.toml", "Cargo.lock"):
+                path = f"{folder}/{filename}"
+                with self.subTest(path=path):
+                    jobs = select_checks([path], has_nix=False)
+                    self.assertEqual(jobs & {"cargo_audit", "npm_audit", "nix_build"}, {"cargo_audit"})
 
     def test_router_changes_and_unknown_files_default_to_full_coverage(self):
         for path in (".github/pr_checks.py", ".github/workflows/pr.yml", "unknown/build.conf"):

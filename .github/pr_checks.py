@@ -87,8 +87,6 @@ def checks_for(path: str) -> set[str]:
         return {"engine", "rustfmt", "rust_scan"}
     if path in {".github/gesture_engine.py", ".github/test_gesture_engine.py"}:
         return {"engine", "python", "python_scan"}
-    if path in {".github/audit_cargo.py", ".github/test_audit_cargo.py"}:
-        return {"cargo_audit", "python", "python_scan"}
     if path in {".github/linux_preview.py", ".github/test_linux_preview.py"}:
         return LINUX | {"python", "python_scan"}
     if path == "rustfmt.toml":

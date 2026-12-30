@@ -217,6 +217,51 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(self.page.evaluate("calls.at(-1)"), ["stop_touchpad", {"token": 17}])
         self.assertTrue(self.page.evaluate("calls.slice(1).every(([,args]) => args.token === 17)"))
 
+    def test_linux_crosshair_tracks_the_contact_without_expanding_the_pad(self):
+        self.open_touchpad_picker()
+        self.button("Desk pad").click()
+        for width, height, x, y in [(640, 490, 0.04, 0.30), (920, 630, 0.94, 0.70)]:
+            self.page.set_viewport_size({"width": width, "height": height})
+            self.page.evaluate("([x,y]) => point = {...point, touches: [{id: 0, x, y}]}", [x, y])
+            expect(self.page.locator(".coords")).to_contain_text(f"X {x * 100:.1f}% Y {y * 100:.1f}%")
+            geometry = self.page.locator(".pad").evaluate("""pad => {
+                const scan = pad.querySelector('.scan');
+                const h = getComputedStyle(scan, '::before'), v = getComputedStyle(scan, '::after');
+                const {width, height} = pad.getBoundingClientRect();
+                return [pad.scrollWidth - pad.clientWidth, pad.scrollHeight - pad.clientHeight,
+                    parseFloat(h.width) / width, parseFloat(v.height) / height,
+                    parseFloat(v.left) / width, parseFloat(h.top) / height];
+            }""")
+            self.assertEqual(geometry[:2], [0, 0])
+            for actual, expected in zip(geometry[2:], [1, 1, x, y], strict=True):
+                self.assertAlmostEqual(actual, expected, places=3)
+
+    def count_form_reads(self):
+        self.page.evaluate("""() => {
+          window.reads = 0;
+          for (const field of document.querySelectorAll('.assignment select, .fader input')) {
+            const key = field.tagName === 'SELECT' ? 'options' : 'value';
+            const descriptor = Object.getOwnPropertyDescriptor(field, key) ||
+              Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), key);
+            Object.defineProperty(field, key, {...descriptor, get() {
+              reads++;
+              return descriptor.get.call(this);
+            }});
+          }
+        }""")
+
+    def test_linux_contact_updates_skip_unchanged_form_fields_until_stop(self):
+        self.open_touchpad_picker()
+        self.button("Desk pad").click()
+        expect(self.levels).to_have_text(["71%", "50%"])
+        self.count_form_reads()
+        self.page.evaluate("point = {...point, volume: 81}")
+        expect(self.levels).to_have_text(["81%", "50%"])
+        self.assertEqual(self.page.evaluate("reads"), 0)
+        self.button("Stop preview").click()
+        self.page.get_by_label("Left edge", exact=True).select_option("off")
+        expect(self.button("Replay swipe")).to_be_disabled()
+
     def test_linux_unplug_returns_to_simulation_and_discards_old_contacts(self):
         play = self.open_touchpad_picker()
         self.button("Desk pad").click()
@@ -456,13 +501,39 @@ class DesktopUI(unittest.TestCase):
         expect(self.button("Try zones")).to_be_enabled()
         self.assertEqual(self.page.evaluate("writes"), [["set_live", {"live": False}]])
 
+    def test_desktop_swipe_skips_form_reads_but_settings_and_calibration_stay_current(self):
+        self.in_preview()
+        self.button("Right edge").click()
+        self.count_form_reads()
+        self.page.evaluate("""() => {
+          state.volume = 0;
+          state.edge = 'right';
+          state.touches = [{id: 0, x: 0.94, y: 0.7}];
+        }""")
+        expect(self.page.locator(".channel output")).to_have_text(["70%", "0%"])
+        expect(self.page.locator(".contact")).to_have_count(1)
+        self.assertEqual(self.page.evaluate("reads"), 0)
+        self.page.evaluate("""() => {
+          state.touches = [];
+          state.edge = null;
+          state.preview_epoch++;
+          state.settings.right.width = 18;
+          state.settings.left.action = 'off';
+        }""")
+        expect(self.boundary("Right")).to_have_attribute("aria-valuenow", "18")
+        expect(self.page.get_by_label("Left edge", exact=True)).to_have_value("off")
+        expect(self.page.locator('.fader input[type="range"]').first).to_have_value("18")
+        self.button("Calibrate").click()
+        expect(self.button("Cancel")).to_be_visible()
+        self.assertEqual(self.page.evaluate("state.calibration.side"), "right")
+
     def test_hidden_window_skips_snapshot_reads_then_resumes(self):
         self.page.add_init_script(
             BRIDGE
             + """
         window.concealed = true;
         window.reads = 0;
-        window.hiddenPolls = 0;
+        window.hiddenTimers = 0;
         Object.defineProperties(document, {
           hidden: {get: () => concealed},
           visibilityState: {get: () => concealed ? 'hidden' : 'visible'}
@@ -474,20 +545,54 @@ class DesktopUI(unittest.TestCase):
         };
         const schedule = window.setTimeout;
         window.setTimeout = (fn, ms, ...args) => {
-          if (concealed && ms === 500) {
-            hiddenPolls++;
-            return schedule(fn, 10, ...args);
-          }
+          if (concealed && (ms === 40 || ms === 500)) hiddenTimers++;
           return schedule(fn, ms, ...args);
+        };
+        const listen = document.addEventListener.bind(document);
+        document.addEventListener = (type, ...args) => {
+          if (type === 'visibilitychange') window.listening = true;
+          return listen(type, ...args);
         };
         """
         )
         self.page.goto(ORIGIN)
-        self.page.wait_for_function("hiddenPolls >= 2")
-        self.assertEqual(self.page.evaluate("reads"), 0)
-        self.page.evaluate("window.concealed = false")
+        self.page.wait_for_function("window.listening || hiddenTimers")
+        self.assertEqual(self.page.evaluate("[reads, hiddenTimers]"), [0, 0])
+        self.page.evaluate("concealed = false; document.dispatchEvent(new Event('visibilitychange'))")
         expect(self.page.locator(".channel output")).to_have_text(["70%", "40%"])
         self.assertGreater(self.page.evaluate("reads"), 0)
+
+    def test_resume_ignores_an_inflight_reply_from_before_hiding(self):
+        self.page.add_init_script(
+            BRIDGE
+            + """
+        window.concealed = false;
+        Object.defineProperty(document, 'visibilityState', {get: () => concealed ? 'hidden' : 'visible'});
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+          const result = await invoke(cmd, args);
+          if (cmd === 'poll_snapshot' && !window.finishOld) {
+            return new Promise(resolve => { window.finishOld = () => resolve(result); });
+          }
+          return result;
+        };
+        """
+        )
+        self.page.goto(ORIGIN)
+        self.page.wait_for_function("!!window.finishOld")
+        self.page.evaluate("""() => {
+          concealed = true;
+          document.dispatchEvent(new Event('visibilitychange'));
+          state.volume = 82;
+          concealed = false;
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        levels = self.page.locator(".channel output")
+        expect(levels).to_have_text(["70%", "82%"])
+        self.page.evaluate("finishOld()")
+        self.page.wait_for_function("polls.skipped > 0")
+        expect(levels).to_have_text(["70%", "82%"])
+        self.assertEqual(self.page.evaluate("polls.full"), 2)
 
     def test_idle_polls_skip_repeats_then_show_unknown_and_zero(self):
         self.open_desktop()

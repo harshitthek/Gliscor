@@ -18,8 +18,6 @@ on:
       - native/Cargo.toml
       - native/Cargo.lock
       - .github/workflows/dependencies.yml
-      - .github/audit_cargo.py
-      - .github/test_audit_cargo.py
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
@@ -73,11 +71,9 @@ jobs:
         with:
           path: ~/.cargo/bin/cargo-audit
           key: ${{ steps.audit-tool.outputs.cache-primary-key }}
-      - name: Test target-specific advisory checks
-        run: python3 -B -m unittest discover -s .github -p test_audit_cargo.py -v
       - name: Check locked crates against RustSec
         working-directory: src-tauri
-        run: python3 -B ../.github/audit_cargo.py
+        run: cargo audit
       - name: Check locked Slint crates against RustSec
         working-directory: native
         run: cargo audit
