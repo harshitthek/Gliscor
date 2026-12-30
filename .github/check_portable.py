@@ -1,13 +1,20 @@
 """Verify the staging folder before Actions archives it, without launching Gliscor."""
 
+import argparse
 import hashlib
 from pathlib import Path
 
 
-def verify(root: Path) -> str:
+EXECUTABLES = {
+    "slint": "native/target/release/gliscor-slint.exe",
+    "tauri": "src-tauri/target/release/gliscor.exe",
+}
+
+
+def verify(root: Path, desktop: str = "slint") -> str:
     folder = root / "portable"
     sources = {
-        "Gliscor.exe": root / "src-tauri/target/release/gliscor.exe",
+        "Gliscor.exe": root / EXECUTABLES[desktop],
         "README.md": root / "docs/portable.md",
         "LICENSE": root / "LICENSE",
         "THIRD-PARTY-NOTICES.txt": root / "THIRD-PARTY-NOTICES.txt",
@@ -30,4 +37,8 @@ def verify(root: Path) -> str:
 
 
 if __name__ == "__main__":
-    print("Verified portable files. Gliscor.exe SHA-256", verify(Path(__file__).resolve().parents[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--desktop", choices=EXECUTABLES, default="slint")
+    args = parser.parse_args()
+    digest = verify(Path(__file__).resolve().parents[1], args.desktop)
+    print(f"Verified {args.desktop} portable files. Gliscor.exe SHA-256 {digest}")

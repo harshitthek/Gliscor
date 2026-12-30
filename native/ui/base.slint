@@ -1,0 +1,362 @@
+export struct EdgeView {
+    width-pct: int,
+    applied-width: int,
+    action: string,
+    applied: string,
+    reversed: bool,
+    muted: bool,
+    engaged: bool,
+    delay: int,
+    distance: int,
+    hold: bool,
+}
+
+export struct Editor {
+    left: EdgeView,
+    right: EdgeView,
+    right-active: bool,
+    linked: bool,
+    speed: int,
+    reverse: bool,
+    indicator: bool,
+    hold: bool,
+    horizontal: bool,
+    hold-available: bool,
+    hold-changed: bool,
+    hold-draft: bool,
+    typing: int,
+    remember: bool,
+    startup: bool,
+    changed: bool,
+    recovery: bool,
+    live: bool,
+    guide: string,
+    modal: string,
+    top: int,
+    bottom: int,
+    lower-left: int,
+    lower-right: int,
+    corners: bool,
+    top-key: string,
+    bottom-key: string,
+    count: int,
+    points: int,
+    key-index: int,
+    key-alt: bool,
+    key-shift: bool,
+    key-chord: string,
+    key-valid: bool,
+    trial: string,
+    other: bool,
+    summary: string,
+    detail: string,
+    proposed: string,
+    proposed-width: int,
+    zone-change: bool,
+    overlaps: bool,
+    zone-detail: string,
+    zone-meter: string,
+    zone-active: bool,
+    corner-hit: int,
+}
+
+export struct StripView {
+    x: int, y: int, w: int, h: int,
+    horizontal: bool, active: bool, off: bool, caption: string,
+    audio: bool, slot: int,
+}
+
+export struct Dot { x: float, y: float, number: string }
+
+export global Desk {
+    in-out property <Editor> data;
+    in-out property <int> left-level;
+    in-out property <int> right-level;
+    in-out property <[Dot]> contacts;
+    in-out property <[string]> keys;
+    in-out property <[Dot]> starts;
+    in-out property <[StripView]> strips;
+    in-out property <string> status;
+    in-out property <string> note;
+    in-out property <string> error;
+    in-out property <string> hold-note;
+    in-out property <string> coordinates;
+    in-out property <image> grain;
+    in-out property <image> backdrop;
+    pure callback wave(int, int, float, float, bool) -> image;
+    in-out property <string> zone-note;
+    in-out property <string> notices;
+    in-out property <bool> contrast;
+    in-out property <bool> still;
+    in-out property <length> viewport-width: 920px;
+    in-out property <length> viewport-height: 630px;
+    out property <bool> compact: viewport-width <= 780px;
+    out property <bool> short: viewport-height < 610px;
+    out property <bool> short-settings: viewport-height <= 615px;
+    out property <bool> editable: data.modal == "" && data.guide == "";
+    out property <length> left-hint: data.left.hold && data.left.action == "Disabled" && data.lower-left == 0 ? 20px : 0px;
+    out property <length> right-hint: data.right.hold && data.right.action == "Disabled" && data.lower-right == 0 ? 20px : 0px;
+    out property <length> hold-space: !data.hold ? 0px :
+        (data.top != 0 || data.bottom != 0 ? 222px : 188px) + left-hint + right-hint;
+    out property <color> ink: contrast ? #000 : #222320;
+    out property <color> paper: contrast ? #fff : #efefeb;
+    out property <color> sub: contrast ? #000 : #555651;
+    out property <color> line: contrast ? #111 : #babab4;
+    out property <color> accent: contrast ? #ffff00 : #ff5414;
+    in-out property <int> focus-slot: -1;
+    // The zone editor and shortcut sheet share one popup at a time.
+    in-out property <int> menu-slot: -1;
+    pure callback find-choice([string], int, string) -> int;
+    callback act(string, int);
+}
+
+export component Label inherits Text {
+    color: Desk.ink;
+    font-size: 14px;
+    font-weight: 500;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Rule inherits Rectangle {
+    height: 1px;
+    background: Desk.line;
+    Rectangle { y: 1px; height: 1px; background: #ffffffae; }
+}
+
+// CSS uses an inset highlight, two hard edges and a soft shadow. Draw
+// these as separate layers so the native button keeps its hit area.
+export component KeyFace inherits Rectangle {
+    in property <bool> dark;
+    in property <bool> hovered;
+    in property <bool> down;
+    in property <bool> round;
+    in property <bool> inset;
+    property <length> radius: round ? self.height / 2 : inset ? 5px : 8px;
+    property <length> lift: down ? 0px : inset ? 1px : 2px;
+    property <bool> light: hovered && !down && !dark && !Desk.contrast;
+    Rectangle {
+        x: -1px; y: root.lift - 1px; width: parent.width + 2px; height: parent.height + 2px;
+        border-radius: root.radius + 1px;
+        background: root.dark ? #141511 : root.light ? #ababa2 : #a5a59d;
+        drop-shadow-blur: root.inset ? 2px : 4px;
+        drop-shadow-color: root.down || Desk.contrast ? transparent : #1818112b;
+        drop-shadow-offset-y: 1px;
+    }
+    if !root.down && !root.dark && !root.inset && !Desk.contrast: Rectangle {
+        x: -1px; y: 0px; width: parent.width + 2px; height: parent.height + 2px;
+        border-radius: root.radius + 1px; background: root.light ? #bfbfb7 : #b9b9b1;
+    }
+    Rectangle {
+        border-radius: root.radius;
+        border-width: Desk.contrast || root.dark ? 1px : 0px;
+        border-color: Desk.contrast ? Desk.ink : #21221f;
+        background: root.down ? (root.dark ? #191a18 : @linear-gradient(180deg,#b2b2ae,#d8d8d2 10%,#d8d8d2)) :
+            root.dark ? @linear-gradient(180deg,#53544f 0%,#282925 9%,#242522 100%) :
+            root.light ? @linear-gradient(180deg,#ffffff 0%,#fdfdf9 5%,#edede7 100%) :
+            @linear-gradient(180deg,#ffffff 0%,#f5f5f1 5%,#e5e5df 100%);
+    }
+}
+
+export component Well inherits Rectangle {
+    in property <bool> mode;
+    border-radius: mode ? 9px : 8px;
+    border-width: 1px; border-color: Desk.contrast ? Desk.ink : #0002;
+    background: mode ? @linear-gradient(180deg,#a9aaa4 0%,#c8c9c3 12%,#c8c9c3 100%) :
+        @linear-gradient(180deg,#b6b7ae 0%,#d6d6ce 12%,#d4d4cb 100%);
+    drop-shadow-color: #ffffffbb; drop-shadow-offset-y: 1px;
+}
+
+export component Keycap inherits Rectangle {
+    in property <string> label;
+    in property <string> name: label;
+    in property <bool> enabled: true;
+    in property <bool> chosen;
+    in property <bool> checked: chosen;
+    in property <bool> inset;
+    in property <bool> raised;
+    in property <bool> round;
+    in property <bool> show-dot;
+    in property <length> indent;
+    in property <bool> toggle;
+    in property <color> ink: Desk.ink;
+    in property <length> size: chosen && !inset ? 14px : 13px;
+    callback clicked;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: name;
+    accessible-enabled: enabled;
+    accessible-checkable: toggle;
+    accessible-checked: checked;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    // Compositing several translucent bevels individually muddies disabled keys.
+    opacity: enabled || chosen || raised ? 1 : 0.5;
+    border-radius: round ? self.height / 2 : 7px;
+    if root.raised || root.chosen: KeyFace {
+        y: hit.pressed ? 1px : 0px; height: root.height;
+        dark: root.chosen; hovered: hit.has-hover; down: hit.pressed;
+        inset: root.inset; round: root.round;
+    }
+    if !root.raised && !root.chosen && hit.has-hover && root.enabled: Rectangle {
+        background: hit.pressed ? #00000015 : #00000009; border-radius: 6px;
+    }
+    if scope.has-focus || Desk.contrast: Rectangle {
+        property <length> offset: scope.has-focus ? 2px : 0px;
+        x: -self.offset; y: -self.offset;
+        width: parent.width + 2 * self.offset; height: parent.height + 2 * self.offset;
+        border-radius: root.border-radius + self.offset;
+        border-width: scope.has-focus ? 2px : 1px;
+        border-color: scope.has-focus ? #ad3500 : Desk.ink;
+    }
+    Label {
+        x: root.show-dot ? 7px : root.indent; width: parent.width - self.x;
+        y: hit.pressed ? 1px : 0px; height: parent.height;
+        text: root.label; color: root.chosen ? white : root.ink;
+        horizontal-alignment: center; font-size: root.size;
+        font-weight: root.chosen && !root.inset ? 700 : root.chosen || root.raised || root.inset ? 600 : 500;
+    }
+    if root.show-dot: Rectangle {
+        x: 16px; y: (parent.height - self.height) / 2;
+        width: 7px; height: 7px; border-radius: 4px; background: Desk.accent;
+        drop-shadow-color: #ff62127a; drop-shadow-blur: 6px;
+    }
+    if !root.enabled && (root.chosen || root.raised): Rectangle {
+        x: -1px; y: -1px; width: parent.width + 2px; height: parent.height + 4px;
+        border-radius: root.border-radius + 1px; background: Desk.contrast ? #ffffff55 : #efefeb80;
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if root.enabled && (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { scope.focus(); root.clicked(); }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> value;
+    in property <bool> enabled: true;
+    in property <string> name;
+    callback toggled;
+    public function activate() {
+        if root.enabled {
+            scope.focus();
+            root.toggled();
+        }
+    }
+    forward-focus: scope;
+    width: 47px; height: 24px; border-radius: 13px;
+    opacity: enabled ? 1 : 0.45;
+    background: value ? @linear-gradient(180deg,#bf390a 0%,#ff5414 22%,#ff5414 100%) :
+        @linear-gradient(180deg,#8f9089 0%,#b9bab3 22%,#b9bab3 100%);
+    drop-shadow-color: #ffffffcf; drop-shadow-offset-y: 1px;
+    border-width: scope.has-focus || Desk.contrast ? 2px : 1px;
+    border-color: scope.has-focus ? #9f2a00 : Desk.contrast ? #000 : value ? #c3470e : #96978f;
+    accessible-role: checkbox;
+    accessible-enabled: enabled;
+    accessible-label: name;
+    accessible-checkable: true;
+    accessible-checked: value;
+    accessible-action-default => { if root.enabled { root.toggled(); } }
+    Rectangle {
+        x: root.value ? 26px : 3px; y: 3px; width: 18px; height: 18px; border-radius: 9px;
+        background: @linear-gradient(180deg,white,#e9e9e4);
+        drop-shadow-color: #1118; drop-shadow-blur: 3px; drop-shadow-offset-y: 1px;
+        animate x { duration: Desk.still ? 0ms : 150ms; easing: ease-out; }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if root.enabled && (e.text == Key.Return || e.text == Key.Space) { root.toggled(); return accept; }
+            return reject;
+        }
+    }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.activate(); } }
+}
+
+export component Fader inherits Rectangle {
+    in property <string> spoken-name: name;
+    in property <string> name;
+    in property <string> value-text;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> value;
+    in property <int> step: 1;
+    in property <bool> enabled: true;
+    in property <bool> small;
+    in property <bool> typing;
+    callback changed-to(int);
+    forward-focus: focus;
+    accessible-role: slider;
+    accessible-label: spoken-name;
+    accessible-enabled: enabled;
+    accessible-value: value;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-action-increment => { root.set(root.value + root.step); }
+    accessible-action-decrement => { root.set(root.value - root.step); }
+    accessible-action-set-value(v) => { if v.is-float() { root.set(round(v.to-float())); } }
+    function set(v: int) {
+        if root.enabled { root.changed-to(clamp(root.minimum + round((v - root.minimum) / root.step) * root.step, root.minimum, root.maximum)); }
+    }
+    property <length> knob: small ? 18px : 25px;
+    height: small ? 46px : 60px;
+    Label { x: 0px; y: 0px; text: root.name; height: 20px; width: parent.width * 0.64; font-size: root.small ? 12px : Desk.compact ? 13px : 14px; font-weight: 600; }
+    Label { x: 0px; width: root.width; y: 0px; text: root.value-text; height: 20px; horizontal-alignment: right; font-family: "Consolas"; font-size: Desk.compact ? 13px : 14px; color: Desk.contrast ? Desk.ink : #4f504c; }
+    TouchArea {
+        y: 0px; height: bar.y; enabled: root.enabled;
+        clicked => { focus.focus(); }
+    }
+    bar := Rectangle {
+        y: root.small ? 22px : root.typing ? root.height - root.knob : 29px; height: root.knob;
+        Rectangle {
+            y: (parent.height - self.height) / 2; height: 5px; border-radius: 3px; background: @linear-gradient(180deg,#191a18,#54554e);
+            drop-shadow-color: white; drop-shadow-offset-y: 1px;
+        }
+        if !root.small && !root.typing: Rectangle {
+            x: 12px; width: parent.width - 24px;
+            for i in 1 + (root.maximum - root.minimum): Rectangle {
+                x: parent.width * i / (root.maximum - root.minimum); width: 1px;
+                y: root.knob + 3px; height: root.maximum == 5 || mod(i, 4) == 0 ? 6px : 3px;
+                background: self.height == 6px ? #74756e : #999a93;
+            }
+        }
+        Rectangle {
+            width: root.knob; height: root.knob; border-radius: 6px;
+            x: (parent.width - self.width) * (root.value - root.minimum) / (root.maximum - root.minimum);
+            background: @linear-gradient(180deg,#646561 0%,#484945 10%,#282926 100%);
+            border-width: focus.has-focus ? 2px : 1px; border-color: focus.has-focus ? #b43800 : #151515;
+            drop-shadow-blur: 4px; drop-shadow-color: #0a0a0a55; drop-shadow-offset-y: 3px;
+            Rectangle { x: 3px; y: 1px; width: parent.width - 6px; height: 1px; background: #ffffff54; }
+            Rectangle { y: 1px; height: parent.height - 2px; width: root.small ? 2px : 3px; background: Desk.contrast ? Desk.accent : #ff6727; }
+        }
+        TouchArea {
+            enabled: root.enabled; mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    focus.focus();
+                    root.set(round(root.minimum + (self.mouse-x - root.knob / 2) / (self.width - root.knob) * (root.maximum - root.minimum)));
+                }
+            }
+            moved => {
+                if self.pressed { root.set(round(root.minimum + (self.mouse-x - root.knob / 2) / (self.width - root.knob) * (root.maximum - root.minimum))); }
+            }
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.Home { root.set(root.minimum); return accept; }
+            if e.text == Key.End { root.set(root.maximum); return accept; }
+            if e.text == Key.LeftArrow || e.text == Key.DownArrow { root.set(root.value - root.step); return accept; }
+            if e.text == Key.RightArrow || e.text == Key.UpArrow { root.set(root.value + root.step); return accept; }
+            return reject;
+        }
+    }
+}

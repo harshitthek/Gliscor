@@ -1,0 +1,265 @@
+import { ScrollView, CheckBox, AboutSlint } from "std-widgets.slint";
+import { Desk, Label, Keycap, Switch, Fader, Rule } from "base.slint";
+import { ActionPicker } from "picker.slint";
+
+component OptionRow inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> value;
+    in property <string> event-name;
+    in property <bool> available: true;
+    height: Desk.short-settings ? 54px : 70px;
+    Label { x: 0px; y: Desk.short-settings ? 7px : 13px; height: 21px; font-size: Desk.compact ? 13px : 14px; font-weight: 600; text: root.title; }
+    Text {
+        x: 0px; y: Desk.short-settings ? 26px : 35px; height: parent.height - self.y - 1px;
+        width: parent.width - (Desk.short-settings ? 56px : 66px);
+        text: root.note; wrap: word-wrap; font-size: 13px; line-height-factor: 0.94;
+        color: Desk.sub; vertical-alignment: top;
+    }
+    TouchArea {
+        enabled: root.available; mouse-cursor: pointer;
+        clicked => { toggle-control.activate(); }
+    }
+    toggle-control := Switch { name: root.title; value: root.value; enabled: root.available; x: parent.width - self.width; toggled => { Desk.act(root.event-name,0); } }
+    Rule { y: parent.height - 1px; }
+}
+
+component HoldRow inherits Rectangle {
+    in property <bool> right;
+    property <string> side: right ? "Right" : "Left";
+    property <string> key: right ? "r-" : "l-";
+    property <bool> on: right ? Desk.data.right.hold : Desk.data.left.hold;
+    height: 57px + (right ? Desk.right-hint : Desk.left-hint);
+    if root.height > 57px: Label {
+        x: 0px; y: 47px; height: 20px; color: Desk.sub; font-size: 13px; font-weight: 400;
+        text: "Assign an action to the " + (root.right ? "right" : "left") + " edge to use this hold.";
+    }
+    Label { x: 0px; y: 0px; height: 20px; text: root.side + " edge"; font-size: 13px; }
+    TouchArea { x: 0px; y: 0px; width: 84px; height: 46px; mouse-cursor: pointer;
+        clicked => { hold-switch.activate(); } }
+    hold-switch := Switch { x: 0px; y: 22px; name: root.right ? "Hold on right edge" : "Hold on left edge"; value: root.on; toggled => { Desk.act(root.key + "hold",0); } }
+    Fader {
+        x: 94px; y: 0px; width: (parent.width - 112px) / 2; small: true; enabled: root.on;
+        name: "Travel"; spoken-name: root.side + " hold travel"; value: root.right ? Desk.data.right.distance : Desk.data.left.distance;
+        value-text: self.value == 0 ? "On touch" : self.value + "%"; maximum: 20;
+        changed-to(v) => { Desk.act(root.key + "distance",v); }
+    }
+    Fader {
+        x: parent.width - self.width; y: 0px; width: (parent.width - 112px) / 2; small: true; enabled: root.on;
+        name: "Delay"; spoken-name: root.side + " hold delay"; value: root.right ? Desk.data.right.delay : Desk.data.left.delay;
+        value-text: self.value + " ms"; step: 25; maximum: 500;
+        changed-to(v) => { Desk.act(root.key + "delay",v); }
+    }
+}
+
+component Preferences inherits Rectangle {
+    property <length> row-space: Desk.short-settings ? 54px : 70px;
+    property <length> second: Desk.short-settings && Desk.compact ? (Desk.data.hold ? 46px : 52px) : 88px;
+    property <length> pause: Desk.short-settings && Desk.compact ? 81px : 121px;
+    property <length> extra: Desk.hold-space;
+    property <length> notice: Desk.data.recovery ? 59px : 0px;
+    if Desk.data.recovery: Label {
+        x: 0px; width: parent.width; y: 0px; height: 58px; wrap: word-wrap; color: #a22d00;
+        text: "Gliscor couldn’t read the saved settings. Stay in Preview or back up the old file and save these settings.";
+    }
+    OptionRow { y: root.notice; title: "Show level on screen"; note: "Show volume, mute and brightness while using Live."; event-name: "indicator"; value: Desk.data.indicator; }
+    OptionRow {
+        y: root.notice + root.row-space; height: root.second; title: "Hold pointer during swipes";
+        note: Desk.data.live
+            ? Desk.data.hold-available ? "Lift your finger or press Esc to release the pointer." : "Paused until Windows can distinguish the touchpad from other pointers."
+            : Desk.data.hold-available ? "Try a swipe here. The pointer stays free in Preview." : "You can try this in Preview. Live needs an identifiable touchpad.";
+        value: Desk.data.hold; event-name: "hold"; available: !Desk.data.live || Desk.data.hold-available || Desk.data.hold;
+    }
+    if Desk.data.hold: Rectangle {
+        y: root.notice + root.row-space + root.second; height: root.extra;
+        Label { x: 0px; width: parent.width; y: 1px; height: 22px; text: "Travel is a percentage of pad height. Set it to zero to start on touch."; font-size: 12px; color: Desk.sub; }
+        HoldRow { y: 32px; }
+        HoldRow { y: 89px + Desk.left-hint; right: true; }
+        if Desk.data.top != 0 || Desk.data.bottom != 0: Rectangle {
+            y: 145px + Desk.left-hint + Desk.right-hint; height: 30px;
+            Label { x: 0px; text: "Hold on top and bottom swipes"; }
+            TouchArea { mouse-cursor: pointer; clicked => { across.activate(); } }
+            across := Switch { x: parent.width - self.width; name: "Hold on top and bottom swipes"; value: Desk.data.horizontal; toggled => { Desk.act("horizontal",0); } }
+        }
+        Label { x: 0px; y: parent.height - 42px; width: parent.width - 146px; height: 32px;
+            text: Desk.hold-note != "" ? Desk.hold-note : Desk.data.live && Desk.data.hold-draft ? "Live uses saved settings" : "Pointer free";
+            color: Desk.hold-note == "" ? Desk.sub : #a22d00; font-size: 13px; }
+        Keycap { x: parent.width - self.width; y: parent.height - 42px; width: 140px; height: 32px; enabled: Desk.data.hold-changed; label: "Reset hold settings"; clicked => { Desk.act("reset-hold",0); } }
+        Rule { y: parent.height - 1px; }
+    }
+    Rectangle {
+        y: root.notice + root.row-space + root.second + root.extra; height: root.pause;
+        Fader {
+            y: Desk.short-settings ? 7px : 14px; height: parent.height - (Desk.short-settings && Desk.compact ? 14px : 27px); typing: true; name: "Pause after typing"; value: Desk.data.typing;
+            value-text: self.value == 0 ? "Off" : self.value + " ms"; maximum: 1500; step: 50;
+            changed-to(v) => { Desk.act("typing",v); }
+        }
+        Label { x: 0px; width: parent.width; y: Desk.short-settings ? 26px : 35px; height: Desk.short-settings && Desk.compact ? 21px : 40px; font-size: Desk.short-settings ? 12px : 13px; text: "Ignore new touches during this interval. Gliscor keeps only the last keypress time."; color: Desk.sub; wrap: word-wrap; }
+        Rule { y: parent.height - 1px; }
+    }
+    OptionRow { y: root.notice + root.row-space + root.second + root.extra + root.pause; title: "Start at sign-in"; note: "Open this copy of Gliscor when you sign in to Windows."; value: Desk.data.startup; event-name: "startup"; }
+    OptionRow { y: root.notice + root.row-space * 2 + root.second + root.extra + root.pause; height: Desk.short-settings ? 70px : 88px; title: "Remember Live mode"; note: "Start in the last mode you used. Switching to Preview also pauses the next launch."; value: Desk.data.remember; event-name: "remember"; }
+}
+
+component Paragraph inherits Text {
+    color: Desk.ink; wrap: word-wrap; font-size: 14px; line-height-factor: 1.15;
+}
+
+component Help inherits Rectangle {
+    property <bool> expanded;
+    height: notices.y + (root.expanded ? notices.height : 0px) + 12px;
+    // Each paragraph wraps independently when the system substitutes a font.
+    content := VerticalLayout {
+        x: 0px; y: 0px; width: root.width; height: self.preferred-height;
+        spacing: 14px;
+        Paragraph {
+            text: "Start with one finger inside an edge and slide up or down. A click or a second finger cancels the swipe until you lift. The pointer can still move.";
+        }
+        StyledText {
+            text: @markdown("**Preview** lets you try gestures without changing Windows. Choose **Live** to read and adjust the default audio output and your laptop display. A dash means Windows hasn’t reported a level.");
+            default-color: Desk.ink; default-font-size: 14px;
+        }
+        Paragraph {
+            text: "Drag a boundary or select a side and use the arrow keys. Link copies the selected side’s tuning to both edges. Swap actions leaves the tuning in place.";
+        }
+        Paragraph {
+            text: "In Preview, pick an edge and choose Calibrate. Try three swipes and set how many points each should change. Switching windows stops collection. Apply changes to save.";
+        }
+        Paragraph {
+            text: "In Preview, open Try zones. Pick a top or bottom action, choose Keep zones, then Apply changes. Switch to Live to control the current Windows player or send a shortcut to the active app.";
+        }
+        Paragraph {
+            text: "For Play / pause, swipe across 16% of the pad width inside the assigned strip. Lift before repeating. With corners enabled, tap a striped corner within 220 ms or hold for half a second and lift to toggle mute. Pressing the pad down cancels the gesture.";
+        }
+        Paragraph {
+            text: "Minimize Gliscor to keep it running. Switch back to Preview from the tray, or close the window to quit. Windows settings can restore the previous mode at startup.";
+        }
+        AboutSlint { height: 196px; }
+        Keycap {
+            height: 32px; label: root.expanded ? "▾  Open source notices" : "▸  Open source notices";
+            toggle: true; checked: root.expanded; clicked => { root.expanded = !root.expanded; }
+        }
+    }
+    notices := Text { visible: root.expanded; y: content.height + 8px; x: 0px; width: parent.width; height: self.preferred-height; font-size: 12px; color: Desk.ink; wrap: word-wrap; text: Desk.notices; }
+}
+
+export component Overlay inherits Rectangle {
+    property <string> kind: Desk.data.modal;
+    property <bool> help: kind == "help";
+    property <bool> prefs: kind == "settings";
+    property <bool> record: kind == "top-key" || kind == "bottom-key";
+    if Desk.backdrop.width > 0: Image { source: Desk.backdrop; width: root.width; height: root.height; image-fit: fill; }
+    Rectangle { background: #1718125e; }
+    TouchArea { clicked => { Desk.act("cancel",0); } }
+    if root.prefs || root.help || root.record: Rectangle {
+        width: root.help || root.record ? 440px : min(root.width * 0.94,Desk.short-settings ? 535px : 465px);
+        height: root.help ? root.height * 0.8 : root.record ? 342px :
+            min(parent.height * (Desk.short-settings ? 0.96 : 0.92), Desk.data.hold || Desk.data.recovery ? (Desk.short-settings ? 520px : 580px) :
+                Desk.short-settings && Desk.compact ? 415px : 568px);
+        background: Desk.paper; border-radius: 16px; border-width: 1px; border-color: Desk.contrast ? #111 : #999b91;
+        drop-shadow-blur: 32px; drop-shadow-offset-y: 9px; drop-shadow-color: #15160d47;
+        TouchArea { }
+        if root.help: Image { x: 25px; y: 25px; width: 36px; height: 36px; source: @image-url("../../frontend/mark.svg"); }
+        Label { letter-spacing: -0.6px; x: root.help ? 71px : root.record ? 25px : 23px; y: root.help ? 21px : root.record ? 18px : Desk.short-settings ? 4px : 9px; height: 43px; text: root.help ? "Using Gliscor" : root.record ? (root.kind == "top-key" ? "Top shortcut" : "Bottom shortcut") : "Windows settings"; font-weight: 700; font-size: 21px; }
+        if !root.record: Keycap { x: parent.width - 54px; y: root.help ? 28px : Desk.short-settings ? 10px : 16px; width: 30px; height: 30px; label: "×"; name: "Close"; size: 19px; round: true; raised: true; clicked => { Desk.act("cancel",0); } }
+        if root.prefs: Rule { x: 23px; y: Desk.short-settings ? 50px : 61px; width: parent.width - 46px; }
+        if root.record: Rectangle {
+            x: 25px; y: 72px; height: 246px; width: parent.width - 50px;
+            Rectangle {
+                y: 0px; height: 58px; border-radius: 10px; background: #232422;
+                Label {
+                    text: Desk.data.key-chord; font-family: "Consolas"; font-size: 22px; font-weight: 600;
+                    color: Desk.contrast ? white : #ffab78; horizontal-alignment: center;
+                    accessible-role: text; accessible-live-region: polite; accessible-label: self.text;
+                }
+            }
+            Label { x: 0px; y: 76px; width: 129px; height: 20px; text: "Modifier"; font-size: 14px; }
+            TouchArea { x: 0px; y: 76px; width: 129px; height: 24px; clicked => { modifier.focus(); } }
+            modifier := ActionPicker {
+                x: 0px; y: 100px; width: 129px; height: 40px; choices: ["Ctrl", "Alt"];
+                slot: 4; field-name: "Modifier"; enabled: true; current: Desk.data.key-alt ? 1 : 0;
+                selected-index(v) => { Desk.act("modifier",v); }
+            }
+            Label { x: 141px; y: 76px; width: 174px; height: 20px; text: "Key"; font-size: 14px; }
+            TouchArea { x: 141px; y: 76px; width: 183px; height: 24px; clicked => { key-choice.focus(); } }
+            key-choice := ActionPicker {
+                x: 141px; y: 100px; width: 183px; height: 40px; choices: Desk.keys;
+                slot: 5; field-name: "Key"; enabled: true; current: Desk.data.key-index;
+                selected-index(v) => { Desk.act("key",v); }
+            }
+            shift := CheckBox {
+                x: 336px; y: 100px; width: parent.width - self.x; height: 40px;
+                text: "Shift"; checked: Desk.data.key-shift; toggled => { Desk.act("shift",0); }
+            }
+            if shift.checked && !Desk.contrast: Rectangle {
+                x: shift.x; y: shift.y + 11px; width: 18px; height: 18px; border-radius: 2px;
+                background: Desk.accent;
+                Label { text: "✓"; color: white; horizontal-alignment: center; font-size: 14px; font-weight: 700; }
+            }
+            Label {
+                x: 0px; y: 152px; height: 48px; width: parent.width; wrap: word-wrap; font-size: 14px;
+                text: Desk.error != "" ? Desk.error : Desk.data.key-index != 0 && !Desk.data.key-valid ?
+                    "Alt + F4 closes a window. Choose another key." :
+                    "In Live, swipe either way to send this shortcut once to the active app. Lift to repeat.";
+                color: Desk.error != "" ? #a52b00 : Desk.ink;
+                accessible-role: text; accessible-live-region: polite; accessible-label: self.text;
+            }
+            Keycap { x: 0px; y: 210px; width: 40px; height: 36px; label: "Clear"; clicked => { Desk.act("clear-key",0); } }
+            Keycap { x: parent.width - 212px; y: 210px; width: 64px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+            Keycap { x: parent.width - 136px; y: 210px; width: 136px; height: 36px; chosen: true;
+                label: "Preview shortcut"; enabled: Desk.data.key-valid; clicked => { Desk.act("confirm-key",0); } }
+        }
+        if root.help: ScrollView {
+            x: 25px; y: 76px; width: parent.width - 38px;
+            height: parent.height - self.y - 2px;
+            content-width: self.visible-width; content-height: help-page.height;
+            help-page := Help { x: 0px; y: 0px; width: parent.width - 12px; }
+        }
+        if root.prefs: ScrollView {
+            x: 23px; y: Desk.short-settings ? 51px : 62px; width: parent.width - 34px;
+            height: parent.height - self.y - (Desk.error != "" ? 96px : Desk.short-settings ? 56px : 64px);
+            content-width: self.visible-width;
+            content-height: (Desk.short-settings ? (Desk.compact ? (Desk.data.hold ? 305px : 311px) : 387px) : 437px) + Desk.hold-space + (Desk.data.recovery ? 59px : 0px);
+            Preferences { x: 0px; width: parent.width - 12px; }
+        }
+        if root.prefs && Desk.error != "": Label { x: 23px; y: parent.height - 98px; height: 36px; width: parent.width - 46px; text: Desk.error; color: #a52b00; font-size: 12px; wrap: word-wrap; }
+        if root.prefs: Rule { x: 23px; y: parent.height - (Desk.short-settings ? 56px : 64px); width: parent.width - 46px; }
+        if root.prefs: Keycap { x: parent.width - (Desk.data.recovery ? 262px : 215px); y: parent.height - (Desk.short-settings ? 46px : 52px); width: 68px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+        if root.prefs: Keycap { x: parent.width - self.width - 23px; y: parent.height - (Desk.short-settings ? 46px : 52px); width: Desk.data.recovery ? 165px : 118px; height: 36px; label: Desk.data.recovery ? "Back up and replace" : "Apply changes"; chosen: true; enabled: Desk.data.changed || Desk.data.recovery; clicked => { Desk.act("apply",0); } }
+    }
+}
+
+export component ZoneEditor inherits Rectangle {
+    property <bool> ready: Desk.data.modal == "";
+    Label { x: 0px; y: 12px; width: 94px; height: 34px; text: "Try zones"; font-weight: 700; font-size: 16px; }
+    property <length> corner-x: max(104px, (root.width - 230px) / 2 - (Desk.data.zone-change && Desk.compact ? 32px : 0px));
+    TouchArea {
+        x: root.corner-x; y: 12px; width: 230px; height: 34px; mouse-cursor: pointer;
+        enabled: corner-toggle.enabled; clicked => { corner-toggle.activate(); }
+    }
+    corner-toggle := Switch { x: root.corner-x; y: 17px; name: "Corner play/pause and mute"; value: Desk.data.corners;
+        enabled: root.ready && (Desk.data.corners || Desk.data.overlaps);
+        toggled => { Desk.act("corners",0); } }
+    Label { x: root.corner-x + 57px; y: 12px; width: 180px; font-size: Desk.compact ? 12px : 13px; height: 34px; text: "Corner play/pause and mute"; }
+    for name[i] in ["Top","Bottom","Lower left","Lower right"]: Rectangle {
+        x: i * ((root.width + 12px) / 4); y: Desk.short ? 47px : 56px; width: (root.width - 36px) / 4; height: 70px;
+        property <int> jump: Desk.focus-slot;
+        changed jump => { if self.jump == i { combo.focus(); Desk.focus-slot = -1; } }
+        property <string> chord: i == 0 ? Desk.data.top-key : i == 1 ? Desk.data.bottom-key : "";
+        property <int> selected-index: i == 0 ? Desk.data.top : i == 1 ? Desk.data.bottom : i == 2 ? Desk.data.lower-left : Desk.data.lower-right;
+        Label { x: 0px; y: 4px; height: 20px; text: name; font-weight: 600; }
+        TouchArea {
+            x: 0px; y: 0px; height: 28px; enabled: root.ready; mouse-cursor: pointer;
+            clicked => { combo.focus(); }
+        }
+        combo := ActionPicker {
+            y: 28px; x: 0px; height: 34px; width: parent.width;
+            slot: i; field-name: name; enabled: root.ready;
+            choices: i >= 2 ? ["Unsplit","Volume","Brightness"] : parent.chord == ""
+                ? ["Off","Volume","Brightness","Tracks","Play / pause","Toggle mute","Seek 10s","Shortcut…"]
+                : ["Off","Volume","Brightness","Tracks","Play / pause","Toggle mute","Seek 10s",parent.chord,"Edit shortcut…"];
+            current: parent.selected-index;
+            selected-index(v) => { Desk.act("binding", i * 10 + min(7,v)); }
+        }
+    }
+}

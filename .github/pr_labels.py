@@ -27,9 +27,9 @@ def labels_for(paths: list[str]) -> set[str]:
             labels.add("docs")
             continue
         docs_only = False
-        if path.startswith(("frontend/", "tests-web/")) or path == "tsconfig.json":
+        if path.startswith(("frontend/", "tests-web/", "native/ui/")) or path == "tsconfig.json":
             labels.add("frontend")
-        if path.startswith("src-tauri/") or path.endswith(".rs"):
+        if path.startswith("src-tauri/") or path in CARGO or path.endswith(".rs"):
             labels.add("backend")
         if path.endswith(".rs") or path in CARGO:
             labels.add("rust")

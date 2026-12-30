@@ -1,0 +1,106 @@
+name: Windows release signatures and MSIX test
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Build both desktops or sign the original v0.2 archives
+        required: true
+        type: choice
+        options:
+          - build
+          - published-v0.2
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'harshitthek/Gliscor' && github.ref == 'refs/heads/main' && inputs.source == 'build'
+    uses: ./.github/workflows/windows.yml
+    with:
+      checks: '{}'
+
+  sign:
+    name: Verify archives and sign both ZIPs
+    needs: build
+    if: >-
+      !cancelled() && github.repository == 'harshitthek/Gliscor' && github.ref == 'refs/heads/main' &&
+      ((inputs.source == 'build' && needs.build.result == 'success') ||
+       (inputs.source == 'published-v0.2' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check both original archives before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+        run: python3 -B .github/distribution.py "$SOURCE"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Sign with this workflow's identity and verify both bundles
+        working-directory: distribution
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          for zip in *.zip; do
+            cosign sign-blob --yes --bundle "$zip.sigstore.json" "$zip"
+            cosign verify-blob --bundle "$zip.sigstore.json" \
+              --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$zip"
+          done
+      - name: Attest only archives built in this run
+        if: inputs.source == 'build'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: distribution/SHA256SUMS.txt
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Windows-distribution
+          path: distribution/
+          if-no-files-found: error
+          retention-days: 14
+
+  store:
+    name: Pack and inspect the unsigned Slint test MSIX
+    needs: sign
+    if: "!cancelled() && needs.sign.result == 'success'"
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Generate Store logos from the app icon
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run tauri -- icon frontend/mark.svg
+      - name: Read the verified ZIPs from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download $env:GITHUB_RUN_ID --name Windows-distribution --dir distribution
+      - name: Pack with the Windows SDK and verify the unpacked payload
+        run: python -B .github/store_test.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Gliscor-Store-test-unsigned
+          path: Gliscor-Slint-test-x64.msix
+          if-no-files-found: error
+          retention-days: 7

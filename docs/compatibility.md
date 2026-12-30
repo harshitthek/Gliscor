@@ -4,7 +4,7 @@ These are requirements and limitations of the current Windows build. A visible t
 
 | Component | What Gliscor needs | Quick check |
 | --- | --- | --- |
-| Desktop | Windows 11 x64 and WebView2 | The main window opens and displays the touchpad. |
+| Desktop | Windows 11 x64. WebView2 for Tauri and Glider v0.1 only. | The main window opens and displays the touchpad. |
 | Touchpad | A Windows Precision Touchpad that exposes the required HID contact data | A single finger moves the dot in Preview. Lift and the dot disappears. |
 | Volume | An available default multimedia playback device | Check the Live reading against the Windows volume slider. |
 | Brightness | A built-in panel with compatible Windows Management Instrumentation (WMI) controls | Check the Live reading on the laptop display. A successful read does not guarantee a write. |

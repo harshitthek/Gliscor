@@ -84,12 +84,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/quality"
           echo "$RUNNER_TEMP/quality/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/quality/bin/pip" install --only-binary=:all: \
-            ruff==0.15.22 mypy==2.3.1 playwright==1.62.0
-      - run: ruff check .github tests-web benchmarks/ipc
+            ruff==0.15.22 mypy==2.3.1 playwright==1.62.0 pillow==12.0.0
+      - run: ruff check .github tests-web benchmarks/ipc native/check_captures.py
       - if: ${{ !cancelled() }}
-        run: ruff format --check .github tests-web benchmarks/ipc
+        run: ruff format --check .github tests-web benchmarks/ipc native/check_captures.py
       - if: ${{ !cancelled() }}
-        run: mypy .github tests-web benchmarks/ipc
+        run: mypy .github tests-web benchmarks/ipc native/check_captures.py
 
   spelling:
     if: github.event_name != 'pull_request' || fromJSON(inputs.checks || '{}').spelling
@@ -119,6 +119,7 @@ jobs:
         run: |
           rustup component add rustfmt
           cargo fmt --manifest-path src-tauri/Cargo.toml --all
+          cargo fmt --manifest-path native/Cargo.toml
           # The benchmark entry point resolves its modules only in the disposable build tree.
           for source in benchmarks/ipc/native/*.rs; do
             rustfmt --edition 2021 < "$source" > "$RUNNER_TEMP/formatted.rs"

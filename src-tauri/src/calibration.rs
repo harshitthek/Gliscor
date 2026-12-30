@@ -6,7 +6,7 @@ const COUNT: usize = 3;
 const INTERRUPTED: &str = "Touch interrupted. Lift and try again.";
 const LIFT: &str = "Lift all fingers to begin.";
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, PartialEq)]
 pub struct Sample {
     x: f32,
     y: f32,
@@ -14,14 +14,28 @@ pub struct Sample {
     min_width: u8,
 }
 
-#[derive(Clone, Copy)]
+impl Sample {
+    pub fn start(&self) -> (f32, f32) {
+        (self.x, self.y)
+    }
+
+    pub fn travel(&self) -> f32 {
+        self.travel
+    }
+
+    pub fn min_width(&self) -> u8 {
+        self.min_width
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
 struct Stroke {
     start: Touch,
     end: Touch,
     max_inset: f32,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, PartialEq)]
 pub struct Calibration {
     pub side: Edge,
     pub samples: Vec<Sample>,

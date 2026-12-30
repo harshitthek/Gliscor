@@ -22,7 +22,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directory: /src-tauri
+    directories: [/src-tauri, /native]
     schedule:
       interval: weekly
       day: monday

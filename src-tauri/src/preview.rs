@@ -47,7 +47,7 @@ impl ContactSources {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, PartialEq)]
 pub struct Snapshot {
     pub settings: Settings,
     pub preview: Option<Settings>,
