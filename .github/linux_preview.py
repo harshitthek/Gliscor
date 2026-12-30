@@ -68,9 +68,24 @@ def descendants(parent: int, proc: Path) -> set[int]:
     return processes - {parent}
 
 
+def process_role(process: Path) -> str:
+    # Linux may truncate comm to 15 bytes. Never print arbitrary names or command lines.
+    try:
+        name = (process / "comm").read_bytes().strip().lower()
+    except (FileNotFoundError, PermissionError, ProcessLookupError):
+        return "unknown"
+    if name in (b"gliscor", b".gliscor-wrappe", b"gliscor-wrapped"):
+        return "app"
+    for role in ("web", "network", "gpu"):
+        if name.startswith(b"webkit" + role.encode()):
+            return role
+    return "other"
+
+
 def report_usage(parent: int, label: str, proc: Path = Path("/proc")) -> set[int]:
     processes = descendants(parent, proc)
-    pss: dict[int, int] = {}
+    samples = []
+    total = 0
     for pid in sorted(processes):
         process = proc / str(pid)
         try:
@@ -83,17 +98,24 @@ def report_usage(parent: int, label: str, proc: Path = Path("/proc")) -> set[int
         except (FileNotFoundError, PermissionError, ProcessLookupError) as error:
             print("Incomplete descriptor check", error)
         try:
+            fields = {}
             for line in (process / "smaps_rollup").read_text().splitlines():
-                if line.startswith("Pss:"):
-                    pss[pid] = int(line.split()[1])
-                    break
+                key, _, value = line.partition(":")
+                if key in ("Pss", "Pss_Anon", "Pss_File", "Pss_Shmem"):
+                    fields[key] = int(value.split()[0])
+            if "Pss" in fields:
+                total += fields["Pss"]
+                samples.append({"role": process_role(process), **fields})
             else:
                 print(f"No PSS field for {pid}")
         except (FileNotFoundError, PermissionError, ProcessLookupError) as error:
             print("Incomplete process sample", error)
-    if not pss:
+    if not samples:
         raise RuntimeError("No process memory sample")
-    print(f"{label} PSS {sum(pss.values()) / 1024:.1f} MiB, sampled {len(pss)}/{len(processes)} processes")
+    print(f"{label} PSS {total / 1024:.1f} MiB, sampled {len(samples)}/{len(processes)} processes")
+    # Keep integer KiB values for comparisons. The breakdown is already included in Pss.
+    profile = {"phase": label, "expected": len(processes), "samples_kib": samples}
+    print("GLISCOR_MEMORY", json.dumps(profile, separators=(",", ":")), flush=True)
     return processes
 
 
@@ -139,7 +161,7 @@ def set_viewport(session: str, width: int, height: int) -> None:
     raise TimeoutError(f"Expected WebKit viewport {target}, got {actual} in window {rect}")
 
 
-def check_preview(session: str, parent: int) -> set[int]:
+def check_preview(session: str, parent: int, *, repeat: bool = False) -> set[int]:
     def execute(script):
         return driver("POST", session + "/execute/sync", {"script": script, "args": []})
 
@@ -156,7 +178,7 @@ def check_preview(session: str, parent: int) -> set[int]:
     time.sleep(2)
     observed = report_usage(parent, "Fresh launch")
     start = time.monotonic()
-    for index in range(50):
+    for index in range(100 if repeat else 50):
         # Alternate targets so a lost click cannot pass with the previous result.
         expected = 20 if index % 2 else 80
         if index:
@@ -190,9 +212,19 @@ def check_preview(session: str, parent: int) -> set[int]:
         )
         if index < 2:
             print(f"Replay passed at {width} by {height}")
-    print(f"50 replays in {time.monotonic() - start:.1f}s including driver and resize time")
-    time.sleep(2)
-    observed |= report_usage(parent, "After 50 swipes")
+        count = index + 1
+        if count in (1, 2, 3, 10, 25, 75):
+            # Sample between gestures. Exclude the time spent walking procfs.
+            before = time.monotonic()
+            observed |= report_usage(parent, f"Replay {count}")
+            start += time.monotonic() - before
+        if count % 50 == 0:
+            print(f"50 replays in {time.monotonic() - start:.1f}s including driver and resize time")
+            time.sleep(2)
+            observed |= report_usage(parent, f"After {count} swipes")
+            start = time.monotonic()
+    time.sleep(10)
+    observed |= report_usage(parent, "Idle 12s")
     # Exercise native discovery, without selecting a device or printing any device names.
     click(session, 'footer [aria-haspopup="dialog"]')
     wait_for(
@@ -262,7 +294,7 @@ def check_native_close(binary: Path) -> None:
             raise
 
 
-def main(binary: Path) -> None:
+def main(binary: Path, *, repeat: bool = False) -> None:
     # Path("./gliscor") loses the prefix. Avoid a PATH lookup on the standalone run.
     binary = binary.resolve(strict=True)
 
@@ -291,7 +323,7 @@ def main(binary: Path) -> None:
         )
         session = "/session/" + result["sessionId"]
         try:
-            observed = check_preview(session, process.pid)
+            observed = check_preview(session, process.pid, repeat=repeat)
         finally:
             driver("DELETE", session)
         check_exit(process.pid, observed)
@@ -320,5 +352,7 @@ if __name__ == "__main__":
         compare_packages(Path(sys.argv[2]).read_bytes(), Path(sys.argv[3]).read_bytes())
     elif len(sys.argv) == 2:
         main(Path(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--repeat":
+        main(Path(sys.argv[2]), repeat=True)
     else:
-        sys.exit("Usage: linux_preview.py BINARY | --compare-packages DEB_BINARY RPM_BINARY")
+        sys.exit("Usage: linux_preview.py [--repeat] BINARY | --compare-packages DEB_BINARY RPM_BINARY")

@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Only manual runs add a second batch in the same window.
+  REPLAY_FLAGS: ${{ github.event_name == 'workflow_dispatch' && '--repeat' || '' }}
+
 concurrency:
   group: linux-preview-${{ github.ref }}
   cancel-in-progress: true
@@ -79,7 +83,9 @@ jobs:
         env:
           GDK_BACKEND: x11
           GTK_CSD: "0"
-        run: xvfb-run -a dbus-run-session -- python3 .github/linux_preview.py src-tauri/target/release/bundle/extracted/usr/bin/gliscor
+        run: |
+          xvfb-run -a dbus-run-session -- python3 .github/linux_preview.py \
+            ${{ env.REPLAY_FLAGS }} src-tauri/target/release/bundle/extracted/usr/bin/gliscor
       - name: Verify Debian 13 dependencies and linked libraries
         run: |
           docker run --rm -v "$PWD/src-tauri/target/release/bundle/deb:/pkg:ro" debian:13-slim \
@@ -141,4 +147,4 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x1024x24 -dpi 96 -noreset" dbus-run-session -- sh -ec '
             echo "Xft.dpi: 96" | xrdb -nocpp -merge
-            python3 .github/linux_preview.py result/bin/gliscor'
+            python3 .github/linux_preview.py ${{ env.REPLAY_FLAGS }} result/bin/gliscor'
