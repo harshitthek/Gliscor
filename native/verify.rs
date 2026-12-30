@@ -1,7 +1,7 @@
 //! The fixture never calls load(), starts a device worker, or registers a tray icon.
 use crate::editor::Editing;
 use crate::gesture::{Frame, Touch};
-use crate::{refresh, AppWindow, Desk};
+use crate::{refresh, AppWindow, Desk, PhysicalPosition, PhysicalSize};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalSize, Timer, TimerMode};
 use std::{
@@ -416,6 +416,20 @@ fn exercise_zones(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, step
     }
 }
 
+type WindowFrame = (PhysicalPosition<i32>, PhysicalSize<u32>);
+const PLACEMENT_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn placement_ready(elapsed: Duration, actual: Option<WindowFrame>, expected: Option<WindowFrame>) -> bool {
+    if elapsed < PLACEMENT_TIMEOUT && (actual.is_none() || actual != expected) {
+        return false;
+    }
+    let (outer, inner) = actual.expect("native window position before capture");
+    let (position, size) = expected.expect("startup monitor work area");
+    assert_eq!(outer, position, "initial window position");
+    assert_eq!(inner, size, "initial window size");
+    true
+}
+
 pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dyn std::error::Error>> {
     let pages = [
         "preview",
@@ -437,6 +451,7 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
     // cascade must not hide a missing first-draw placement.
     ui.window().set_position(slint::PhysicalPosition::new(0, 0));
     ui.show()?;
+    let shown = Instant::now();
     ui.global::<Desk>().set_still(true);
     let weak = ui.as_weak();
     let timer = Timer::default();
@@ -445,14 +460,18 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
     timer.start(TimerMode::Repeated, Duration::from_millis(220), move || {
         let ui = weak.upgrade().unwrap();
         if index == 0 && !checking {
-            // Check the actual frame before the fixture overrides its size.
-            ui.window()
+            // The first timer tick can precede the redraw that places the window.
+            // Leave the frame and fixture untouched until Windows reports the exact fit.
+            let (actual, expected) = ui
+                .window()
                 .with_winit_window(|window| {
-                    let (position, size) = crate::initial_frame(window).expect("startup monitor work area");
-                    assert_eq!(window.outer_position().unwrap(), position, "initial window position");
-                    assert_eq!(window.inner_size(), size, "initial window size");
+                    let actual = window.outer_position().ok().map(|pos| (pos, window.inner_size()));
+                    (actual, crate::initial_frame(window))
                 })
-                .expect("native window before capture");
+                .unwrap_or_default();
+            if !placement_ready(shown.elapsed(), actual, expected) {
+                return;
+            }
         }
         if index >= pages.len() * 2 {
             let frame = index - pages.len() * 2;
@@ -514,6 +533,54 @@ mod tests {
         Action, Settings,
     };
     use crate::ContactWake;
+
+    fn frame(x: i32, y: i32, width: u32, height: u32) -> WindowFrame {
+        (PhysicalPosition::new(x, y), PhysicalSize::new(width, height))
+    }
+
+    #[test]
+    fn capture_waits_for_the_first_redraw_and_exact_size() {
+        let target = Some(frame(44, 25, 920, 630));
+        let tick = Duration::from_millis(220);
+        assert!(!placement_ready(tick, Some(frame(0, 0, 920, 630)), target));
+        assert!(!placement_ready(tick * 2, Some(frame(44, 25, 920, 629)), target));
+        assert!(placement_ready(tick * 3, target, target));
+        assert!(placement_ready(tick, target, target));
+    }
+
+    #[test]
+    fn missing_frame_or_monitor_is_never_a_match() {
+        let target = Some(frame(0, 0, 640, 490));
+        assert!(!placement_ready(Duration::ZERO, None, None));
+        assert!(!placement_ready(Duration::ZERO, target, None));
+        assert!(!placement_ready(PLACEMENT_TIMEOUT - Duration::from_millis(1), None, target));
+        assert!(placement_ready(PLACEMENT_TIMEOUT, target, target));
+    }
+
+    #[test]
+    #[should_panic(expected = "initial window position")]
+    fn capture_rejects_a_one_pixel_offset_at_the_deadline() {
+        placement_ready(PLACEMENT_TIMEOUT, Some(frame(44, 24, 920, 630)), Some(frame(44, 25, 920, 630)));
+    }
+
+    #[test]
+    #[should_panic(expected = "initial window size")]
+    fn capture_rejects_a_one_pixel_size_error_after_the_deadline() {
+        let late = PLACEMENT_TIMEOUT + Duration::from_millis(1);
+        placement_ready(late, Some(frame(44, 25, 919, 630)), Some(frame(44, 25, 920, 630)));
+    }
+
+    #[test]
+    #[should_panic(expected = "native window position before capture")]
+    fn capture_times_out_if_the_frame_never_appears() {
+        placement_ready(PLACEMENT_TIMEOUT, None, None);
+    }
+
+    #[test]
+    #[should_panic(expected = "startup monitor work area")]
+    fn capture_times_out_if_the_work_area_is_unavailable() {
+        placement_ready(PLACEMENT_TIMEOUT, Some(frame(0, 0, 640, 490)), None);
+    }
 
     #[test]
     fn contact_wakes_once_per_transition_and_first_level() {
