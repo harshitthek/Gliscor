@@ -52,6 +52,30 @@ from the repository root. On Linux and macOS this tests the recognizer,
 calibration and simulated replay without Tauri, generated icons or access to
 input devices. For a native window, see [Linux Preview](linux.md) or [macOS Preview](macos.md).
 
+### Measure the standalone gesture engine
+
+On Linux, run these commands from the repository root with stable Rust, Python 3.11 or later and access to `/proc`.
+
+```sh
+cargo build --manifest-path src-tauri/Cargo.toml --release --locked --no-default-features --example gesture_engine
+python3 -B .github/gesture_engine.py src-tauri/target/release/examples/gesture_engine
+```
+
+The [observer](../.github/gesture_engine.py) starts one [Rust process](../src-tauri/examples/gesture_engine.rs) and samples it at four checkpoints. The engine waits on a pipe between stages. It never opens a touchpad or window.
+
+| Checkpoint | Engine state |
+| --- | --- |
+| Cold | Default settings loaded, before the first contact |
+| Contact | Left edge raised from 50% to 80%, finger still down |
+| Ready | Finger lifted, level restored and 100 warm-up cycles completed |
+| After | One second idle after the timed burst |
+
+Each cycle swipes up and down on both edges and cancels a fifth stroke with a split multi-contact report. The engine checks the resulting levels. The clock advances 8 ms per report while the replay runs at full speed. The timed burst covers 100 batches of 100 cycles, or 1,320,000 reports. The p50 and p95 timings cover whole batches, including frame construction and level checks.
+
+Compare the highest sampled proportional set size (PSS) with the 20 MiB target. PSS apportions shared pages among processes. A brief peak between samples can go unseen. Resident set size (RSS) counts shared pages in full. Linux estimates peak RSS separately in `VmHWM`, which can undercount even a measured sample. Zero CPU ticks during either one-second wait means the counter detected no activity at that resolution.
+
+The [workflow](../.github/workflows/engine.yml) reports the numbers for relevant pull requests and manual runs. Compare runs on similar hardware. A desktop window, device reader and real input latency need separate measurements.
+
 ## Find the right file
 
 | Change | Start here |

@@ -9,10 +9,18 @@ QUALITY = {"frontend", "markdown", "python", "rustfmt", "spelling", "nix"}
 SCANS = {"actions", "javascript", "python_scan", "rust_scan"}
 LINUX = {"linux", "nix_build"}
 DESKTOP = LINUX | {"windows", "macos"}
-ALL = QUALITY | SCANS | DESKTOP | {"ipc", "npm_audit", "cargo_audit"}
+ALL = QUALITY | SCANS | DESKTOP | {"ipc", "engine", "npm_audit", "cargo_audit"}
 APP_NPM = {"package.json", "package-lock.json"}
 TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
 CARGO = {f"{folder}/Cargo.{ext}" for folder in ("src-tauri", "native") for ext in ("toml", "lock")}
+ENGINE = {
+    "src-tauri/build.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/calibration.rs",
+    "src-tauri/src/gesture.rs",
+    "src-tauri/src/preview.rs",
+    "src-tauri/src/replay.rs",
+}
 LINUX_ONLY = {"src-tauri/tauri.linux.conf.json"}
 MAC_ONLY = {"src-tauri/tauri.macos.conf.json", "src-tauri/examples/macos_preview.rs"}
 WINDOWS_ONLY = {
@@ -54,6 +62,7 @@ def checks_for(path: str) -> set[str]:
         workflows = {
             "labels.yml": {"python"},
             "windows.yml": {"windows", "ipc"},
+            "engine.yml": {"engine"},
             "slint-windows.yml": {"windows"},
             "distribution.yml": {"windows", "python", "python_scan"},
             "linux.yml": LINUX,
@@ -72,8 +81,12 @@ def checks_for(path: str) -> set[str]:
     if path in TOOLS_NPM:
         return {"npm_audit", "frontend", "javascript", "markdown"}
     if path in CARGO:
-        targets = {"windows"} if path.startswith("native/") else DESKTOP
+        targets = {"windows"} if path.startswith("native/") else DESKTOP | {"engine"}
         return targets | {"cargo_audit", "rust_scan", "rustfmt"}
+    if path == "src-tauri/examples/gesture_engine.rs":
+        return {"engine", "rustfmt", "rust_scan"}
+    if path in {".github/gesture_engine.py", ".github/test_gesture_engine.py"}:
+        return {"engine", "python", "python_scan"}
     if path in {".github/linux_preview.py", ".github/test_linux_preview.py"}:
         return LINUX | {"python", "python_scan"}
     if path == "rustfmt.toml":
@@ -122,6 +135,8 @@ def checks_for(path: str) -> set[str]:
             jobs = {"windows"}
         if path.startswith("benchmarks/ipc/"):
             jobs.add("ipc")
+        if path in ENGINE or path.startswith(("src-tauri/src/gesture/", "src-tauri/src/replay/")):
+            jobs.add("engine")
         if path.endswith(".py"):
             jobs.update({"python", "python_scan"})
         elif path.endswith(".rs"):

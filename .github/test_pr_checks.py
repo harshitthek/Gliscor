@@ -54,10 +54,6 @@ class PullRequestChecks(unittest.TestCase):
         ):
             self.assertEqual(select_checks([path], has_nix=True), checks | {"rustfmt", "rust_scan"})
         self.assertEqual(
-            select_checks(["native/Cargo.lock"], has_nix=True),
-            {"windows", "cargo_audit", "rust_scan", "rustfmt"},
-        )
-        self.assertEqual(
             select_checks(["native/check_captures.py"], has_nix=True), checks | {"python", "python_scan"}
         )
 
@@ -65,6 +61,7 @@ class PullRequestChecks(unittest.TestCase):
         for name, jobs in {
             "codeql": SCANS,
             "windows": {"windows", "ipc"},
+            "engine": {"engine"},
             "slint-windows": {"windows"},
             "distribution": {"windows", "python", "python_scan"},
             "linux": {"linux", "nix_build"},
@@ -80,6 +77,30 @@ class PullRequestChecks(unittest.TestCase):
             selected = select_checks(["benchmarks/ipc/" + path], has_nix=False)
             self.assertTrue({"ipc", "windows"} <= selected)
         self.assertNotIn("ipc", select_checks(["frontend/main.tsx"], has_nix=True))
+
+    def test_standalone_engine_does_not_schedule_desktop_builds(self):
+        paths = ["src-tauri/examples/gesture_engine.rs", ".github/gesture_engine.py"]
+        self.assertEqual(
+            select_checks(paths, has_nix=True),
+            {"engine", "rustfmt", "rust_scan", "python", "python_scan", "spelling"},
+        )
+        for path in ("src-tauri/src/gesture/zones.rs", "src-tauri/src/replay.rs"):
+            jobs = select_checks([path], has_nix=True)
+            self.assertTrue({"engine", "linux", "macos", "windows", "nix_build"} <= jobs)
+        for path in ("docs/testing.md", "frontend/main.tsx", "src-tauri/src/input.rs", "default.nix"):
+            self.assertNotIn("engine", select_checks([path], has_nix=True))
+
+    def test_cargo_changes_select_engine_for_shared_crate_only(self):
+        for name in ("Cargo.toml", "Cargo.lock"):
+            checks = {"windows", "rustfmt", "rust_scan", "cargo_audit"}
+            if name == "Cargo.toml":
+                checks.add("spelling")
+            with self.subTest(name=name):
+                self.assertEqual(select_checks([f"native/{name}"], has_nix=True), checks)
+                self.assertEqual(
+                    select_checks([f"src-tauri/{name}"], has_nix=True),
+                    checks | {"engine", "linux", "macos", "nix_build"},
+                )
 
     def test_shared_inputs_rebuild_all_desktop_targets(self):
         for path in (

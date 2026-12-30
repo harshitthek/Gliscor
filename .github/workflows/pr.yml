@@ -41,6 +41,12 @@ jobs:
           persist-credentials: false
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
+  engine:
+    name: Gesture engine
+    needs: changes
+    if: fromJSON(needs.changes.outputs.checks).engine
+    uses: ./.github/workflows/engine.yml
+
   windows:
     name: Windows
     needs: changes
