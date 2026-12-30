@@ -1,6 +1,6 @@
 //! Driven by .github/gesture_engine.py. Never opens a display or an input device.
-use gliscor::gesture::{Frame, Settings, Touch};
-use gliscor::replay::Replay;
+use gliscor_core::gesture::{Frame, Settings, Touch};
+use gliscor_core::replay::Replay;
 use std::hint::black_box;
 use std::io::{self, Read, Write};
 use std::time::Instant;

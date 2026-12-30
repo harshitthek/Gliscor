@@ -118,6 +118,7 @@ jobs:
       - name: Check rustfmt and prepare a patch for any differences
         run: |
           rustup component add rustfmt
+          cargo fmt --manifest-path crates/gliscor-core/Cargo.toml
           cargo fmt --manifest-path src-tauri/Cargo.toml --all
           cargo fmt --manifest-path native/Cargo.toml
           # The benchmark entry point resolves its modules only in the disposable build tree.

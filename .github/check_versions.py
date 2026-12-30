@@ -25,6 +25,7 @@ def verify(root: Path) -> str:
     npm = manifest("package-lock.json")
     package = cargo("src-tauri/Cargo.toml")["package"]
     slint = cargo("native/Cargo.toml")["package"]
+    core = cargo("crates/gliscor-core/Cargo.toml")["package"]
     desktop = manifest("src-tauri/tauri.conf.json")
     name = desktop["productName"]
     if not isinstance(name, str) or not name.strip():
@@ -41,6 +42,8 @@ def verify(root: Path) -> str:
             raise ValueError(f"{source} must use the package name {name.lower()!r}")
     if slint["name"] != f"{name.lower()}-slint":
         raise ValueError("Unexpected Slint package name")
+    if core["name"] != f"{name.lower()}-core":
+        raise ValueError("Unexpected gesture library name")
     versions = {
         "package-lock.json": npm["version"],
         "package-lock.json root package": npm["packages"][""]["version"],
@@ -49,8 +52,11 @@ def verify(root: Path) -> str:
         "src-tauri/Cargo.lock": locked_version("src-tauri/Cargo.lock", package["name"]),
         "native/Cargo.toml": slint["version"],
         "native/Cargo.lock desktop": locked_version("native/Cargo.lock", slint["name"]),
-        "native/Cargo.lock runtime": locked_version("native/Cargo.lock", package["name"]),
+        "crates/gliscor-core/Cargo.toml": core["version"],
     }
+    for project in ("src-tauri", "native", "crates/gliscor-core"):
+        lock = f"{project}/Cargo.lock"
+        versions[f"{lock} core"] = locked_version(lock, core["name"])
     for source, value in versions.items():
         if value != version:
             raise ValueError(f"{source} has {value!r}, expected {version!r} from package.json")

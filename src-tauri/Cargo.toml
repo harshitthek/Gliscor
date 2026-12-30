@@ -11,6 +11,7 @@ desktop = ["webview", "dep:auto-launch", "dep:tauri-plugin-single-instance", "de
 webview = ["dep:tauri", "dep:tauri-build"]
 
 [dependencies]
+gliscor-core = { path = "../crates/gliscor-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

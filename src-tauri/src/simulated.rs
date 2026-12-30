@@ -1,5 +1,5 @@
-use gliscor::gesture::{Edge, EdgeSettings};
-use gliscor::replay::{self, Swipe};
+use gliscor_core::gesture::{Edge, EdgeSettings};
+use gliscor_core::replay::{self, Swipe};
 
 #[tauri::command]
 fn replay_swipe(side: Edge, tuning: EdgeSettings) -> Result<Swipe, &'static str> {

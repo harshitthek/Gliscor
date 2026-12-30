@@ -9,7 +9,7 @@ mod output;
 mod runtime;
 mod wire;
 
-use gliscor::gesture;
+use gliscor_core::gesture;
 use runtime::Snapshot;
 use serde_json::Value;
 use std::{io::Write, sync::Mutex, time::Instant};

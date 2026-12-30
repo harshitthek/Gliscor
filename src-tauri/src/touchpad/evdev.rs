@@ -1,7 +1,7 @@
 //! Read-only Linux input ABI. Read events only after verifying the opened descriptor.
 use super::{Error, Result};
-use gliscor::gesture::Settings;
-use gliscor::type_b::{Event, SlotState, Step, TouchpadPreview};
+use gliscor_core::gesture::Settings;
+use gliscor_core::type_b::{Event, SlotState, Step, TouchpadPreview};
 use nix::libc;
 use std::fs::File;
 use std::io::{ErrorKind, Read};

@@ -1474,14 +1474,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "gliscor"
+name = "gliscor-core"
 version = "0.2.0"
 dependencies = [
  "serde",
- "serde_json",
- "windows",
- "windows-core",
- "windows-future",
 ]
 
 [[package]]
@@ -1489,7 +1485,7 @@ name = "gliscor-slint"
 version = "0.2.0"
 dependencies = [
  "auto-launch",
- "gliscor",
+ "gliscor-core",
  "i-slint-core",
  "image",
  "png",

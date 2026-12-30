@@ -19,14 +19,20 @@ jobs:
       - name: Check the observer and the standalone workload
         run: |
           python3 -B -m unittest discover -s .github -p 'test_gesture_engine.py' -v
-          cd src-tauri
-          cargo clippy --locked --no-default-features --example gesture_engine -- -D warnings
-          cargo test --locked --no-default-features --example gesture_engine
+          cd crates/gliscor-core
+          tree=$(cargo tree --locked --target all --prefix none)
+          echo "$tree"
+          if grep -Eq '^(slint|tauri|wry|winit|gtk|webkit2gtk|webview2-com) v' <<< "$tree"; then
+            echo "Unexpected desktop dependency in the gesture benchmark" >&2
+            exit 1
+          fi
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --all-targets
       - name: Build without desktop dependencies
-        working-directory: src-tauri
-        run: cargo build --release --locked --no-default-features --example gesture_engine
+        working-directory: crates/gliscor-core
+        run: cargo build --release --locked --example gesture_engine
       - name: Measure the engine outside Cargo
         shell: bash
         run: |
-          python3 -B .github/gesture_engine.py src-tauri/target/release/examples/gesture_engine \
+          python3 -B .github/gesture_engine.py crates/gliscor-core/target/release/examples/gesture_engine \
             | tee -a "$GITHUB_STEP_SUMMARY"

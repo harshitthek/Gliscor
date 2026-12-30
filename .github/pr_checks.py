@@ -12,15 +12,8 @@ DESKTOP = LINUX | {"windows", "macos"}
 ALL = QUALITY | SCANS | DESKTOP | {"ipc", "engine", "npm_audit", "cargo_audit"}
 APP_NPM = {"package.json", "package-lock.json"}
 TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
-CARGO = {f"{folder}/Cargo.{ext}" for folder in ("src-tauri", "native") for ext in ("toml", "lock")}
-ENGINE = {
-    "src-tauri/build.rs",
-    "src-tauri/src/lib.rs",
-    "src-tauri/src/calibration.rs",
-    "src-tauri/src/gesture.rs",
-    "src-tauri/src/preview.rs",
-    "src-tauri/src/replay.rs",
-}
+CORE = "crates/gliscor-core/"
+CARGO = {folder + "Cargo." + ext for folder in ("src-tauri/", "native/", CORE) for ext in ("toml", "lock")}
 LINUX_ONLY = {"src-tauri/tauri.linux.conf.json"}
 MAC_ONLY = {"src-tauri/tauri.macos.conf.json", "src-tauri/examples/macos_preview.rs"}
 WINDOWS_ONLY = {
@@ -41,6 +34,7 @@ PACKAGING = {
     "THIRD-PARTY-NOTICES.txt",
     "docs/portable.md",
     ".github/check_versions.py",
+    ".github/test_versions.py",
     ".github/check_portable.py",
     ".github/distribution.py",
     ".github/test_distribution.py",
@@ -81,9 +75,11 @@ def checks_for(path: str) -> set[str]:
     if path in TOOLS_NPM:
         return {"npm_audit", "frontend", "javascript", "markdown"}
     if path in CARGO:
-        targets = {"windows"} if path.startswith("native/") else DESKTOP | {"engine"}
+        targets = {"windows"} if path.startswith("native/") else DESKTOP.copy()
+        if path.startswith(CORE):
+            targets.add("engine")
         return targets | {"cargo_audit", "rust_scan", "rustfmt"}
-    if path == "src-tauri/examples/gesture_engine.rs":
+    if path.startswith(CORE + "examples/"):
         return {"engine", "rustfmt", "rust_scan"}
     if path in {".github/gesture_engine.py", ".github/test_gesture_engine.py"}:
         return {"engine", "python", "python_scan"}
@@ -106,7 +102,7 @@ def checks_for(path: str) -> set[str]:
     if path in PACKAGING:
         return {"windows", "python", "python_scan"} if path.endswith(".py") else {"windows"}
     if (
-        path.startswith(("frontend/", "tests-web/", "benchmarks/ipc/", "src-tauri/", "native/"))
+        path.startswith(("frontend/", "tests-web/", "benchmarks/ipc/", "src-tauri/", "native/", CORE))
         or path == "tsconfig.json"
     ):
         jobs = DESKTOP.copy()
@@ -135,7 +131,7 @@ def checks_for(path: str) -> set[str]:
             jobs = {"windows"}
         if path.startswith("benchmarks/ipc/"):
             jobs.add("ipc")
-        if path in ENGINE or path.startswith(("src-tauri/src/gesture/", "src-tauri/src/replay/")):
+        if path.startswith(CORE):
             jobs.add("engine")
         if path.endswith(".py"):
             jobs.update({"python", "python_scan"})
@@ -165,6 +161,7 @@ def select_checks(paths: list[str], *, has_nix: bool) -> set[str]:
             "tools/quality/package-lock.json",
             "src-tauri/Cargo.lock",
             "native/Cargo.lock",
+            CORE + "Cargo.lock",
             "THIRD-PARTY-NOTICES.txt",
         }:
             selected.add("spelling")

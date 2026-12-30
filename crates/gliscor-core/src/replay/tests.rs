@@ -86,7 +86,7 @@ fn replay_matches_the_shared_swipe_fixtures_on_both_edges() {
         expected: i32,
     }
 
-    let cases: Vec<Trace> = serde_json::from_str(include_str!("../../../tests-web/swipes.json")).unwrap();
+    let cases: Vec<Trace> = serde_json::from_str(include_str!("../../../../tests-web/swipes.json")).unwrap();
     assert!(!cases.is_empty());
     for case in cases {
         for (x, action) in [(0.04, Action::Volume), (0.96, Action::Brightness)] {

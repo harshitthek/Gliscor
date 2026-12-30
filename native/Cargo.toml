@@ -9,7 +9,7 @@ name = "gliscor-slint"
 path = "../src-tauri/src/native.rs"
 
 [dependencies]
-gliscor = { path = "../src-tauri", default-features = false }
+gliscor-core = { path = "../crates/gliscor-core" }
 slint = { version = "=1.19.1", default-features = false, features = [
   "std", "compat-1-2", "backend-winit", "renderer-software", "accessibility",
   "system-tray", "unstable-winit-030"
@@ -23,8 +23,15 @@ png = "0.18"
 # Use the SVG and image libraries already locked for Slint's software renderer.
 resvg = { version = "=0.49.0", default-features = false }
 image = { version = "=0.25.10", default-features = false }
-# The shared gliscor dependency enables the device and audio APIs on Windows.
-windows = "=0.62.2"
+windows = { version = "=0.62.2", features = [
+  "Foundation", "Media_Control", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader",
+  "Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_UI_Accessibility",
+  "Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_Graphics_Gdi",
+  "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com",
+  "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Variant", "Win32_System_Wmi",
+  "Win32_UI_Input", "Win32_UI_WindowsAndMessaging"
+] }
 windows-core = "=0.62.2"
 windows-future = "=0.3.2"
 windows-sys = { version = "0.61", features = [

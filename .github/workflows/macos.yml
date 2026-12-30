@@ -57,6 +57,7 @@ jobs:
           cargo clippy --release --locked --all-targets --features tauri/custom-protocol -- \
             -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
           cargo test --release --locked --features tauri/custom-protocol
+          cargo test --manifest-path ../crates/gliscor-core/Cargo.toml --release --locked --lib --target-dir target
           cargo test --release --locked --features tauri/custom-protocol --example macos_preview
       - name: Open the WKWebView check twice and require a fresh Preview each time
         working-directory: src-tauri
