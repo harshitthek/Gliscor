@@ -74,6 +74,64 @@ fn empty_trials_wrong_edges_and_center_starts_have_distinct_counts() {
 }
 
 #[test]
+fn a_quiet_contact_survives_the_report_timeout_until_lift() {
+    for pause in [0.249, 0.250, 0.251, 1.0, 60.0] {
+        let (mut trial, finger) = stroke(0.05);
+        trial.touch(pause, finger.clone(), NSTouchPhase::Moved, 0.05, 0.75);
+        assert_eq!(trial.levels(), (Some(80), Some(50)), "pause {pause}");
+        trial.touch(pause + 1.0, finger, NSTouchPhase::Ended, 0.05, 0.75);
+        assert!(trial.replay.snapshot().touches.is_empty());
+        let mut totals = Totals::default();
+        totals.record(Target::Edge(Edge::Left, true), &trial);
+        assert_eq!((totals.correct, totals.complete), (1, 1));
+    }
+}
+
+#[test]
+fn a_pause_cannot_override_cancellation_or_a_change_of_contact() {
+    for changed in [false, true] {
+        let (mut trial, finger) = stroke(0.05);
+        trial.touch(1.0, finger.clone(), NSTouchPhase::Stationary, 0.05, 0.25);
+        if changed {
+            trial.touch(2.0, NSObject::new(), NSTouchPhase::Moved, 0.05, 0.75);
+        } else {
+            trial.cancel();
+        }
+        trial.touch(3.0, finger, NSTouchPhase::Moved, 0.05, 0.75);
+        assert!(trial.cancelled);
+        assert!(trial.replay.snapshot().touches.is_empty());
+        assert_eq!(trial.levels(), (Some(50), Some(50)));
+    }
+}
+
+#[test]
+fn invalid_updates_after_a_pause_cannot_move_the_meter() {
+    for (time, phase) in [(0.9, NSTouchPhase::Moved), (1.1, NSTouchPhase::Touching)] {
+        let (mut trial, finger) = stroke(0.05);
+        trial.touch(1.0, finger.clone(), NSTouchPhase::Stationary, 0.05, 0.25);
+        trial.touch(time, finger, phase, 0.05, 0.75);
+        assert!(trial.cancelled);
+        assert!(trial.replay.snapshot().touches.is_empty());
+        assert_eq!(trial.levels(), (Some(50), Some(50)));
+    }
+}
+
+#[test]
+fn a_crossing_can_first_reach_the_strip_at_lift() {
+    for x in [0.12, 0.88] {
+        let (mut trial, finger) = stroke(0.5);
+        trial.touch(0.08, finger, NSTouchPhase::Ended, x, 0.25);
+        let mut center = Totals::default();
+        let mut crossing = Totals::default();
+        center.record(Target::Center, &trial);
+        crossing.record(Target::Crossing, &trial);
+        assert_eq!((center.complete, crossing.complete), (0, 1));
+        assert_eq!(trial.levels(), (Some(50), Some(50)));
+        assert!(trial.replay.snapshot().touches.is_empty());
+    }
+}
+
+#[test]
 fn center_controls_distinguish_staying_in_the_middle_from_entering_either_strip() {
     for x in [0.5, 0.12, 0.88] {
         let (mut trial, finger) = stroke(0.5);
