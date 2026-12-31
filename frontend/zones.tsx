@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Sun, Volume2 } from 'lucide-react'
 import { sameZones, type Region, type Snapshot, type ZoneAction, type ZonePreview, type Zones } from './model'
 import { chordName, ShortcutEditor } from './shortcut'
@@ -202,7 +202,7 @@ export function ZoneEditor({
     edited.current = document.activeElement === field ? field : null
     update(next)
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (locked) return
     const field = edited.current
     edited.current = null
