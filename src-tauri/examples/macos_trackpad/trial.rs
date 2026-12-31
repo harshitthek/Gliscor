@@ -1,3 +1,4 @@
+use gliscor_core::gesture::zones::{Region, Segment};
 use gliscor_core::gesture::{Edge, Frame, Settings, Touch};
 use gliscor_core::replay::Replay;
 use objc2::rc::Retained;
@@ -10,6 +11,7 @@ pub struct Trial {
     began: Option<f64>,
     last_ms: u32,
     edge: Option<Edge>,
+    entered_strip: bool,
     lifted: bool,
     cancelled: bool,
 }
@@ -22,6 +24,7 @@ impl Trial {
             began: None,
             last_ms: 0,
             edge: None,
+            entered_strip: false,
             lifted: false,
             cancelled: false,
         }
@@ -66,7 +69,13 @@ impl Trial {
             self.finger = None;
         } else if phase.intersects(NSTouchPhase::Touching) {
             // AppKit measures from the bottom left. Preview measures from the top left.
-            frame.touches.push(Touch { id: 1, x: x as f32, y: (1.0 - y) as f32 });
+            let touch = Touch { id: 1, x: x as f32, y: (1.0 - y) as f32 };
+            if !down && self.edge.is_none() && !self.entered_strip {
+                let settings = &self.replay.snapshot().settings;
+                self.entered_strip = Region::side(Edge::Left, Segment::Whole, settings.left).contains(touch)
+                    || Region::side(Edge::Right, Segment::Whole, settings.right).contains(touch);
+            }
+            frame.touches.push(touch);
         } else {
             return self.cancel();
         }
@@ -99,6 +108,7 @@ impl Trial {
 pub enum Target {
     Edge(Edge, bool),
     Center,
+    Crossing,
 }
 
 impl Target {
@@ -108,7 +118,8 @@ impl Target {
             "left-down" => Some(Self::Edge(Edge::Left, false)),
             "right-up" => Some(Self::Edge(Edge::Right, true)),
             "right-down" => Some(Self::Edge(Edge::Right, false)),
-            "center" | "crossing" => Some(Self::Center),
+            "center" => Some(Self::Center),
+            "crossing" => Some(Self::Crossing),
             _ => None,
         }
     }
@@ -128,10 +139,11 @@ impl Totals {
     pub fn record(&mut self, target: Target, trial: &Trial) {
         self.trials += 1;
         match (target, trial.edge) {
-            (Target::Center, Some(_)) => self.false_starts += 1,
-            (Target::Center, None) if trial.began.is_some() => {
+            (Target::Center | Target::Crossing, Some(_)) => self.false_starts += 1,
+            (Target::Center | Target::Crossing, None) if trial.began.is_some() => {
                 self.correct += 1;
-                self.complete += u32::from(trial.lifted);
+                let crossed = matches!(target, Target::Crossing);
+                self.complete += u32::from(trial.lifted && trial.entered_strip == crossed);
             }
             (_, None) => self.missed += 1,
             (Target::Edge(expected, up), Some(edge)) if edge == expected => {

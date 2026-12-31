@@ -74,6 +74,23 @@ fn empty_trials_wrong_edges_and_center_starts_have_distinct_counts() {
 }
 
 #[test]
+fn center_controls_distinguish_staying_in_the_middle_from_entering_either_strip() {
+    for x in [0.5, 0.12, 0.88] {
+        let (mut trial, finger) = stroke(0.5);
+        if x != 0.5 {
+            trial.touch(0.05, finger.clone(), NSTouchPhase::Moved, x, 0.25);
+        }
+        trial.touch(0.07, finger, NSTouchPhase::Ended, x, 0.25);
+        for (name, expected) in [("center", x == 0.5), ("crossing", x != 0.5)] {
+            let mut totals = Totals::default();
+            totals.record(Target::parse(name).unwrap(), &trial);
+            assert_eq!(totals.correct, 1);
+            assert_eq!(totals.complete, u32::from(expected), "{name} at {x}");
+        }
+    }
+}
+
+#[test]
 fn a_correct_start_still_needs_motion_in_the_requested_direction_and_lift() {
     let mut totals = Totals::default();
     let down = Target::parse("right-down").unwrap();
@@ -81,9 +98,11 @@ fn a_correct_start_still_needs_motion_in_the_requested_direction_and_lift() {
         let (mut trial, finger) = stroke(0.95);
         let end = if i == 0 { 0.75 } else { 0.05 };
         trial.touch(0.05, finger.clone(), NSTouchPhase::Moved, 0.95, end);
-        trial.touch(0.07, finger, NSTouchPhase::Ended, 0.95, end);
+        if i != 1 {
+            trial.touch(0.07, finger, NSTouchPhase::Ended, 0.95, end);
+        }
         totals.record(down, &trial);
     }
-    assert_eq!((totals.trials, totals.correct, totals.complete), (20, 20, 19));
+    assert_eq!((totals.trials, totals.correct, totals.complete), (20, 20, 18));
     assert!(Target::parse("unknown").is_none());
 }

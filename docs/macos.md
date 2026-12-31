@@ -75,10 +75,12 @@ Esc quits.
 | `crossing` | 20 | Start in the middle and enter a strip |
 
 **Correct** counts the first contact. **Complete** also requires lift and, for
-edge trials, a level change in the expected direction. Missing the initial
-contact counts as a miss even if motion arrives later. A center start recognized
-as an edge counts as a false start. Run focus loss, resting thumb and second
-finger checks separately. Each should cancel the stroke until a new trial.
+edge trials, a level change in the expected direction. A completed `crossing`
+must enter either strip. A completed `center` trial must stay outside both.
+Missing the initial contact counts as a miss even if motion arrives later.
+A center start recognized as an edge counts as a false start.
+Run focus loss, resting thumb and second finger checks separately. Each should
+cancel the stroke until a new trial.
 
 For [#49](https://github.com/harshitthek/Gliscor/issues/49), report totals per
 set, Mac model, macOS build, device, commit and any untested cases. Keep
