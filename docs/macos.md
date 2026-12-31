@@ -77,6 +77,8 @@ Esc quits.
 **Correct** counts the first contact. **Complete** also requires lift and, for
 edge trials, a level change in the expected direction. A completed `crossing`
 must enter either strip. A completed `center` trial must stay outside both.
+The final position at lift counts for these two checks. A pause between
+events from the same finger keeps the trial active until lift or cancellation.
 Missing the initial contact counts as a miss even if motion arrives later.
 A center start recognized as an edge counts as a false start.
 Run focus loss, resting thumb and second finger checks separately. Each should
@@ -112,6 +114,10 @@ events only. It never substitutes pointer movement or scrolling for contact.
 A duplicate repeats the previous contact identity, event time, phase and
 position. Time to first change runs from the reported start to the first
 meter change. The mean includes only strokes that changed a meter.
+
+Before scoring, press Return and drag the diagnostic's title bar for more
+than 15 seconds. Check that the background trial ends during the drag and
+the count stays fixed after release. Restart the example to clear this trial.
 
 Check scrolling, pinch, drag, Spaces and Mission Control separately. Stop at
 the first disruption. Verify normal input after stopping and after quitting.

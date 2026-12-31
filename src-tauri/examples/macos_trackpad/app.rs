@@ -9,13 +9,19 @@ use objc2_app_kit::{
     NSWindowStyleMask,
 };
 use objc2_foundation::{
-    ns_string, MainThreadMarker, NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
-    NSString, NSTimer,
+    ns_string, MainThreadMarker, NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop,
+    NSRunLoopCommonModes, NSSize, NSString, NSTimer,
 };
 use std::cell::RefCell;
 use std::ptr::NonNull;
 
 const OBSERVATION_SECONDS: f64 = 15.0;
+
+fn schedule_timeout(timer: &NSTimer) {
+    // Common modes keep the deadline active while AppKit tracks a window drag.
+    // SAFETY: The timer is registered on its owning thread with Foundation's common modes.
+    unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(timer, NSRunLoopCommonModes) };
+}
 
 struct Observer {
     start: f64,
@@ -98,8 +104,8 @@ define_class!(
         }
 
         #[unsafe(method(expire:))]
-        fn expire(&self, _: &NSTimer) {
-            if self.observing() {
+        fn expire(&self, timer: &NSTimer) {
+            if self.is_current_timer(timer) {
                 self.finish();
             }
         }
@@ -123,6 +129,12 @@ impl Pad {
         self.ivars().active.borrow().as_ref().is_some_and(|active| active.observer.is_some())
     }
 
+    fn is_current_timer(&self, timer: &NSTimer) -> bool {
+        let current = self.ivars().active.borrow();
+        let observer = current.as_ref().and_then(|active| active.observer.as_ref());
+        observer.is_some_and(|o| std::ptr::eq(&*o.timer, timer))
+    }
+
     fn monitor(&self, start: f64) -> Option<Observer> {
         let view = Weak::new(self);
         let callback = RcBlock::new(move |event: NonNull<NSEvent>| {
@@ -135,7 +147,7 @@ impl Pad {
         let token = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::Gesture, &callback)?;
         // SAFETY: expire: accepts one NSTimer and runs on this view's main run loop.
         let timer = unsafe {
-            NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
+            NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
                 OBSERVATION_SECONDS,
                 self,
                 objc2::sel!(expire:),
@@ -143,6 +155,7 @@ impl Pad {
                 false,
             )
         };
+        schedule_timeout(&timer);
         Some(Observer { start, token, timer })
     }
 
@@ -218,10 +231,11 @@ impl Pad {
         }
         let done = trial.finished();
         drop(current);
-        if start.is_some() && done {
-            self.finish();
-        } else {
+        if start.is_none() {
             self.refresh();
+        } else if done {
+            // The background prompt and totals stay unchanged until the trial ends.
+            self.finish();
         }
     }
 
@@ -302,4 +316,26 @@ pub fn run() {
     window.makeKeyAndOrderFront(None);
     app.activate();
     app.run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timeout_is_scheduled_in_tracking_mode_and_removed_on_stop() {
+        // Cargo runs tests off the main thread. Give this run loop a tracking mode
+        // in its common set, as AppKit does for the application's main run loop.
+        let run_loop = NSRunLoop::currentRunLoop().getCFRunLoop();
+        let tracking = ns_string!("GliscorTestTrackingMode");
+        run_loop.add_common_mode(Some(tracking.as_ref()));
+        let callback = RcBlock::new(|_: NonNull<NSTimer>| {});
+        // SAFETY: The empty callback captures no state and can run on any thread.
+        let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(15.0, false, &callback) };
+        schedule_timeout(&timer);
+        let scheduled = || run_loop.contains_timer(Some((*timer).as_ref()), Some(tracking.as_ref()));
+        assert!(scheduled());
+        timer.invalidate();
+        assert!(!scheduled());
+    }
 }

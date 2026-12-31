@@ -1,5 +1,6 @@
 use gliscor_core::gesture::zones::{Region, Segment};
 use gliscor_core::gesture::{Edge, Frame, Settings, Touch};
+use gliscor_core::preview::INPUT_TIMEOUT;
 use gliscor_core::replay::Replay;
 use objc2::rc::Retained;
 use objc2_app_kit::NSTouchPhase;
@@ -7,6 +8,7 @@ use objc2_foundation::NSObject;
 
 pub struct Trial {
     replay: Replay,
+    replay_ms: u32,
     finger: Option<Retained<NSObject>>,
     began: Option<f64>,
     last_ms: u32,
@@ -23,6 +25,7 @@ impl Trial {
     pub fn new() -> Self {
         Self {
             replay: Replay::new(Settings::default()).expect("valid default settings"),
+            replay_ms: 0,
             finger: None,
             began: None,
             last_ms: 0,
@@ -45,7 +48,7 @@ impl Trial {
         if !self.lifted {
             self.cancelled = true;
             self.finger = None;
-            self.replay.receive(0, self.last_ms, Some(Frame::default()));
+            self.replay.receive(0, self.replay_ms, Some(Frame::default()));
         }
     }
 
@@ -87,23 +90,28 @@ impl Trial {
         let elapsed = time - self.began.expect("matching contact has a start");
         let ms = (elapsed * 1000.0).round() as u32;
         let mut frame = Frame::default();
+        let touch = Touch { id: 1, x: x as f32, y: (1.0 - y) as f32 };
         if phase == NSTouchPhase::Ended {
             self.lifted = true;
             self.finger = None;
         } else if matches!(phase, NSTouchPhase::Began | NSTouchPhase::Moved | NSTouchPhase::Stationary) {
             // AppKit measures from the bottom left. Preview measures from the top left.
-            let touch = Touch { id: 1, x: x as f32, y: (1.0 - y) as f32 };
-            if !down && self.edge.is_none() && !self.entered_strip {
-                let settings = &self.replay.snapshot().settings;
-                self.entered_strip = Region::side(Edge::Left, Segment::Whole, settings.left).contains(touch)
-                    || Region::side(Edge::Right, Segment::Whole, settings.right).contains(touch);
-            }
             frame.touches.push(touch);
         } else {
             return self.cancel();
         }
+        // The last position can complete a crossing. Replay still gets an empty lift frame.
+        if !down && self.edge.is_none() && !self.entered_strip {
+            let settings = &self.replay.snapshot().settings;
+            self.entered_strip = Region::side(Edge::Left, Segment::Whole, settings.left).contains(touch)
+                || Region::side(Edge::Right, Segment::Whole, settings.right).contains(touch);
+        }
+        // AppKit can stay silent while the same finger rests in place. Bound only the
+        // replay gap, keeping the event time for ordering and latency measurements.
+        let gap = (ms - self.last_ms).min(INPUT_TIMEOUT.as_millis() as u32 - 1);
+        self.replay_ms += gap;
         self.last_ms = ms;
-        self.replay.receive(0, ms, Some(frame));
+        self.replay.receive(0, self.replay_ms, Some(frame));
         if down {
             self.edge = self.replay.snapshot().edge;
         } else if self.first_change.is_none() && self.levels() != (Some(50), Some(50)) {
