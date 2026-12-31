@@ -48,17 +48,11 @@ jobs:
         working-directory: native
         run: cargo test --release --locked
       - name: Check window teardown, second launch and background memory in Preview
-        timeout-minutes: 2
+        timeout-minutes: 3
         working-directory: native
         run: |
           ./test-profile-background.ps1
-          & ./target/release/gliscor-slint.exe --verify-background | Out-Host
-          if ($LASTEXITCODE) {
-            $code = $LASTEXITCODE
-            if (Test-Path verification-error.txt) { Get-Content verification-error.txt }
-            exit $code
-          }
-          Get-Content background-profile.csv
+          ./verify-background.ps1
       - name: Capture the Slint window without device access
         timeout-minutes: 3
         working-directory: native

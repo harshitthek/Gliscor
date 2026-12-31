@@ -1,7 +1,7 @@
 //! Windows release-build check. No settings, startup registration, HID, or system writes.
-//! This is a single-process Preview budget. Live also needs the laptop process-tree check.
+//! The supervised check also measures descendants and starts a second executable.
 use super::{Desktop, Kind, Mode};
-use crate::{editor::Editing, wake, AppWindow, Desk};
+use crate::{editor::Editing, AppWindow, Desk, Instance};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
     cell::Cell,
@@ -32,7 +32,19 @@ enum Step {
 }
 
 pub fn verify() -> Result<(), Box<dyn std::error::Error>> {
-    let d = Desktop::new(Editing::default(), wake::event()?, None)?;
+    // Use production activation without ever opening the user's real mutex or settings.
+    let name = |pid: u32| format!("Gliscor-Preview-check-{pid}");
+    let argument = std::env::args_os().nth(2);
+    let supervised = argument.as_deref() == Some(std::ffi::OsStr::new("--profile-tree"));
+    if let Some(target) = argument.filter(|_| !supervised) {
+        let pid = target.to_str().ok_or("Invalid Preview PID")?.parse::<u32>()?;
+        if Instance::acquire(&name(pid))?.is_some() {
+            return Err("Second launch did not find the Preview instance".into());
+        }
+        return Ok(());
+    }
+    let instance = Instance::acquire(&name(std::process::id()))?.ok_or("Preview instance already running")?;
+    let d = Desktop::new(Editing::default(), instance.1.try_clone()?, None)?;
     d.open()?;
     assert!(d.hide().is_err());
     d.configure(Mode::default().with_kind(Kind::Tray), false)?;
@@ -46,7 +58,9 @@ pub fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let mut step = Step::Open;
     let mut since = Instant::now();
     timer.start(TimerMode::Repeated, Duration::from_millis(350), move || {
-        assert!(since.elapsed() < Duration::from_secs(10), "Window transition timed out");
+        let waiting = supervised && !cycle.is_multiple_of(2) && matches!(step, Step::Restoring);
+        let limit = if waiting { 45 } else { 10 };
+        assert!(since.elapsed() < Duration::from_secs(limit), "Window transition timed out");
         assert!(std::sync::Arc::ptr_eq(&original, &d.editing.borrow().state));
         assert!(!d.editing.borrow().snapshot().live);
         match &step {
@@ -98,7 +112,6 @@ pub fn verify() -> Result<(), Box<dyn std::error::Error>> {
                 assert!(d.window.borrow().is_none() && !d.poll.running());
                 assert!(old.upgrade().is_none(), "Settings window is still retained");
                 let bytes = private_bytes();
-                writeln!(log, "{cycle},background,{bytes}").unwrap();
                 assert!(bytes < 20 * 1024 * 1024, "Background Preview uses {bytes} private bytes");
                 // An unloaded window must not stop the recognizer or change mode.
                 let mut state = original.lock().unwrap();
@@ -112,9 +125,11 @@ pub fn verify() -> Result<(), Box<dyn std::error::Error>> {
                 state.receive(Ok(crate::gesture::Frame::default()), Instant::now());
                 assert_ne!(state.view.volume, Some(volume));
                 drop(state);
+                // This row tells the observer the window is gone and the swipe completed.
+                writeln!(log, "{cycle},background,{bytes}").unwrap();
                 if cycle.is_multiple_of(2) {
                     d.tray.invoke_toggle();
-                } else {
+                } else if !supervised {
                     assert_ne!(unsafe { SetEvent(d.restore.as_raw_handle()) }, 0);
                 }
                 step = Step::Restoring;

@@ -115,7 +115,9 @@ For a report-rate bug, add the same path with intermediate points. For a boundar
 
 ## Slint background checks
 
-On Windows, run `native\target\release\gliscor-slint.exe --verify-background` in a writable test directory. The check uses in-memory settings, a private event and no device workers. It checks five window lifetimes, measures private working set in `background-profile.csv` and fails at 20 MiB in background Preview. Keep the [laptop results](https://github.com/harshitthek/Gliscor/issues/38) separate.
+On Windows, run `pwsh -File native/verify-background.ps1` after building the Slint release executable. It uses in-memory settings, an isolated instance name and no device workers. All five cycles verify a hidden swipe and enforce a private working set below 20 MiB for Gliscor. Cycles 1, 3 and 5 also check the process tree twice while hidden, then launch a second copy to restore the first through the Windows mutex and event. Cycles 2 and 4 restore from the tray.
+
+Running `gliscor-slint.exe --verify-background` alone checks the main process and simulates activation. Keep the [laptop results](https://github.com/harshitthek/Gliscor/issues/75) separate.
 
 1. On the same laptop and power plan, compare the previous build and the candidate with identical settings. Verify that closing quits by default. Enable **Close to tray only**, check unsaved edits, then customize each shortcut separately. Swap the keys, test duplicate and gesture conflicts, then try a second key reserved by another app. Confirm both previous assignments still work and any new reservation was released. Check Cancel, Reset defaults, disabling and re-enabling shortcuts and persistence after restart. Confirm a second launch restores the window with the same process ID.
 2. Find the main process ID in Task Manager. Run the following command separately for `open`, `minimized` and `background`, first idle and then during equivalent swipes. Use the same process for all three states. Repeat in Live on supported hardware. Restore original levels and preferences.

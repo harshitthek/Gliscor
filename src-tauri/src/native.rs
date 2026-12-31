@@ -64,11 +64,11 @@ fn notice(message: &str, icon: u32) {
 struct Instance(HANDLE, OwnedHandle);
 
 impl Instance {
-    fn acquire() -> std::io::Result<Option<Self>> {
+    fn acquire(name: &str) -> std::io::Result<Option<Self>> {
         // Share the Tauri single-instance mutex: two HID listeners could
         // otherwise deliver the same gesture twice. No window-title matching.
-        let mutex: Vec<u16> = "dev.harshitthek.glider-sim\0".encode_utf16().collect();
-        let wake: Vec<u16> = "dev.harshitthek.glider-slint-show\0".encode_utf16().collect();
+        let mutex: Vec<u16> = format!("{name}-sim\0").encode_utf16().collect();
+        let wake: Vec<u16> = format!("{name}-slint-show\0").encode_utf16().collect();
         unsafe {
             let event = CreateEventW(std::ptr::null(), 0, 0, wake.as_ptr());
             if event.is_null() {
@@ -387,7 +387,7 @@ fn run(capture: bool, background_test: bool) -> Result<(), Box<dyn std::error::E
     if background_test {
         return desktop::verify();
     }
-    let Some(instance) = Instance::acquire()? else { return Ok(()) };
+    let Some(instance) = Instance::acquire("dev.harshitthek.glider")? else { return Ok(()) };
     let (editing, path) = load()?;
     desktop::run(editing, path, instance.1.try_clone()?)
 }

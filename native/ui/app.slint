@@ -15,6 +15,7 @@ export component Tray inherits SystemTrayIcon {
     in property <string> pause-chord;
     in property <bool> unloaded;
     in property <bool> resumable;
+    in property <bool> retry-pause;
     callback restore;
     callback toggle;
     callback pause;
@@ -32,7 +33,7 @@ export component Tray inherits SystemTrayIcon {
             activated => { root.toggle(); }
         }
         MenuItem {
-            title: (root.resumable ? "Resume Live" : "Switch to preview") +
+            title: (root.retry-pause ? "Retry saving Preview" : root.resumable ? "Resume Live" : "Switch to preview") +
                    (root.background == 2 ? "    " + root.pause-chord : "");
             activated => { root.pause(); }
         }

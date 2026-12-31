@@ -7,14 +7,21 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = Get-Process -Id $RootId
-$started = $root.StartTime
+$started = (Get-Process -Id $RootId).StartTime
+if (!$started) { throw "Root start time unavailable." }
+
+function Assert-GliscorProfileRoot {
+    # Refresh() can keep a cached StartTime even after Windows reuses the PID.
+    $current = Get-Process -Id $RootId
+    if ($current.HasExited -or $current.StartTime -ne $started) { throw "Gliscor exited during sampling." }
+}
+
 $records = for ($i = 0; $i -lt $Samples; $i++) {
     # A short-lived level reader can exit after the counter snapshot.
     for ($attempt = 1; $attempt -le 3; $attempt++) {
+        Assert-GliscorProfileRoot
+        $child = $null
         try {
-            $root.Refresh()
-            if ($root.HasExited -or $root.StartTime -ne $started) { throw "Gliscor exited during sampling." }
             $rows = Get-CimInstance -ClassName Win32_PerfRawData_PerfProc_Process |
                 Where-Object { $_.IDProcess -gt 0 }
             $tree = @($rows | Where-Object IDProcess -eq $RootId)
@@ -26,8 +33,10 @@ $records = for ($i = 0; $i -lt $Samples; $i++) {
                 $children = @($rows | Where-Object {
                     if ($_.CreatingProcessID -in $children.IDProcess -and $_.IDProcess -notin $tree.IDProcess) {
                         # A parent PID can be reused while a previous owner's child is still alive.
-                        $created = (Get-Process -Id $_.IDProcess).StartTime
+                        $child = Get-Process -Id $_.IDProcess
+                        $created = $child.StartTime
                         if (!$created) { throw "Child start time unavailable." }
+                        $child = $null
                         if ($created -ge $birth[[long]$_.CreatingProcessID]) {
                             $birth[[long]$_.IDProcess] = $created
                             $true
@@ -38,14 +47,21 @@ $records = for ($i = 0; $i -lt $Samples; $i++) {
             }
             break
         } catch {
-            if ($attempt -eq 3 -or $_.FullyQualifiedErrorId -ne
-                "NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand") { throw }
+            $missing = $_.FullyQualifiedErrorId -eq
+                "NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand"
+            if ($attempt -eq 3 -or !($missing -or ($child -and $child.HasExited))) { throw }
         }
     }
-    $bytes = ($tree | Measure-Object -Property WorkingSetPrivate -Sum).Sum
+    $bytes = 0L
+    foreach ($process in $tree) {
+        $private = $process.WorkingSetPrivate
+        if ($null -eq $private -or $private -lt 0) { throw "Private working set unavailable." }
+        $bytes += [long]$private
+    }
     if ($bytes -le 0) { throw "Private working set unavailable." }
     $threads = Get-CimInstance -ClassName Win32_PerfRawData_PerfProc_Thread |
         Where-Object { $_.IDProcess -in $tree.IDProcess }
+    Assert-GliscorProfileRoot
     if (!$threads) { throw "Thread counters unavailable." }
     $threadTicks = $threads[0].Timestamp_PerfTime
     $frequency = $threads[0].Frequency_PerfTime

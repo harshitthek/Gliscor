@@ -214,9 +214,12 @@ impl Desktop {
         if let Some(ui) = self.window.borrow().as_ref() {
             ui.invoke_sample(force);
         }
-        let resumable = self.editing.borrow().resumable;
-        if self.tray.get_resumable() != resumable {
-            self.tray.set_resumable(resumable);
+        let editing = self.editing.borrow();
+        if self.tray.get_resumable() != editing.resumable {
+            self.tray.set_resumable(editing.resumable);
+        }
+        if self.tray.get_retry_pause() != editing.retry_pause {
+            self.tray.set_retry_pause(editing.retry_pause);
         }
     }
 

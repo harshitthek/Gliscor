@@ -16,6 +16,7 @@ pub struct Editing {
     pub state: Shared,
     pub background: crate::background::Mode,
     pub resumable: bool,
+    pub retry_pause: bool,
     pub storage: Option<Storage>,
     pub right: bool,
     pub modal: &'static str,
@@ -153,8 +154,8 @@ impl Editing {
         }
         // Preview on launch cannot be toggled into Live by a global shortcut.
         let result = self.act("pause", 0);
-        // Pausing can succeed in memory before the Remember Live write fails.
-        self.resumable = enabled && live && !self.snapshot().live;
+        // A failed pause write must be retried in Preview, never as a resume.
+        self.resumable = enabled && live && result.is_ok() && !self.snapshot().live;
         result
     }
 
@@ -171,6 +172,7 @@ impl Editing {
         // explicit Resume action available so the user can retry it.
         if !live || result.is_ok() {
             self.resumable = false;
+            self.retry_pause = result.is_err();
         }
         // Pausing takes effect before the startup preference is persisted.
         // Restore the displayed draft even if that write failed.
@@ -286,7 +288,7 @@ impl Editing {
             if n == 0 {
                 self.resumable = false;
             }
-            if v.live != (n == 1) {
+            if v.live != (n == 1) || (n == 0 && self.retry_pause) {
                 self.mode(n == 1)?;
             }
             return Ok(());
@@ -302,6 +304,7 @@ impl Editing {
                 // The fixture uses only the in-memory recognizer.
                 self.state.lock().unwrap().configure(s, v.live);
             }
+            self.retry_pause = false;
             self.pending = None;
             self.trial = None;
             self.modal = "";

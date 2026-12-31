@@ -256,10 +256,50 @@ fn failed_remembered_resume_can_retry_without_enabling_live_early() {
     let live = fs::read(&file).unwrap();
     fs::write(&file, b"{").unwrap();
     assert!(e.tray_pause().unwrap_err().contains("Could not save the startup mode"));
-    assert!(e.resumable && !e.snapshot().live);
+    assert!(!e.resumable && !e.snapshot().live);
     fs::write(&file, live).unwrap();
     e.tray_pause().unwrap();
-    assert!(!e.resumable && e.snapshot().live);
+    assert!(!e.resumable && !e.snapshot().live);
+    assert!(!stored(&dir).snapshot().live);
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn failed_pause_retries_preview_without_resuming_or_losing_edits() {
+    use crate::background::{Kind, Mode};
+    let dir = std::env::temp_dir().join(format!("gliscor-pause-{}", std::process::id()));
+    let mut e = stored(&dir);
+    e.background = Mode::default().with_kind(Kind::Keys);
+    e.act("remember", 0).unwrap();
+    e.act("apply", 0).unwrap();
+    let file = dir.join("settings.json");
+    // Block the temporary write while leaving the previous Live file readable.
+    let staging = file.with_extension(format!("{}.tmp", std::process::id()));
+    for from_tray in [true, false] {
+        e.act("mode", 1).unwrap();
+        e.act("width", 18).unwrap();
+        fs::create_dir(&staging).unwrap();
+        assert!(e.tray_pause().is_err());
+        assert!(e.retry_pause && !e.resumable && !e.snapshot().live);
+        assert!(stored(&dir).snapshot().live);
+        assert!(e.tray_pause().is_err());
+        assert!(!e.snapshot().live);
+        fs::remove_dir(&staging).unwrap();
+        if from_tray {
+            e.tray_pause().unwrap();
+        } else {
+            e.act("mode", 0).unwrap();
+        }
+        assert!(!e.retry_pause && !e.resumable && !e.snapshot().live);
+        assert!(!stored(&dir).snapshot().live);
+        assert_eq!(e.pending.unwrap().left.width, 18);
+        e.act("discard", 0).unwrap();
+        // An ordinary click on the selected Preview tab needs no disk write.
+        fs::create_dir(&staging).unwrap();
+        e.act("mode", 0).unwrap();
+        fs::remove_dir(&staging).unwrap();
+    }
     fs::remove_file(file).unwrap();
     fs::remove_dir(dir).unwrap();
 }

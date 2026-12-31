@@ -58,7 +58,9 @@ These keys apply across Windows and can override shortcuts in other apps. If Win
 
 Click the tray icon, choose **Show Gliscor** or launch Slint again to restore the window. Hiding and restoring keep the current mode and meter settings. **Resume Live** is available only after pausing Live from the tray or its shortcut. Choose **Quit Gliscor** to exit completely.
 
-Slint saves this choice separately in `%APPDATA%\dev.harshitthek.glider\slint\background.txt`. Tauri ignores it. The v0.2 downloads keep the original close behavior.
+If **Remember Live mode** cannot save a pause, Gliscor pauses immediately but may still start in Live next time. Choose **Retry saving Preview** in the tray, press the pause shortcut again or select **Preview** to retry before quitting. A retry keeps you in Preview.
+
+Slint saves the background preference separately in `%APPDATA%\dev.harshitthek.glider\slint\background.txt`. Tauri ignores it. The v0.2 downloads keep the original close behavior.
 
 ## Pointer hold
 
