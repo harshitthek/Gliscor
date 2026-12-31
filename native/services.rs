@@ -320,14 +320,9 @@ fn conflicting_gesture_cannot_be_applied_over_registered_shortcuts() {
     use crate::background::{Kind, Mode};
     let background = Mode::default().with_kind(Kind::Keys);
     let mut e = Editing { background, focused: true, ..Editing::default() };
-    for (action, value) in [
-        ("zones", 0),
-        ("binding", 7),
-        ("key", 26),
-        ("shift", 0),
-        ("confirm-key", 0),
-        ("keep", 0),
-    ] {
+    for (action, value) in
+        [("zones", 0), ("binding", 7), ("key", 26), ("shift", 0), ("confirm-key", 0), ("keep", 0)]
+    {
         e.act(action, value).unwrap();
     }
     assert!(e.act("apply", 0).unwrap_err().contains("Ctrl + Shift + Z"));
