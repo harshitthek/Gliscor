@@ -915,6 +915,29 @@ class DesktopUI(unittest.TestCase):
             expect(field).to_be_enabled()
             expect(field).to_be_focused()
 
+    def test_zone_edit_started_during_a_poll_keeps_focus(self):
+        self.in_preview()
+        self.button("Try zones").click()
+        self.page.get_by_role("combobox", name="Top", exact=True).select_option("volume")
+        corners = self.page.get_by_role("switch", name="Corner play/pause and mute")
+        expect(corners).to_be_enabled()
+        self.delay_zone_edits()
+        # Start the edit after the poll updates the DOM, before passive effects run.
+        corners.evaluate("""field => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            field.focus();
+            field.click();
+          });
+          observer.observe(document.querySelector('.zone-readout span'),
+                           {subtree: true, childList: true, characterData: true});
+          state.feedback = 'Started outside the strip';
+        }""")
+        expect(corners).to_be_disabled()
+        self.page.evaluate("window.releaseEdit()")
+        expect(corners).to_be_enabled()
+        expect(corners).to_be_focused()
+
     def test_escape_during_zone_edit_closes_once_with_the_updated_epoch(self):
         self.in_preview()
         self.boundary("Right").press("End")
