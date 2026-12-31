@@ -59,6 +59,7 @@ jobs:
           cargo test --release --locked --features tauri/custom-protocol
           cargo test --manifest-path ../crates/gliscor-core/Cargo.toml --release --locked --lib --target-dir target
           cargo test --release --locked --features tauri/custom-protocol --example macos_preview
+          cargo test --release --locked --no-default-features --example macos_trackpad
       - name: Open the WKWebView check twice and require a fresh Preview each time
         working-directory: src-tauri
         run: |

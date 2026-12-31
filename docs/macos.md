@@ -50,3 +50,38 @@ fit a 920 × 630 content area. Gliscor.app keeps the native title bar.
 The example drives the controls from JavaScript, closes the window and
 runs a second time to check the initial state.
 Keyboard navigation and permission prompts still need the manual checks above.
+
+## Focused trackpad trials
+
+The [Rust example](../src-tauri/examples/macos_trackpad/main.rs) runs separately
+from Gliscor.app. It accepts indirect touches in its key window and sends each
+stroke through the same in-memory Preview as replay. Only totals go to stdout.
+
+```sh
+cd src-tauri
+cargo run --locked --no-default-features --example macos_trackpad -- left-up
+```
+
+Run one set per launch, separately for the built-in trackpad and Magic Trackpad.
+Mark the same landing points inside the outer 12% of each side. Before **each**
+stroke, return the pointer to the same spot in the window and lift all fingers.
+Press Space, make one stroke, lift and press Space again, even if nothing moved.
+Esc quits.
+
+| Argument | Strokes | Motion |
+| --- | ---: | --- |
+| `left-up`, `left-down`, `right-up`, `right-down` | 20 each | Straight along the marked edge |
+| `center` | 40 | Start and stay in the middle |
+| `crossing` | 20 | Start in the middle and enter a strip |
+
+**Correct** counts the first contact. **Complete** also requires lift and, for
+edge trials, a level change in the expected direction. Missing the initial
+contact counts as a miss even if motion arrives later. A center start recognized
+as an edge counts as a false start. Run focus loss, resting thumb and second
+finger checks separately. Each should cancel the stroke until a new trial.
+
+For [#49](https://github.com/harshitthek/Gliscor/issues/49), report totals per
+set, Mac model, macOS build, device, commit and any untested cases. Keep
+coordinates and device identifiers private. The [#25](https://github.com/harshitthek/Gliscor/issues/25)
+target is at least 19 correct starts in each set of 20 edge strokes and zero
+false starts. Missing control contacts leave the result inconclusive.
