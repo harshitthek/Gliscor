@@ -43,6 +43,23 @@ Open the sliders button beside **?**.
 | Start at sign-in | Off | Opens this executable when you sign in. Turn it off before moving the program. |
 | Remember Live mode | Off | Restores the last saved mode independently of sign-in. Switching to Preview also pauses the next launch. |
 
+## Background mode
+
+In the Windows Slint development build, right-click the Gliscor tray icon and open **Background mode**. The default is **Off**. With background mode on, finish any guide and apply or discard edits before closing the window. Closing or choosing **Hide to tray** unloads it. Minimizing keeps it in memory.
+
+Choose **Customize shortcuts** to edit the two actions separately. Each accepts Ctrl or Alt, with optional Shift, plus a letter, digit, arrow or F1–F11. Alt+F4 is reserved. **Reset defaults** changes the draft. **Save shortcuts** turns on close to tray and activates both shortcuts. Cancel or press Esc to leave your assignments unchanged.
+
+| Action | Default shortcut |
+| --- | --- |
+| Hide or show Gliscor | Ctrl+Shift+Z |
+| Pause or resume Live | Ctrl+Shift+P |
+
+These keys apply across Windows and can override shortcuts in other apps. If Windows rejects a shortcut or a gesture already uses it, choose another combination. The previous assignments stay active if saving fails. **Close to tray only** releases both keys. Choose **Close to tray and use shortcuts** to reuse the saved assignments.
+
+Click the tray icon, choose **Show Gliscor** or launch Slint again to restore the window. Hiding and restoring keep the current mode and meter settings. **Resume Live** is available only after pausing Live from the tray or its shortcut. Choose **Quit Gliscor** to exit completely.
+
+Slint saves this choice separately in `%APPDATA%\dev.harshitthek.glider\slint\background.txt`. Tauri ignores it. The v0.2 downloads keep the original close behavior.
+
 ## Pointer hold
 
 In **Preview**, open **Windows settings** and turn on **Hold pointer during swipes**. For a stationary cursor on the left edge, move **Travel** all the way left to **On touch** and leave **Delay** at **0 ms**. Switch off **Right edge** if you want ordinary pointer movement there. Swipe with one finger. **Would hold pointer** shows when the hold would start. Preview always lets the pointer move.

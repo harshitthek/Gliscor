@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Windows desktop entry point built by native/Cargo.toml.
 use gliscor_core::gesture;
+#[path = "../../native/background.rs"]
+mod background;
 mod config;
+#[path = "../../native/desktop.rs"]
+mod desktop;
 #[path = "../../native/editor.rs"]
 mod editor;
 mod input;
@@ -18,6 +22,8 @@ mod services;
 mod session;
 #[path = "../../native/verify.rs"]
 mod verify;
+#[path = "../../native/wake.rs"]
+mod wake;
 
 slint::include_modules!();
 
@@ -31,20 +37,16 @@ use slint::winit_030::{
     },
     EventResult, WinitWindowAccessor,
 };
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::ComponentHandle;
 use std::{
     cell::RefCell,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-    time::Duration,
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, WAIT_OBJECT_0},
-    System::Threading::{CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject},
+    Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE},
+    System::Threading::{CreateEventW, CreateMutexW, SetEvent},
     UI::WindowsAndMessaging::{
         MessageBoxW, SystemParametersInfoW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
         SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST,
@@ -59,7 +61,7 @@ fn notice(message: &str, icon: u32) {
     }
 }
 
-struct Instance(HANDLE, HANDLE);
+struct Instance(HANDLE, OwnedHandle);
 
 impl Instance {
     fn acquire() -> std::io::Result<Option<Self>> {
@@ -75,14 +77,14 @@ impl Instance {
             let has_slint_listener = GetLastError() == ERROR_ALREADY_EXISTS;
             let lock = CreateMutexW(std::ptr::null(), 0, mutex.as_ptr());
             let error = GetLastError();
-            let instance = Self(lock, event);
+            let instance = Self(lock, OwnedHandle::from_raw_handle(event));
             if lock.is_null() {
                 return Err(std::io::Error::from_raw_os_error(error as i32));
             }
             if error == ERROR_ALREADY_EXISTS {
                 // Tauri owns the same mutex but cannot receive the Slint event.
                 if has_slint_listener {
-                    if SetEvent(event) == 0 {
+                    if SetEvent(instance.1.as_raw_handle()) == 0 {
                         return Err(std::io::Error::last_os_error());
                     }
                 } else {
@@ -102,7 +104,6 @@ impl Drop for Instance {
             if !self.0.is_null() {
                 CloseHandle(self.0);
             }
-            CloseHandle(self.1);
         }
     }
 }
@@ -159,12 +160,12 @@ fn both_desktops_share_settings_without_overwriting_the_trial() {
     fs::remove_dir(base).unwrap();
 }
 
-fn load() -> Result<Editing, String> {
+fn load() -> Result<(Editing, PathBuf), String> {
     let base = PathBuf::from(std::env::var_os("APPDATA").ok_or("No roaming configuration folder")?)
         .join("dev.harshitthek.glider");
     let program = config::sign_in_program()?;
     let startup = program.is_enabled().ok();
-    Ok(load_from(&base, program, startup))
+    Ok((load_from(&base, program, startup), base.join("slint/background.txt")))
 }
 
 fn load_from(base: &Path, program: auto_launch::AutoLaunch, startup: Option<bool>) -> Editing {
@@ -366,15 +367,7 @@ impl ContactWake {
     }
 }
 
-fn run(capture: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let instance = if capture {
-        None
-    } else {
-        let Some(lock) = Instance::acquire()? else { return Ok(()) };
-        Some(lock)
-    };
-    let editing = if capture { Editing::default() } else { load()? };
-    let context = Rc::new(RefCell::new(editing));
+fn window(context: Rc<RefCell<Editing>>, capture: bool) -> Result<AppWindow, slint::PlatformError> {
     let ui = AppWindow::new()?;
     paint::install(&ui);
     ui.global::<Desk>().set_keys(presenter::key_names());
@@ -382,64 +375,21 @@ fn run(capture: bool) -> Result<(), Box<dyn std::error::Error>> {
     appearance(&ui);
     refresh(&ui, &context.borrow());
     bind_controls(&ui, context.clone());
-    wire(&ui, context.clone(), capture);
+    wire(&ui, context, capture);
+    Ok(ui)
+}
+
+fn run(capture: bool, background_test: bool) -> Result<(), Box<dyn std::error::Error>> {
     if capture {
-        return verify::capture(ui, context);
+        let context = Rc::new(RefCell::new(Editing::default()));
+        return verify::capture(window(context.clone(), true)?, context);
     }
-    let tray = Tray::new()?;
-    let weak = ui.as_weak();
-    tray.on_restore(move || {
-        if let Some(ui) = weak.upgrade() {
-            show(&ui);
-        }
-    });
-    let weak = ui.as_weak();
-    let state = context.clone();
-    tray.on_pause(move || {
-        if let Some(ui) = weak.upgrade() {
-            dispatch(&ui, &state, "pause", 0);
-        }
-    });
-    tray.on_exit_app(|| {
-        let _ = slint::quit_event_loop();
-    });
-    tray.set_shown(true);
-    ui.window().on_close_requested(|| {
-        let _ = slint::quit_event_loop();
-        slint::CloseRequestResponse::HideWindow
-    });
-    ui.show()?;
-    let mut contact = ContactWake::default();
-    let queued = Arc::new(AtomicBool::new(false));
-    let weak = ui.as_weak();
-    runtime::start(context.borrow().state.clone(), move |count, volume, brightness| {
-        if !contact.observe(count, volume, brightness) || queued.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let pending = queued.clone();
-        // Read the latest complete snapshot on the UI thread, never replay
-        // a captured frame after a lift or a switch back to Preview.
-        if weak
-            .upgrade_in_event_loop(move |ui| {
-                pending.store(false, Ordering::Release);
-                ui.invoke_sample(false);
-            })
-            .is_err()
-        {
-            queued.store(false, Ordering::Release);
-        }
-    });
-    let timer = Timer::default();
-    let weak = ui.as_weak();
-    timer.start(TimerMode::Repeated, Duration::from_millis(40), move || {
-        let Some(ui) = weak.upgrade() else { return };
-        if instance.as_ref().is_some_and(|i| unsafe { WaitForSingleObject(i.1, 0) == WAIT_OBJECT_0 }) {
-            show(&ui);
-        }
-        ui.invoke_sample(false);
-    });
-    slint::run_event_loop()?;
-    Ok(())
+    if background_test {
+        return desktop::verify();
+    }
+    let Some(instance) = Instance::acquire()? else { return Ok(()) };
+    let (editing, path) = load()?;
+    desktop::run(editing, path, instance.1.try_clone()?)
 }
 
 fn verification_error(message: &str) {
@@ -455,11 +405,12 @@ fn main() {
         return;
     }
     let capture = argument.as_deref() == Some(std::ffi::OsStr::new("--verify-ui"));
-    if capture {
+    let background_test = argument.as_deref() == Some(std::ffi::OsStr::new("--verify-background"));
+    if capture || background_test {
         std::panic::set_hook(Box::new(|info| verification_error(&info.to_string())));
     }
-    if let Err(err) = run(capture) {
-        if capture {
+    if let Err(err) = run(capture, background_test) {
+        if capture || background_test {
             verification_error(&err.to_string());
         } else {
             notice(&format!("Gliscor could not start.\n\n{err}"), MB_ICONERROR);

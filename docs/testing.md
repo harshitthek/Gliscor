@@ -113,6 +113,20 @@ The browser and Rust suites both read [swipes.json](../tests-web/swipes.json). A
 
 For a report-rate bug, add the same path with intermediate points. For a boundary bug, include the value immediately below the threshold and the exact boundary. For a delayed write, exercise [the runtime tests](../src-tauri/src/runtime/tests.rs) with a simulated recipient. Check both the displayed level and the final write.
 
+## Slint background checks
+
+On Windows, run `native\target\release\gliscor-slint.exe --verify-background` in a writable test directory. The check uses in-memory settings, a private event and no device workers. It checks five window lifetimes, measures private working set in `background-profile.csv` and fails at 20 MiB in background Preview. Keep the [laptop results](https://github.com/harshitthek/Gliscor/issues/38) separate.
+
+1. On the same laptop and power plan, compare the previous build and the candidate with identical settings. Verify that closing quits by default. Enable **Close to tray only**, check unsaved edits, then customize each shortcut separately. Swap the keys, test duplicate and gesture conflicts, then try a second key reserved by another app. Confirm both previous assignments still work and any new reservation was released. Check Cancel, Reset defaults, disabling and re-enabling shortcuts and persistence after restart. Confirm a second launch restores the window with the same process ID.
+2. Find the main process ID in Task Manager. Run the following command separately for `open`, `minimized` and `background`, first idle and then during equivalent swipes. Use the same process for all three states. Repeat in Live on supported hardware. Restore original levels and preferences.
+
+   ```powershell
+   ./native/profile-background.ps1 -RootId 1234 -State background -Samples 10
+   ```
+
+3. Report peak sampled private bytes across the tree, CPU as a percentage of one core and thread context switches. CPU and switch rates are blank across process changes. Context switches are only a scheduling proxy. For wakeups and latency, use a Windows Performance Recorder trace with CPU usage and input events. Compare the same physical swipe to the first output change with the window open and hidden. Report the median and p95, device, power plan and sample count. Exclude the first run and flag any regression for investigation.
+4. Pause during a swipe, sleep and wake, then resume. A new action needs a lift. Check the on-screen meter, tray restore and conflict messages. Quit while hidden, check that the app and level reader exited and verify the shortcuts and pointer work normally.
+
 ## Physical Windows checklist
 
 Record the commit, laptop model, Windows build, audio output, panel and any attached mouse. Before testing Live, note the original volume, mute state and brightness. Use small changes and restore them afterward.

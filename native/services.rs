@@ -204,3 +204,136 @@ fn focus_loss_discards_the_queued_shortcut_without_changing_the_saved_chord() {
     assert_eq!(rt.deliver_for_test(PLAYER, now, Ok(())), Some(Command::Shortcut(chord)));
     assert!(rt.deliver_for_test(PLAYER, now, Ok(())).is_none());
 }
+
+#[test]
+fn tray_resume_requires_a_successful_pause_from_live() {
+    use crate::background::{Kind, Mode};
+    let mut e = Editing { background: Mode::default().with_kind(Kind::Tray), ..Editing::default() };
+    e.tray_pause().unwrap();
+    assert!(!e.snapshot().live && !e.resumable);
+    e.act("mode", 1).unwrap();
+    e.tray_pause().unwrap();
+    assert!(!e.snapshot().live && e.resumable);
+    e.act("width", 18).unwrap();
+    assert!(!e.can_unload());
+    assert!(e.tray_pause().is_err());
+    assert_eq!(e.pending.unwrap().left.width, 18);
+    e.act("discard", 0).unwrap();
+    e.tray_pause().unwrap();
+    assert!(e.snapshot().live && !e.resumable);
+    e.tray_pause().unwrap();
+    e.act("mode", 1).unwrap();
+    e.act("mode", 0).unwrap();
+    e.tray_pause().unwrap();
+    assert!(!e.snapshot().live && !e.resumable);
+    e.background = Mode::default();
+    e.act("mode", 1).unwrap();
+    e.tray_pause().unwrap();
+    e.tray_pause().unwrap();
+    assert!(!e.snapshot().live && !e.resumable);
+}
+
+#[test]
+fn failed_remembered_resume_can_retry_without_enabling_live_early() {
+    use crate::background::{Kind, Mode};
+    let dir = std::env::temp_dir().join(format!("gliscor-resume-{}", std::process::id()));
+    let mut e = stored(&dir);
+    e.background = Mode::default().with_kind(Kind::Tray);
+    e.act("remember", 0).unwrap();
+    e.act("apply", 0).unwrap();
+    e.act("mode", 1).unwrap();
+    e.tray_pause().unwrap();
+    let file = dir.join("settings.json");
+    let saved = fs::read(&file).unwrap();
+    fs::write(&file, b"{").unwrap();
+    assert!(e.tray_pause().unwrap_err().contains("Could not save the startup mode"));
+    assert!(e.resumable && !e.snapshot().live);
+    assert_eq!(fs::read(&file).unwrap(), b"{");
+    fs::write(&file, saved).unwrap();
+    e.tray_pause().unwrap();
+    assert!(!e.resumable && e.snapshot().live);
+    assert!(stored(&dir).snapshot().live);
+    let live = fs::read(&file).unwrap();
+    fs::write(&file, b"{").unwrap();
+    assert!(e.tray_pause().unwrap_err().contains("Could not save the startup mode"));
+    assert!(e.resumable && !e.snapshot().live);
+    fs::write(&file, live).unwrap();
+    e.tray_pause().unwrap();
+    assert!(!e.resumable && e.snapshot().live);
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn choosing_preview_clears_the_keyboard_resume_action() {
+    use crate::background::{Kind, Mode};
+    let mut e = Editing { background: Mode::default().with_kind(Kind::Tray), ..Editing::default() };
+    e.act("mode", 1).unwrap();
+    e.tray_pause().unwrap();
+    assert!(e.resumable);
+    e.act("mode", 0).unwrap();
+    e.tray_pause().unwrap();
+    assert!(!e.resumable && !e.snapshot().live);
+}
+
+#[test]
+fn a_guide_or_an_open_editor_keeps_its_window() {
+    for name in ["calibrate", "zones", "settings", "help"] {
+        let mut e = Editing { focused: true, ..Editing::default() };
+        assert!(e.can_unload());
+        e.act(name, 0).unwrap();
+        assert!(!e.can_unload(), "{name}");
+        e.act("cancel", 0).unwrap();
+        assert!(e.can_unload(), "{name}");
+    }
+}
+
+#[test]
+fn pausing_and_sleep_cannot_rearm_a_held_contact() {
+    use crate::background::{Kind, Mode};
+    let mut e = Editing { background: Mode::default().with_kind(Kind::Tray), ..Editing::default() };
+    e.act("mode", 1).unwrap();
+    let now = Instant::now();
+    let touch = |y| Frame { touches: vec![Touch { id: 1, x: 0.02, y }], blocked: false };
+    {
+        let mut rt = e.state.lock().unwrap();
+        assert!(!rt.receive(Ok(touch(0.75)), now));
+        assert!(rt.receive(Ok(touch(0.65)), now));
+    }
+    e.tray_pause().unwrap();
+    let signals = e.state.lock().unwrap().signals.clone();
+    signals.notify(Event::Suspend);
+    assert!(e.tray_pause().is_err());
+    assert!(!e.snapshot().live);
+    signals.notify(Event::Resume);
+    assert!(!e.snapshot().live);
+    e.tray_pause().unwrap();
+    let mut rt = e.state.lock().unwrap();
+    assert!(!rt.receive(Ok(touch(0.25)), now));
+    rt.receive(Ok(Frame::default()), now);
+    assert!(!rt.receive(Ok(touch(0.75)), now));
+    assert!(rt.receive(Ok(touch(0.65)), now));
+}
+
+#[test]
+fn conflicting_gesture_cannot_be_applied_over_registered_shortcuts() {
+    use crate::background::{Kind, Mode};
+    let background = Mode::default().with_kind(Kind::Keys);
+    let mut e = Editing { background, focused: true, ..Editing::default() };
+    for (action, value) in [
+        ("zones", 0),
+        ("binding", 7),
+        ("key", 26),
+        ("shift", 0),
+        ("confirm-key", 0),
+        ("keep", 0),
+    ] {
+        e.act(action, value).unwrap();
+    }
+    assert!(e.act("apply", 0).unwrap_err().contains("Ctrl + Shift + Z"));
+    assert!(e.snapshot().settings.zones.is_empty());
+    assert!(e.pending.is_some());
+    e.background = Mode::from_choices((1, 7), (1, 18)).unwrap();
+    e.act("apply", 0).unwrap();
+    assert!(!e.snapshot().settings.zones.is_empty());
+}
