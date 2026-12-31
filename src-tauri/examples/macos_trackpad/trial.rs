@@ -12,6 +12,9 @@ pub struct Trial {
     finger: Option<Retained<NSObject>>,
     began: Option<f64>,
     last_ms: u32,
+    last_sample: Option<(f64, NSTouchPhase, f64, f64)>,
+    duplicates: u32,
+    first_change: Option<u32>,
     edge: Option<Edge>,
     entered_strip: bool,
     lifted: bool,
@@ -26,6 +29,9 @@ impl Trial {
             finger: None,
             began: None,
             last_ms: 0,
+            last_sample: None,
+            duplicates: 0,
+            first_change: None,
             edge: None,
             entered_strip: false,
             lifted: false,
@@ -46,13 +52,33 @@ impl Trial {
         }
     }
 
+    pub fn accepts(&mut self, count: usize, resting: bool) -> bool {
+        if count != 1 || resting {
+            self.cancel();
+        }
+        !self.finished()
+    }
+
+    pub fn finished(&self) -> bool {
+        self.lifted || self.cancelled
+    }
+
     pub fn touch(&mut self, time: f64, id: Retained<NSObject>, phase: NSTouchPhase, x: f64, y: f64) {
-        if self.cancelled || self.lifted {
+        if self.finished() {
             return;
         }
         if !time.is_finite() || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
             return self.cancel();
         }
+        let sample = (time, phase, x, y);
+        if self.finger.as_ref() == Some(&id) && self.last_sample == Some(sample) {
+            self.duplicates += 1;
+            return;
+        }
+        if self.last_sample.is_some_and(|last| time < last.0) {
+            return self.cancel();
+        }
+        self.last_sample = Some(sample);
         let down = phase == NSTouchPhase::Began;
         if down && self.began.is_none() {
             self.began = Some(time);
@@ -62,10 +88,7 @@ impl Trial {
         }
 
         let elapsed = time - self.began.expect("matching contact has a start");
-        let ms = (elapsed * 1000.0) as u32;
-        if elapsed < 0.0 || ms < self.last_ms || phase == NSTouchPhase::Cancelled {
-            return self.cancel();
-        }
+        let ms = (elapsed * 1000.0).round() as u32;
         let mut frame = Frame::default();
         let touch = Touch { id: 1, x: x as f32, y: (1.0 - y) as f32 };
         if phase == NSTouchPhase::Ended {
@@ -91,6 +114,8 @@ impl Trial {
         self.replay.receive(0, self.replay_ms, Some(frame));
         if down {
             self.edge = self.replay.snapshot().edge;
+        } else if self.first_change.is_none() && self.levels() != (Some(50), Some(50)) {
+            self.first_change = Some(ms);
         }
     }
 
@@ -141,11 +166,19 @@ pub struct Totals {
     missed: u32,
     wrong: u32,
     false_starts: u32,
+    duplicates: u32,
+    total_ms: u64,
+    changes: u32,
 }
 
 impl Totals {
     pub fn record(&mut self, target: Target, trial: &Trial) {
         self.trials += 1;
+        self.duplicates += trial.duplicates;
+        if let Some(ms) = trial.first_change {
+            self.changes += 1;
+            self.total_ms += u64::from(ms);
+        }
         match (target, trial.edge) {
             (Target::Center | Target::Crossing, Some(_)) => self.false_starts += 1,
             (Target::Center | Target::Crossing, None) if trial.began.is_some() => {
@@ -167,9 +200,13 @@ impl Totals {
     }
 
     pub fn summary(&self) -> String {
+        let delay = match self.changes {
+            0 => "No level changes".into(),
+            n => format!("Mean time to first change {:.1} ms (n={n})", self.total_ms as f64 / f64::from(n)),
+        };
         format!(
-            "Correct {}/{} · Complete {} · Missed {} · Wrong edge {} · False starts {}",
-            self.correct, self.trials, self.complete, self.missed, self.wrong, self.false_starts
+            "Correct {}/{} · Complete {} · Missed {} · Wrong edge {} · False starts {}\nDuplicates {} · {delay}",
+            self.correct, self.trials, self.complete, self.missed, self.wrong, self.false_starts, self.duplicates
         )
     }
 }

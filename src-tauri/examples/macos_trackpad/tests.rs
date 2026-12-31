@@ -164,3 +164,78 @@ fn a_correct_start_still_needs_motion_in_the_requested_direction_and_lift() {
     assert_eq!((totals.trials, totals.correct, totals.complete), (20, 20, 18));
     assert!(Target::parse("unknown").is_none());
 }
+
+#[test]
+fn duplicate_updates_are_counted_once_and_latency_excludes_misses() {
+    let mut totals = Totals::default();
+    let target = Target::parse("left-up").unwrap();
+    totals.record(target, &Trial::new());
+    for delay in [0.04, 0.08] {
+        let (mut trial, finger) = stroke(0.05);
+        trial.touch(0.0, finger.clone(), NSTouchPhase::Began, 0.05, 0.25);
+        trial.touch(0.01, finger.clone(), NSTouchPhase::Stationary, 0.05, 0.25);
+        trial.touch(delay, finger.clone(), NSTouchPhase::Moved, 0.05, 0.75);
+        trial.touch(delay, finger.clone(), NSTouchPhase::Moved, 0.05, 0.75);
+        trial.touch(0.09, finger.clone(), NSTouchPhase::Moved, 0.05, 0.80);
+        trial.touch(0.10, finger, NSTouchPhase::Ended, 0.05, 0.80);
+        totals.record(target, &trial);
+    }
+    assert_eq!((totals.trials, totals.missed, totals.complete), (3, 1, 2));
+    assert_eq!(totals.duplicates, 4);
+    assert_eq!((totals.changes, totals.total_ms), (2, 120));
+}
+
+#[test]
+fn paused_motion_uses_real_elapsed_time_for_the_first_change() {
+    let (mut trial, finger) = stroke(0.05);
+    trial.touch(1.5, finger.clone(), NSTouchPhase::Moved, 0.05, 0.75);
+    trial.touch(1.5, finger.clone(), NSTouchPhase::Moved, 0.05, 0.75);
+    trial.touch(1.6, finger, NSTouchPhase::Ended, 0.05, 0.75);
+    let mut totals = Totals::default();
+    totals.record(Target::Edge(Edge::Left, true), &trial);
+    assert_eq!((totals.changes, totals.total_ms), (1, 1500));
+    assert_eq!((totals.complete, totals.duplicates), (1, 1));
+}
+
+#[test]
+fn a_touch_query_mask_cannot_substitute_for_first_contact() {
+    let mut trial = Trial::new();
+    trial.touch(0.0, NSObject::new(), NSTouchPhase::Touching, 0.05, 0.25);
+    assert!(trial.cancelled);
+    assert!(trial.began.is_none());
+}
+
+#[test]
+fn simultaneous_or_resting_contacts_cannot_trigger_a_change() {
+    for (count, resting) in [(2, false), (1, true), (0, false)] {
+        let (mut trial, finger) = stroke(0.05);
+        assert!(!trial.accepts(count, resting));
+        trial.touch(0.02, finger, NSTouchPhase::Moved, 0.05, 0.75);
+        assert!(trial.cancelled);
+        assert!(trial.first_change.is_none());
+    }
+}
+
+#[test]
+fn stale_motion_cannot_change_the_meter_or_resurrect_a_finished_trial() {
+    let (mut trial, finger) = stroke(0.05);
+    trial.touch(0.04, finger.clone(), NSTouchPhase::Moved, 0.05, 0.26);
+    trial.touch(0.03, finger.clone(), NSTouchPhase::Moved, 0.05, 0.75);
+    assert!(trial.cancelled);
+    trial.touch(0.06, finger, NSTouchPhase::Moved, 0.05, 0.75);
+    assert!(trial.first_change.is_none());
+    assert_eq!(trial.levels(), (Some(50), Some(50)));
+}
+
+#[test]
+fn center_crossings_stay_neutral_through_lift_in_both_directions() {
+    let mut totals = Totals::default();
+    for edge in [0.05, 0.95] {
+        let (mut trial, finger) = stroke(0.5);
+        trial.touch(0.05, finger.clone(), NSTouchPhase::Moved, edge, 0.25);
+        trial.touch(0.08, finger.clone(), NSTouchPhase::Moved, edge, 0.75);
+        trial.touch(0.09, finger, NSTouchPhase::Ended, edge, 0.75);
+        totals.record(Target::Crossing, &trial);
+    }
+    assert_eq!((totals.complete, totals.false_starts, totals.changes), (2, 0, 0));
+}

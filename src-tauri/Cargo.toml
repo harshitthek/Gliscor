@@ -25,10 +25,14 @@ tauri = { version = "=2.13.1", optional = true }
 nix = { version = "0.31", features = ["inotify", "ioctl", "poll"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSNotification", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std", "block2", "NSDate", "NSGeometry", "NSNotification", "NSObjCRuntime", "NSRunLoop", "NSString",
+  "NSTimer", "objc2-core-foundation"
+] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-  "std", "NSApplication", "NSControl", "NSEvent", "NSGraphics", "NSResponder", "NSRunningApplication",
+  "std", "block2", "NSApplication", "NSControl", "NSEvent", "NSGraphics", "NSResponder", "NSRunningApplication",
   "NSTextField", "NSTouch", "NSView", "NSWindow", "objc2-core-foundation"
 ] }
 

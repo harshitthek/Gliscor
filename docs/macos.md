@@ -89,3 +89,40 @@ set, Mac model, macOS build, device, commit and any untested cases. Keep
 coordinates and device identifiers private. The [#25](https://github.com/harshitthek/Gliscor/issues/25)
 target is at least 19 correct starts in each set of 20 edge strokes and zero
 false starts. Missing control contacts leave the result inconclusive.
+
+## Compare with another app
+
+After the focused sets, run the same command with `--compare` appended.
+Start a fresh process per device, direction and condition. Use the same Mac
+and landing marks. Alternate a focused trial (Space as above) with this trial.
+
+1. Lift all fingers. Press Return to start a passive gesture monitor for up to
+   15 seconds. Switch apps with Command-Tab and make one stroke.
+2. Switch back by keyboard. Returning ends the trial automatically, as do
+   lift, cancellation and timeout. Space stops observation while the window
+   is still active. After returning, Space starts a new focused trial.
+   Esc and closing the window quit without counting a pending attempt.
+3. Check that the totals stop changing. Repeat with the pointer outside the
+   window, the window minimized, after waking the Mac and after reconnecting
+   the trackpad. Set up each condition before the stroke. For the pointer
+   check, move the pointer before arming. Minimize with the window control
+   using a mouse.
+
+[AppKit's global monitor](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/MonitoringEvents/MonitoringEvents.html)
+only receives events sent to other apps. The diagnostic requests gesture
+events only. It never substitutes pointer movement or scrolling for contact.
+A duplicate repeats the previous contact identity, event time, phase and
+position. Time to first change runs from the reported start to the first
+meter change. The mean includes only strokes that changed a meter.
+
+Before scoring, press Return and drag the diagnostic's title bar for more
+than 15 seconds. Check that the background trial ends during the drag and
+the count stays fixed after release. Restart the example to clear this trial.
+
+Check scrolling, pinch, drag, Spaces and Mission Control separately. Stop at
+the first disruption. Verify normal input after stopping and after quitting.
+If the observer is unavailable or cannot see first contact, record that limit
+and stop. Leave permissions unchanged. For [#50](https://github.com/harshitthek/Gliscor/issues/50)
+report both sets of totals by condition, device, macOS build and commit.
+Mark unavailable cases untested. [#26](https://github.com/harshitthek/Gliscor/issues/26)
+does not enable Live.
