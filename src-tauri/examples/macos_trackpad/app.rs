@@ -233,7 +233,7 @@ impl Pad {
             }
             None => "Return the pointer here, lift all fingers, then press Space to start.".into(),
             Some(Active { observer: Some(_), .. }) => {
-                "Observing gestures · Switch apps now. Return here or press Space to stop.".into()
+                "Switch apps and swipe once. Returning stops observation automatically.".into()
             }
             Some(active) => format!("{}\nPress Space after lift to count this trial.", active.trial.status()),
         };

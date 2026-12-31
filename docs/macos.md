@@ -96,9 +96,10 @@ and landing marks. Alternate a focused trial (Space as above) with this trial.
 
 1. Lift all fingers. Press Return to start a passive gesture monitor for up to
    15 seconds. Switch apps with Command-Tab and make one stroke.
-2. Return to the diagnostic by keyboard. Lift, cancellation, returning to the
-   window, Space or timeout stops observation and counts the attempt. Esc and
-   closing the window quit without counting a pending attempt.
+2. Switch back by keyboard. Returning ends the trial automatically, as do
+   lift, cancellation and timeout. Space stops observation while the window
+   is still active. After returning, Space starts a new focused trial.
+   Esc and closing the window quit without counting a pending attempt.
 3. Check that the totals stop changing. Repeat with the pointer outside the
    window, the window minimized, after waking the Mac and after reconnecting
    the trackpad. Set up each condition before the stroke. For the pointer

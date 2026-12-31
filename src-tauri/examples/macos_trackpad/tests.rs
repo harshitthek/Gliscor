@@ -128,6 +128,14 @@ fn duplicate_updates_are_counted_once_and_latency_excludes_misses() {
 }
 
 #[test]
+fn a_touch_query_mask_cannot_substitute_for_first_contact() {
+    let mut trial = Trial::new();
+    trial.touch(0.0, NSObject::new(), NSTouchPhase::Touching, 0.05, 0.25);
+    assert!(trial.cancelled);
+    assert!(trial.began.is_none());
+}
+
+#[test]
 fn simultaneous_or_resting_contacts_cannot_trigger_a_change() {
     for (count, resting) in [(2, false), (1, true), (0, false)] {
         let (mut trial, finger) = stroke(0.05);
