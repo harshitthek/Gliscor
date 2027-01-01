@@ -96,11 +96,14 @@ jobs:
           -D deprecated -D clippy::correctness -D clippy::suspicious -D clippy::perf
       - name: Test the Windows backend
         run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features tauri/custom-protocol
-      - name: Install Playwright for the runner's Microsoft Edge
-        run: |
-          python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0
+      - name: Install Playwright and Pillow for the runner's Microsoft Edge
+        run: >-
+          python -m pip install --disable-pip-version-check --only-binary=:all:
+          playwright==1.62.0 pillow==12.0.0
       - name: Test the desktop UI in headless Edge
         run: python -B tests-web/desktop_ui.py
+      - name: Test the screenshot checks with a clipped label in Edge
+        run: python -B tests-web/test_visuals.py
       - name: Measure snapshot delivery in WebView2
         id: bench
         if: inputs.ipc_benchmark || fromJSON(inputs.checks || '{}').ipc

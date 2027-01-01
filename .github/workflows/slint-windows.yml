@@ -54,6 +54,7 @@ jobs:
           ./test-profile-background.ps1
           ./verify-background.ps1
       - name: Capture the Slint window without device access
+        id: capture
         timeout-minutes: 3
         working-directory: native
         run: |
@@ -64,8 +65,19 @@ jobs:
             exit $code
           }
           python -m pip install --disable-pip-version-check --only-binary=:all: pillow==12.0.0
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B check_captures.py captures
+      - name: Check geometry, interactions and motion
+        run: python -B native/check_captures.py native/captures
+      - name: Compare frozen Windows Slint screens
+        id: visuals
+        if: ${{ !cancelled() && steps.capture.outcome == 'success' }}
+        run: python -B tests-web/visuals.py native/captures native/captures/differences
+      - name: Archive expected, actual and difference images
+        if: failure() && steps.visuals.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Slint-differences-${{ github.sha }}
+          path: native/captures/differences/
+          retention-days: 7
       - name: Archive comparison screens
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
