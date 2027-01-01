@@ -94,7 +94,7 @@ For keyboard regressions, the Edge tests emulate forced colors and reduced motio
 - Shared Rust code, frontend assets, app lockfiles and license files trigger all three desktop builds. Changes to the simulated Preview backend run the Linux and macOS jobs. Platform-specific code runs its own checks. A change to `default.nix` alone runs the Nix checks and spelling.
 - The [Windows workflow](../.github/workflows/windows.yml) checks the frontend, builds the app, runs Clippy and the native and Edge suites, then [checks the portable folder](releasing.md#verify-the-package). Pull requests can reuse compiled dependencies from `main`. Only pushes to `main` save the Rust build cache.
 - The [dependency audits](../.github/workflows/dependencies.yml) run on manifest, lockfile and audit workflow changes, and weekly. The Rust job caches the pinned `cargo-audit` executable. Each run checks the lockfile against the advisory database.
-- [CodeQL](../.github/workflows/codeql.yml) lists GitHub Actions, JavaScript and TypeScript, Python and Rust separately. Pull requests run the relevant scans. Weekly and manual runs scan all four languages. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.
+- When a pull request triggers any [CodeQL scan](../.github/workflows/codeql.yml), all four run so GitHub can compare the results with `main`. The scans cover GitHub Actions, JavaScript and TypeScript, Python and Rust. Workflow lint and other jobs still follow their own file rules. Weekly and manual runs scan all four. Pushes to `main` scan all four unless the changes are confined to Markdown and `docs/`.
 
 ### Automatic pull request labels
 
@@ -102,7 +102,11 @@ The [label workflow](../.github/workflows/labels.yml) updates `docs`, `frontend`
 
 `skip:ci` means only Markdown or documentation images changed and the app build can be skipped. Markdown and spelling checks still run for ordinary Markdown edits. The packaged help in `docs/portable.md` requires a Windows build. Adding code removes `skip:ci` on the next update. Adding the label by hand cannot suppress any checks.
 
-The [label script](../.github/pr_labels.py) runs from `main` with permission to write PR labels. It reads file names from GitHub, including both sides of renames. It never runs code from the PR. The checks select their own jobs from the Git diff, so a labeling failure cannot block or bypass them.
+The [label workflow](../.github/workflows/labels.yml) runs on [`pull_request_target`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target), even during a merge conflict. It fetches two scripts anonymously from the public repository at the trusted default branch commit. Only the [label script](../.github/pr_labels.py) receives the write token. It reads both sides of renames from GitHub and never runs PR code or downloads PR artifacts.
+
+Updates run one at a time per PR. Each run makes up to three attempts. If the head or base changes, the script checks the new revision. After a failed API call it waits one or two seconds and reads the current labels again. If the revision changes on all three attempts or the file list remains incomplete, the script clears only `skip:ci` and fails. Check the next run for the latest labels. If GitHub still rejects reads or writes, rerun the job when the API recovers.
+
+The checks choose jobs from the Git diff independently. Record fork and conflict trials in [#52](https://github.com/harshitthek/Gliscor/issues/52).
 
 ## Add a swipe regression
 

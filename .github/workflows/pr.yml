@@ -32,7 +32,7 @@ jobs:
   workflows:
     name: Workflow lint
     needs: changes
-    if: fromJSON(needs.changes.outputs.checks).actions
+    if: fromJSON(needs.changes.outputs.checks).workflow_lint
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

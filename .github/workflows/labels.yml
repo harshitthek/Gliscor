@@ -1,31 +1,32 @@
 name: Pull request labels
 
 on:
-  workflow_run:
-    workflows: [Pull request checks]
-    types: [requested]
+  # Label even when a conflict prevents the ordinary pull_request checks.
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
-# Serialize updates from the same source branch, including fork pull requests.
+# Every run reads the current revision, regardless of event order.
 concurrency:
-  group: labels-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+  group: labels-${{ github.event.number }}
   cancel-in-progress: false
 
 jobs:
   labels:
     name: Sync labels
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path == '.github/workflows/pr.yml'
+    permissions:
+      pull-requests: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # Only run the trusted default branch. Never check out PR code or load its artifacts.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github
+      # On pull_request_target, GITHUB_SHA identifies the trusted default branch.
+      - name: Read the two scripts anonymously from the public repository
+        run: |
+          git init --quiet
+          git fetch --depth=1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" -- .github/pr_checks.py .github/pr_labels.py
       - name: Update labels from GitHub file metadata
         env:
           GH_TOKEN: ${{ github.token }}
