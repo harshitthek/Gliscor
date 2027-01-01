@@ -35,7 +35,7 @@ export component ActionPicker inherits Rectangle {
     in property <bool> right;
     in property <bool> enabled;
     in property <string> caption;
-    // Slots 0–3 belong to the zone editor, 4–5 to the shortcut sheet.
+    // Slots 0–3 belong to the zone editor, 4–5 to zone shortcuts, 6–9 to background shortcuts.
     // Edge pickers keep their original geometry and drag-to-select behavior.
     in property <int> slot: -1;
     in property <string> field-name: right ? "Right edge" : "Left edge";
@@ -55,9 +55,10 @@ export component ActionPicker inherits Rectangle {
     }
     changed enabled => { if !root.enabled && root.expanded { menu.close(); } }
     property <length> row-height: Desk.compact ? 25px : 27px;
-    property <int> shown-rows: slot == 5 ? (Desk.short ? 7 : 8) : choices.length;
+    property <bool> key-list: slot == 5 || slot == 7 || slot == 9;
+    property <int> shown-rows: key-list ? (Desk.short ? 7 : 8) : choices.length;
     property <length> menu-height: 2px + shown-rows * row-height;
-    property <length> menu-top: slot >= 0 && slot < 4 ? -menu-height - 4px :
+    property <length> menu-top: (slot >= 0 && slot < 4) || slot >= 8 ? -menu-height - 4px :
         root.height + (Desk.compact ? 4px : 5px);
     out property <bool> expanded: menu.is-open;
     height: 39px;
@@ -169,7 +170,7 @@ export component ActionPicker inherits Rectangle {
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     root.open-list();
-                } else if root.slot != 5 && root.expanded && self.over-row {
+                } else if !root.key-list && root.expanded && self.over-row {
                     if event.kind == PointerEventKind.move && self.pressed { root.highlight = self.drag-index; }
                     if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                         root.commit(self.drag-index);

@@ -4,6 +4,10 @@
 
 Linux and macOS remain in Preview. Live controls are available on Windows.
 
+### Added
+
+- Added [background mode](docs/configuration.md#background-mode) to Slint on Windows. The tray can now unload the settings window, bring it back and pause or resume Live with two independently configurable keyboard shortcuts.
+
 ## [v0.2] — Windows
 
 Choose Slint for the default interface or Tauri for the previous one. Extract the ZIPs into separate folders. Both use `Gliscor.exe` and share saved settings. [Back up your settings before upgrading from Glider](docs/installation.md#upgrade-from-glider).

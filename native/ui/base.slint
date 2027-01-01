@@ -74,6 +74,14 @@ export global Desk {
     in-out property <int> right-level;
     in-out property <[Dot]> contacts;
     in-out property <[string]> keys;
+    in-out property <[string]> global-keys;
+    in-out property <int> show-modifier;
+    in-out property <int> show-key;
+    in-out property <int> pause-modifier;
+    in-out property <int> pause-key;
+    in-out property <string> shortcut-error;
+    callback save-background;
+    callback reset-background;
     in-out property <[Dot]> starts;
     in-out property <[StripView]> strips;
     in-out property <string> status;

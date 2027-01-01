@@ -251,7 +251,49 @@ impl Readers {
     }
 }
 
-fn packet(msg: &MSG, readers: &mut Readers, state: &Shared, wake: &SyncSender<()>, epoch: u64) -> Option<()> {
+// One Windows input message may contain several reports. Deliver every frame
+// before notifying the desktop once, even when the window has been unloaded.
+pub(crate) struct Frames<'a> {
+    state: &'a Shared,
+    wake: &'a SyncSender<()>,
+    epoch: u64,
+    time: u32,
+}
+
+impl Frames<'_> {
+    pub(crate) fn deliver(&self, source: usize, frame: Option<Frame>) {
+        let mut runtime = self.state.lock().unwrap();
+        let tick = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as u32;
+        if !runtime.foreign_lift(source, frame.as_ref()) {
+            runtime.input_context(tick.wrapping_sub(self.time));
+        }
+        if runtime.receive_touchpad(source, frame, self.epoch, self.time, tick, Instant::now()) {
+            let _ = self.wake.try_send(());
+        }
+    }
+}
+
+pub(crate) fn dispatch_input(
+    state: &Shared,
+    wake: &SyncSender<()>,
+    epoch: u64,
+    time: u32,
+    read: impl FnOnce(&Frames<'_>),
+    changed: &mut impl FnMut(usize, Option<i32>, Option<i32>),
+) -> (bool, bool) {
+    read(&Frames { state, wake, epoch, time });
+    let runtime = state.lock().unwrap();
+    let view = &runtime.view;
+    let candidate = runtime.pointer_candidate();
+    let hold_requested = view.live && view.settings.needs_pointer_hook();
+    let sample = (view.touches.len(), view.volume, view.brightness);
+    drop(runtime);
+    // A UI wake must never hold the gesture or output lock.
+    changed(sample.0, sample.1, sample.2);
+    (candidate, hold_requested)
+}
+
+fn packet(msg: &MSG, readers: &mut Readers, frames: &Frames<'_>) -> Option<()> {
     // Read the header and HID byte counts separately. RAWINPUT's mouse union can be
     // larger than a valid short HID packet, so never cast the full packet to RAWINPUT.
     let mut storage = [0u64; 2048];
@@ -277,14 +319,14 @@ fn packet(msg: &MSG, readers: &mut Readers, state: &Shared, wake: &SyncSender<()
         }
         let key = unsafe { storage.as_ptr().cast::<u8>().add(header_size).cast::<RAWKEYBOARD>().read() };
         if matches!(key.Message, WM_KEYDOWN | WM_SYSKEYDOWN) {
-            state.lock().unwrap().key(key.VKey == 0x1b, msg.time);
+            frames.state.lock().unwrap().key(key.VKey == 0x1b, msg.time);
         }
         return Some(());
     }
     if header.dwType != RIM_TYPEHID.0 {
         return Some(());
     }
-    let pad = readers.select(header.hDevice, state)?;
+    let pad = readers.select(header.hDevice, frames.state)?;
     let bytes = unsafe { std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), got as usize) };
     let hid = &mut bytes[header_size..];
     let length = u32::from_ne_bytes(hid[0..4].try_into().ok()?) as usize;
@@ -297,15 +339,7 @@ fn packet(msg: &MSG, readers: &mut Readers, state: &Shared, wake: &SyncSender<()
         if frame.is_none() && pad.batch.remaining == 0 {
             continue;
         }
-        let mut runtime = state.lock().unwrap();
-        let tick = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as u32;
-        let source = pad.handle.0 as usize;
-        if !runtime.foreign_lift(source, frame.as_ref()) {
-            runtime.input_context(tick.wrapping_sub(msg.time));
-        }
-        if runtime.receive_touchpad(source, frame, epoch, msg.time, tick, Instant::now()) {
-            let _ = wake.try_send(());
-        }
+        frames.deliver(pad.handle.0 as usize, frame);
     }
     Some(())
 }
@@ -469,21 +503,23 @@ pub fn listen(
             }
             let mut refresh = msg.message == WM_TIMER;
             if msg.message == WM_INPUT && !Signals::paused(epoch) && signals.fresh(msg.time) {
-                if packet(&msg, &mut readers, &state, &wake, epoch).is_none() {
-                    readers = Readers::default();
-                    state.lock().unwrap().receive(Err("Unreadable touchpad report"), Instant::now());
-                }
-                let runtime = state.lock().unwrap();
-                let candidate = runtime.pointer_candidate();
+                let (candidate, requested) = dispatch_input(
+                    &state,
+                    &wake,
+                    epoch,
+                    msg.time,
+                    |frames| {
+                        if packet(&msg, &mut readers, frames).is_none() {
+                            readers = Readers::default();
+                            state.lock().unwrap().receive(Err("Unreadable touchpad report"), Instant::now());
+                        }
+                    },
+                    &mut changed,
+                );
                 refresh = readers.handle() != checked
                     || (hold_requested && candidate && !monitoring_contact)
-                    || (runtime.view.live && runtime.view.settings.needs_pointer_hook()) != hold_requested;
+                    || requested != hold_requested;
                 monitoring_contact = candidate;
-                let view = &runtime.view;
-                let sample = (view.touches.len(), view.volume, view.brightness);
-                drop(runtime);
-                // A UI wake must never hold the gesture or output lock.
-                changed(sample.0, sample.1, sample.2);
             }
             if refresh {
                 let (settings, live, indicator) = {
@@ -543,6 +579,42 @@ pub fn listen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_listener_delivers_batched_reports_before_notifying_an_idle_ui() {
+        let state = Shared::default();
+        let (wake, outputs) = std::sync::mpsc::sync_channel(1);
+        let mut samples = Vec::new();
+        let mut changed = |count, volume, brightness| {
+            assert!(state.try_lock().is_ok(), "UI callback ran under the gesture lock");
+            samples.push((count, volume, brightness));
+        };
+        let time = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as u32;
+        dispatch_input(
+            &state,
+            &wake,
+            0,
+            time,
+            |frames| {
+                for y in [0.75, 0.50, 0.25] {
+                    let touch = Touch { id: 1, x: 0.02, y };
+                    frames.deliver(7, Some(Frame { touches: vec![touch], blocked: false }));
+                    frames.deliver(8, Some(Frame::default()));
+                }
+            },
+            &mut changed,
+        );
+        dispatch_input(
+            &state,
+            &wake,
+            0,
+            time,
+            |frames| frames.deliver(7, Some(Frame::default())),
+            &mut changed,
+        );
+        assert_eq!(samples, [(1, Some(80), Some(50)), (0, Some(80), Some(50))]);
+        assert_eq!(outputs.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty));
+    }
 
     #[test]
     fn switching_decoders_preserves_the_swipe_and_each_pads_unfinished_batch() {

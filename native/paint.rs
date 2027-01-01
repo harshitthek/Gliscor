@@ -99,7 +99,7 @@ pub fn backdrop(ui: &AppWindow, modal: &str) {
         return;
     }
     desk.set_backdrop(Image::default());
-    if !matches!(modal, "settings" | "help" | "top-key" | "bottom-key") || desk.get_contrast() {
+    if !matches!(modal, "settings" | "help" | "top-key" | "bottom-key" | "tray-keys") || desk.get_contrast() {
         return;
     }
     let size = ui.window().size();

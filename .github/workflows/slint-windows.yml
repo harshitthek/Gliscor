@@ -47,6 +47,12 @@ jobs:
       - name: Test the Slint controller, Windows services and reader process
         working-directory: native
         run: cargo test --release --locked
+      - name: Check window teardown, second launch and background memory in Preview
+        timeout-minutes: 3
+        working-directory: native
+        run: |
+          ./test-profile-background.ps1
+          ./verify-background.ps1
       - name: Capture the Slint window without device access
         timeout-minutes: 3
         working-directory: native

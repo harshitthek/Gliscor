@@ -17,6 +17,7 @@ PAGES = (
     "help",
     "trial",
     "shortcut",
+    "tray-keys",
     "contact",
     "multitouch",
 )

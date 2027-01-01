@@ -54,6 +54,7 @@ fn fixture(page: &str) -> Editing {
                 e.act("hold", 0).unwrap();
             }
         }
+        "tray-keys" => e.modal = "tray-keys",
         "swipe" => {
             stroke(&e, 0.05);
             assert_eq!(e.snapshot().volume, Some(80));
@@ -95,6 +96,25 @@ fn click_at(ui: &AppWindow, x: f32, y: f32) {
 fn test_controls(ui: &AppWindow, editor: &RefCell<Editing>, compact: bool, page: &str) {
     use slint::platform::{Key, WindowEvent};
     let click = |x, y| click_at(ui, x, y);
+    if page == "tray-keys" {
+        let (cx, cy) = if compact { (320.0, 245.0) } else { (460.0, 315.0) };
+        let desk = ui.global::<Desk>();
+        click(cx + 80.0, cy - 42.0);
+        assert_eq!(desk.get_menu_slot(), 7);
+        press_key(ui, Key::End);
+        press_key(ui, Key::Return);
+        assert_eq!((desk.get_show_key(), desk.get_pause_key()), (51, 16));
+        click(cx - 110.0, cy + 41.0);
+        assert_eq!(desk.get_menu_slot(), 8);
+        press_key(ui, Key::End);
+        press_key(ui, Key::Return);
+        assert_eq!((desk.get_show_modifier(), desk.get_pause_modifier()), (1, 3));
+        click(cx + 20.0, cy + 160.0);
+        assert!(editor.borrow().modal.is_empty());
+        assert_eq!(editor.borrow().background, crate::background::Mode::default());
+        ui.window().dispatch_event(WindowEvent::PointerExited);
+        return;
+    }
     if page == "shortcut" {
         let (x, y) = if compact { (462.0, 266.0) } else { (602.0, 336.0) };
         for expected in ["Ctrl + Z", "Ctrl + Shift + Z"] {
@@ -442,6 +462,7 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         "help",
         "trial",
         "shortcut",
+        "tray-keys",
         "contact",
         "multitouch",
         "contrast",
@@ -499,9 +520,12 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
         if !checking {
             ui.window().set_size(LogicalSize::new(width as f32, height as f32));
             ui.global::<Desk>().set_contrast(page == "contrast");
-            if matches!(page, "settings" | "cursor" | "help" | "shortcut") {
+            if matches!(page, "settings" | "cursor" | "help" | "shortcut" | "tray-keys") {
                 let background = fixture(if page == "shortcut" { "zones" } else { "preview" });
                 refresh(&ui, &background);
+            }
+            if page == "tray-keys" {
+                crate::desktop::draft(&ui, crate::background::Mode::default());
             }
             *editor.borrow_mut() = fixture(page);
             refresh(&ui, &editor.borrow());
@@ -515,7 +539,7 @@ pub fn capture(ui: AppWindow, editor: Rc<RefCell<Editing>>) -> Result<(), Box<dy
             assert_eq!(ui.global::<Desk>().get_note().as_str(), "Previewing unsaved changes.");
         }
         save_frame(&ui, page, width, height);
-        if matches!(page, "preview" | "shortcut") {
+        if matches!(page, "preview" | "shortcut" | "tray-keys") {
             test_controls(&ui, &editor, width == 640, page);
         }
         checking = false;

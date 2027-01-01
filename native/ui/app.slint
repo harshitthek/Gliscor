@@ -9,13 +9,41 @@ export component Tray inherits SystemTrayIcon {
     tooltip: "Gliscor";
     title: "Gliscor";
     in-out property <bool> shown <=> root.visible;
+    in property <int> background;
+    in property <int> revision;
+    in property <string> show-chord;
+    in property <string> pause-chord;
+    in property <bool> unloaded;
+    in property <bool> resumable;
+    in property <bool> retry-pause;
     callback restore;
+    callback toggle;
     callback pause;
+    callback configure(int);
+    callback customize;
+    callback sample;
+    callback failed;
     callback exit-app;
     clicked => { root.restore(); }
     Menu {
-        MenuItem { title: "Show Gliscor"; activated => { root.restore(); } }
-        MenuItem { title: "Switch to preview"; activated => { root.pause(); } }
+        MenuItem { title: "Show Gliscor" + (root.background == 2 && root.unloaded ? "    " + root.show-chord : ""); activated => { root.restore(); } }
+        MenuItem {
+            title: "Hide to tray" + (root.background == 2 ? "    " + root.show-chord : "");
+            enabled: root.background > 0 && !root.unloaded;
+            activated => { root.toggle(); }
+        }
+        MenuItem {
+            title: (root.retry-pause ? "Retry saving Preview" : root.resumable ? "Resume Live" : "Switch to preview") +
+                   (root.background == 2 ? "    " + root.pause-chord : "");
+            activated => { root.pause(); }
+        }
+        Menu {
+            title: root.background == 0 ? "Background mode (off)" : "Background mode (on)";
+            MenuItem { title: "Off — close to quit"; enabled: root.background != 0; activated => { root.configure(0); } }
+            MenuItem { title: "Close to tray only"; enabled: root.background != 1; activated => { root.configure(1); } }
+            MenuItem { title: "Close to tray and use shortcuts"; enabled: root.background != 2; activated => { root.configure(2); } }
+            MenuItem { title: "Customize shortcuts…"; activated => { root.customize(); } }
+        }
         MenuItem { title: "Quit Gliscor"; activated => { root.exit-app(); } }
     }
 }

@@ -14,6 +14,9 @@ pub struct Storage {
 #[derive(Default)]
 pub struct Editing {
     pub state: Shared,
+    pub background: crate::background::Mode,
+    pub resumable: bool,
+    pub retry_pause: bool,
     pub storage: Option<Storage>,
     pub right: bool,
     pub modal: &'static str,
@@ -130,6 +133,32 @@ impl Editing {
         Ok(())
     }
 
+    pub fn can_unload(&self) -> bool {
+        self.pending.is_none()
+            && self.drag.is_none()
+            && self.modal.is_empty()
+            && self.trial.is_none()
+            && self.chord.is_none()
+            && !self.snapshot().in_guide()
+    }
+
+    pub fn tray_pause(&mut self) -> Result<(), String> {
+        let live = self.snapshot().live;
+        let enabled = self.background.kind != crate::background::Kind::Off;
+        if enabled && self.resumable && !live {
+            let epoch = self.state.lock().unwrap().signals.epoch();
+            if !self.can_unload() || crate::lifecycle::Signals::paused(epoch) {
+                return Err("Return to Gliscor and finish editing before resuming Live.".into());
+            }
+            return self.mode(true);
+        }
+        // Preview on launch cannot be toggled into Live by a global shortcut.
+        let result = self.act("pause", 0);
+        // A failed pause write must be retried in Preview, never as a resume.
+        self.resumable = enabled && live && result.is_ok() && !self.snapshot().live;
+        result
+    }
+
     fn mode(&mut self, live: bool) -> Result<(), String> {
         let _lock = self.storage.as_ref().map(|s| s.file.lock.lock().unwrap());
         let result = session::change_mode(&self.state, live, |settings, mode| {
@@ -139,6 +168,12 @@ impl Editing {
                 Ok(())
             }
         });
+        // A failed remembered-mode write leaves Live entry pending. Keep the
+        // explicit Resume action available so the user can retry it.
+        if !live || result.is_ok() {
+            self.resumable = false;
+            self.retry_pause = result.is_err();
+        }
         // Pausing takes effect before the startup preference is persisted.
         // Restore the displayed draft even if that write failed.
         if !live {
@@ -250,7 +285,10 @@ impl Editing {
             if !self.modal.is_empty() || v.in_guide() || (n == 1 && (v.recovery || self.pending.is_some())) {
                 return Ok(());
             }
-            if v.live != (n == 1) {
+            if n == 0 {
+                self.resumable = false;
+            }
+            if v.live != (n == 1) || (n == 0 && self.retry_pause) {
                 self.mode(n == 1)?;
             }
             return Ok(());
@@ -259,12 +297,14 @@ impl Editing {
             if v.in_guide() || (v.recovery && self.modal != "settings") {
                 return Err("Review settings first.".into());
             }
+            self.background.check(s)?;
             if let Some(storage) = &self.storage {
                 session::save_settings(s, v.recovery, &storage.program, &self.state, &storage.file)?;
             } else {
                 // The fixture uses only the in-memory recognizer.
                 self.state.lock().unwrap().configure(s, v.live);
             }
+            self.retry_pause = false;
             self.pending = None;
             self.trial = None;
             self.modal = "";

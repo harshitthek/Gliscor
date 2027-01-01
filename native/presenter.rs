@@ -26,7 +26,16 @@ fn key_name(key: u8) -> String {
 }
 
 pub fn key_names() -> ModelRc<SharedString> {
-    let labels: Vec<_> = keys().map(|k| SharedString::from(key_name(k))).collect();
+    labels_for(keys())
+}
+
+pub fn global_key_names() -> ModelRc<SharedString> {
+    // Windows reserves F12 globally. Zone actions can still send it to an app.
+    labels_for(keys().filter(|key| *key != 0x7b))
+}
+
+fn labels_for(options: impl Iterator<Item = u8>) -> ModelRc<SharedString> {
+    let labels: Vec<_> = options.map(|k| SharedString::from(key_name(k))).collect();
     ModelRc::new(VecModel::from(labels))
 }
 
@@ -47,7 +56,7 @@ pub fn find_choice(choices: ModelRc<SharedString>, current: i32, text: SharedStr
         .map_or(-1, |i| i as i32)
 }
 
-fn chord(key: Shortcut) -> String {
+pub fn chord(key: Shortcut) -> String {
     let modifier = if key.ctrl { "Ctrl" } else { "Alt" };
     let shift = if key.shift { " + Shift" } else { "" };
     let name = if key.key == 0 { "…".into() } else { key_name(key.key) };

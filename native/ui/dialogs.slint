@@ -132,7 +132,7 @@ component Help inherits Rectangle {
             text: "For Play / pause, swipe across 16% of the pad width inside the assigned strip. Lift before repeating. With corners enabled, tap a striped corner within 220 ms or hold for half a second and lift to toggle mute. Pressing the pad down cancels the gesture.";
         }
         Paragraph {
-            text: "Minimize Gliscor to keep it running. Switch back to Preview from the tray, or close the window to quit. Windows settings can restore the previous mode at startup.";
+            text: "Closing quits by default. Choose Background mode in the tray to hide the window instead. The first shortcut hides or shows it. The second pauses or resumes Live.";
         }
         AboutSlint { height: 196px; }
         Keycap {
@@ -143,6 +143,70 @@ component Help inherits Rectangle {
     notices := Text { visible: root.expanded; y: content.height + 8px; x: 0px; width: parent.width; height: self.preferred-height; font-size: 12px; color: Desk.ink; wrap: word-wrap; text: Desk.notices; }
 }
 
+component BackgroundAction inherits Rectangle {
+    in property <bool> second;
+    in property <string> action-name;
+    in-out property <int> modifier-index;
+    in-out property <int> key-index;
+
+    Label {
+        x: 0px; y: 0px; width: parent.width; height: 22px;
+        font-weight: 600; font-size: 14px; text: root.action-name;
+    }
+    ActionPicker {
+        x: 0px; y: 29px; width: 166px; height: 38px;
+        choices: ["Ctrl", "Ctrl + Shift", "Alt", "Alt + Shift"];
+        slot: root.second ? 8 : 6; field-name: root.action-name + " modifier";
+        enabled: true; current: root.modifier-index;
+        selected-index(v) => { root.modifier-index = v; Desk.shortcut-error = ""; }
+    }
+    Label { x: 166px; y: 29px; width: 32px; height: 38px; text: "+"; horizontal-alignment: center; }
+    ActionPicker {
+        x: 198px; y: 29px; width: parent.width - self.x; height: 38px;
+        choices: Desk.global-keys; slot: root.second ? 9 : 7;
+        field-name: root.action-name + " key"; enabled: true; current: root.key-index;
+        selected-index(v) => { root.key-index = v; Desk.shortcut-error = ""; }
+    }
+}
+
+component BackgroundKeys inherits Rectangle {
+    width: 454px; height: 392px;
+    background: Desk.paper; border-radius: 16px; border-width: 1px; border-color: Desk.contrast ? #111 : #999b91;
+    drop-shadow-blur: 32px; drop-shadow-offset-y: 9px; drop-shadow-color: #15160d47;
+    TouchArea { }
+    Label {
+        x: 24px; y: 18px; height: 34px; width: parent.width - 48px;
+        text: "Background shortcuts"; font-size: 21px; font-weight: 700; letter-spacing: -0.5px;
+    }
+    Label {
+        x: 24px; y: 56px; height: 38px; width: parent.width - 48px;
+        text: "Saving turns on close to tray. These shortcuts apply across Windows.";
+        font-size: 14px; color: Desk.sub; wrap: word-wrap;
+    }
+    BackgroundAction {
+        x: 24px; y: 106px; width: parent.width - 48px; height: 68px;
+        action-name: "Hide or show Gliscor";
+        modifier-index <=> Desk.show-modifier; key-index <=> Desk.show-key;
+    }
+    BackgroundAction {
+        x: 24px; y: 189px; width: parent.width - 48px; height: 68px; second: true;
+        action-name: "Pause or resume Live";
+        modifier-index <=> Desk.pause-modifier; key-index <=> Desk.pause-key;
+    }
+    Label {
+        x: 24px; y: 266px; height: 57px; width: parent.width - 48px;
+        wrap: word-wrap; font-size: 13px;
+        text: Desk.shortcut-error != "" ? Desk.shortcut-error :
+            "Resume works only after you pause Live using the tray or your shortcut.";
+        color: Desk.shortcut-error != "" ? #a52b00 : Desk.sub;
+        accessible-role: text; accessible-live-region: polite; accessible-label: self.text;
+    }
+    Rule { x: 24px; width: parent.width - 48px; y: 324px; }
+    Keycap { x: 24px; y: 338px; width: 116px; height: 36px; label: "Reset defaults"; clicked => { Desk.reset-background(); } }
+    Keycap { x: 206px; y: 338px; width: 78px; height: 36px; label: "Cancel"; clicked => { Desk.act("cancel",0); } }
+    Keycap { x: 297px; y: 338px; width: 133px; height: 36px; chosen: true; label: "Save shortcuts"; clicked => { Desk.save-background(); } }
+}
+
 export component Overlay inherits Rectangle {
     property <string> kind: Desk.data.modal;
     property <bool> help: kind == "help";
@@ -151,6 +215,7 @@ export component Overlay inherits Rectangle {
     if Desk.backdrop.width > 0: Image { source: Desk.backdrop; width: root.width; height: root.height; image-fit: fill; }
     Rectangle { background: #1718125e; }
     TouchArea { clicked => { Desk.act("cancel",0); } }
+    if root.kind == "tray-keys": BackgroundKeys { }
     if root.prefs || root.help || root.record: Rectangle {
         width: root.help || root.record ? 440px : min(root.width * 0.94,Desk.short-settings ? 535px : 465px);
         height: root.help ? root.height * 0.8 : root.record ? 342px :

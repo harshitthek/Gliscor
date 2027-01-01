@@ -2,6 +2,65 @@ use super::*;
 use crate::gesture::{self, zones::Zones, Edge};
 
 #[test]
+fn desktop_save_protects_both_slint_shortcuts_and_preserves_the_draft() {
+    use crate::config::{
+        self,
+        background::{Kind, Mode},
+    };
+    use gesture::zones::{Binding, Shortcut};
+    use std::fs;
+
+    let base = std::env::temp_dir().join(format!("gliscor-shared-shortcuts-{}", std::process::id()));
+    fs::create_dir(&base).unwrap();
+    fs::create_dir(base.join("slint")).unwrap();
+    let pref = base.join("slint/background.txt");
+    let path = base.join("settings.json");
+    let file = Config::new(path.clone());
+    let program = config::sign_in_program().unwrap();
+    let state = Shared::default();
+    let initial = Settings::default();
+    file.lock.lock().unwrap().enabled = Some(initial.startup);
+    file.save(initial, false, false).unwrap();
+    let original = fs::read(&path).unwrap();
+    let custom = Mode {
+        kind: Kind::Keys,
+        pair: [
+            Shortcut { ctrl: true, alt: false, shift: false, key: b'H' },
+            Shortcut { ctrl: false, alt: true, shift: true, key: b'7' },
+        ],
+    };
+    let encoded = serde_json::to_string(&custom).unwrap();
+    for (text, pair) in [("zp", Mode::default().pair), (encoded.as_str(), custom.pair)] {
+        fs::write(&pref, text).unwrap();
+        for shortcut in pair {
+            let binding = Binding::Shortcut { shortcut };
+            for (top, bottom) in [(binding, Binding::default()), (Binding::default(), binding)] {
+                let zones = Zones { top, bottom, ..Zones::default() };
+                let draft = Settings { zones, ..initial };
+                state.lock().unwrap().preview_settings(Some(draft)).unwrap();
+                let result = save_settings(draft, false, &program, &state, &file);
+                assert!(matches!(result, Err(message) if message.contains("Slint background")));
+                let guard = state.lock().unwrap();
+                assert_eq!(guard.view.settings, initial);
+                assert_eq!(guard.view.preview, Some(draft));
+                assert_eq!(fs::read(&path).unwrap(), original);
+                assert_eq!(fs::read_to_string(&pref).unwrap(), text);
+            }
+        }
+    }
+    // The same assignment becomes available immediately when keys are disabled.
+    let draft = state.lock().unwrap().view.preview.unwrap();
+    fs::write(&pref, "tray").unwrap();
+    save_settings(draft, false, &program, &state, &file).unwrap();
+    assert_eq!(file.load(), Some((draft, false)));
+    assert_eq!(fs::read_to_string(&pref).unwrap(), "tray");
+    fs::remove_file(path).unwrap();
+    fs::remove_file(pref).unwrap();
+    fs::remove_dir(base.join("slint")).unwrap();
+    fs::remove_dir(base).unwrap();
+}
+
+#[test]
 fn live_receipt_and_tray_pause_are_ordered_even_when_the_mode_switches_back() {
     let state = Shared::default();
     let initial = state.lock().unwrap().view.preview_epoch;

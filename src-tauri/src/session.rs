@@ -30,6 +30,7 @@ pub(crate) fn save_settings(
     if !previous.can_save_zones(settings.zones) {
         return Err("Preview the new zones before applying them.".into());
     }
+    file.check_gesture_shortcuts(previous.settings.zones, settings.zones)?;
     if let Err(error) = sign_in.save(
         settings.startup,
         |enabled| startup(program, enabled),
