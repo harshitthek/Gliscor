@@ -101,7 +101,9 @@ The [label workflow](../.github/workflows/labels.yml) updates `docs`, `frontend`
 
 `skip:ci` means only Markdown or documentation images changed and the app build can be skipped. Markdown and spelling checks still run for ordinary Markdown edits. The packaged help in `docs/portable.md` requires a Windows build. Adding code removes `skip:ci` on the next update. Adding the label by hand cannot suppress any checks.
 
-The [label script](../.github/pr_labels.py) runs from `main` with permission to write PR labels. It reads file names from GitHub, including both sides of renames. It never runs code from the PR. The checks select their own jobs from the Git diff, so a labeling failure cannot block or bypass them.
+The [label script](../.github/pr_labels.py) runs from the trusted default branch on [`pull_request_target`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target), even during a merge conflict. It reads the current PR and both sides of renames from GitHub. It never checks out PR code or downloads PR artifacts. Keep the write token confined to this step.
+
+Updates run one at a time per PR. A head or base change during file reads or label writes triggers a fresh comparison. An incomplete file list clears only `skip:ci` and fails the labeling job. The checks still choose jobs from the Git diff independently. Record fork and conflict trials in [#52](https://github.com/harshitthek/Gliscor/issues/52).
 
 ## Add a swipe regression
 
