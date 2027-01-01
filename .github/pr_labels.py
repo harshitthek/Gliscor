@@ -3,10 +3,13 @@
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 from urllib.parse import quote
 
 from pr_checks import APP_NPM, CARGO, TOOLS_NPM, doc_image, select_checks
+
+MAX_ATTEMPTS = 3
 
 LABELS = {
     "docs": ("0075CA", "Documentation or guide images"),
@@ -107,38 +110,61 @@ def revision(pr: dict) -> tuple[str, str, int] | None:
     return pr["head"]["sha"], pr["base"]["sha"], pr["changed_files"]
 
 
+def sync_revision(repo: str, number: int, pr: dict, *, final: bool) -> dict | None:
+    """Return the next revision to process if the PR moved during this attempt."""
+    endpoint = f"{repo}/pulls/{number}"
+    start = revision(pr)
+    if start is None:
+        return None
+    try:
+        paths = changed_paths(endpoint, pr["changed_files"])
+    except subprocess.CalledProcessError:
+        if not final:
+            raise
+        paths = None
+    except ValueError:
+        paths = None
+
+    pr = json.loads(api(endpoint))
+    if revision(pr) != start:
+        return pr
+    current = {label["name"] for label in pr["labels"]}
+    managed = current & LABELS.keys()
+    desired = labels_for(paths) if paths is not None else managed - {"skip:ci"}
+    if managed != desired:
+        update(repo, number, current, desired)
+        pr = json.loads(api(endpoint))
+        if revision(pr) != start:
+            return pr
+    if paths is None:
+        raise RuntimeError("Incomplete PR file list. Removed any stale skip:ci label.")
+    print(f"PR #{number} managed labels: {', '.join(sorted(desired)) or 'none'}")
+    return None
+
+
 def sync(repo: str, number: object) -> None:
     # The event identifies the PR, never the revision to label. A delayed event
     # can replace a newer pending run in the same Actions concurrency group.
     if type(number) is not int or number < 1:
         raise ValueError("Invalid pull request number")
     endpoint = f"{repo}/pulls/{number}"
-    pr = json.loads(api(endpoint))
-    for _ in range(3):
-        start = revision(pr)
-        if start is None:
-            return
+    pr = None
+    for attempt in range(MAX_ATTEMPTS):
+        final = attempt == MAX_ATTEMPTS - 1
         try:
-            paths = changed_paths(endpoint, pr["changed_files"])
-        except (ValueError, subprocess.CalledProcessError):
-            paths = None
-
-        pr = json.loads(api(endpoint))
-        if revision(pr) != start:
+            if pr is None:
+                pr = json.loads(api(endpoint))
+            pr = sync_revision(repo, number, pr, final=final)
+        except subprocess.CalledProcessError:
+            if final:
+                raise
+            # A write may have partially succeeded. Fetch labels again before retrying.
+            pr = None
+            time.sleep(2**attempt)
             continue
-        current = {label["name"] for label in pr["labels"]}
-        if paths is None:
-            update(repo, number, current, (current & LABELS.keys()) - {"skip:ci"})
-            raise RuntimeError("Incomplete PR file list. Removed any stale skip:ci label.")
-        desired = labels_for(paths)
-        print(f"PR #{number} managed labels: {', '.join(sorted(desired)) or 'none'}")
-        if (current & LABELS.keys()) == desired:
+        if pr is None:
             return
-        update(repo, number, current, desired)
-        pr = json.loads(api(endpoint))
-        if revision(pr) == start:
-            return
-    if revision(pr) is not None:
+    if pr is not None and revision(pr) is not None:
         current = {label["name"] for label in pr["labels"]}
         update(repo, number, current, (current & LABELS.keys()) - {"skip:ci"})
         raise RuntimeError("PR kept changing during label sync. Check the next run.")

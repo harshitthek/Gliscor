@@ -6,9 +6,7 @@ on:
     branches: [main]
     types: [opened, reopened, synchronize, edited]
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 # Every run reads the current revision, regardless of event order.
 concurrency:
@@ -18,14 +16,17 @@ concurrency:
 jobs:
   labels:
     name: Sync labels
+    permissions:
+      pull-requests: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # Keep checkout on the trusted default branch. Never load PR code or artifacts.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github
+      # On pull_request_target, GITHUB_SHA identifies the trusted default branch.
+      - name: Read the two scripts anonymously from the public repository
+        run: |
+          git init --quiet
+          git fetch --depth=1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" -- .github/pr_checks.py .github/pr_labels.py
       - name: Update labels from GitHub file metadata
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,7 @@
 """PR label decisions and API mutations, with no credentials or network."""
 
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -168,13 +169,74 @@ class PullRequestLabels(unittest.TestCase):
             ('[null,null,"modified"]', 1),
             ('["docs/new.md",null,null]', 1),
             ('["docs/new.md",null,"renamed"]', 1),
-            (subprocess.CalledProcessError(1, "gh"), 1),
         ]:
             pr = details("head", {"docs", "skip:ci", "bug"}, total=total)
-            with self.subTest(rows=rows), patch("pr_labels.api", side_effect=[pr, rows, pr]):
+            with self.subTest(rows=rows), patch("pr_labels.api", side_effect=[pr, rows, pr, pr]):
                 with patch("pr_labels.update") as write, self.assertRaisesRegex(RuntimeError, "Incomplete"):
                     sync(REPO, 7)
                 write.assert_called_once_with(REPO, 7, {"docs", "skip:ci", "bug"}, {"docs"})
+
+    def test_push_during_incomplete_list_cleanup_recomputes_docs_labels(self):
+        old = details("old")
+        new = details("new", {"bug"})
+        replies = [old, "", old, new, DOC, new, new]
+        with patch("pr_labels.api", side_effect=replies), patch("pr_labels.update") as write:
+            sync(REPO, 7)
+        self.assertEqual(
+            write.call_args_list,
+            [
+                call(REPO, 7, {"bug", "skip:ci"}, set()),
+                call(REPO, 7, {"bug"}, {"docs", "skip:ci"}),
+            ],
+        )
+
+    def test_failed_file_read_restarts_with_the_latest_head(self):
+        new = details("new", {"bug", "docs", "skip:ci"})
+        replies = [details("old"), subprocess.CalledProcessError(1, "gh"), new, DOC, new]
+        with (
+            patch("pr_labels.api", side_effect=replies),
+            patch("pr_labels.update") as write,
+            patch("time.sleep") as sleep,
+        ):
+            sync(REPO, 7)
+        sleep.assert_called_once_with(1)
+        write.assert_not_called()
+
+    def test_retry_after_partial_write_does_not_delete_twice(self):
+        old, partial = details("head"), details("head", {"bug"})
+        failure = subprocess.CalledProcessError(1, "gh")
+        replies = [old, CODE, old, "", "frontend", failure, partial, CODE, partial, "frontend", "", partial]
+        with patch("pr_labels.api", side_effect=replies) as api, patch("time.sleep") as sleep:
+            sync(REPO, 7)
+        sleep.assert_called_once_with(1)
+        self.assertEqual(api.call_args_list.count(call(ENDPOINT + "/skip%3Aci", "--method", "DELETE")), 1)
+        self.assertEqual(api.call_args_list.count(call(ENDPOINT, post={"labels": ["frontend"]})), 2)
+
+    def test_persistent_file_errors_clear_only_skip_after_bounded_retries(self):
+        pr = details("head", {"bug", "skip:ci", "docs"})
+        replies = [pr, subprocess.CalledProcessError(1, "gh")] * 3 + [pr, pr]
+        with (
+            patch("pr_labels.api", side_effect=replies) as api,
+            patch("pr_labels.update") as write,
+            patch("time.sleep") as sleep,
+            self.assertRaisesRegex(RuntimeError, "Incomplete"),
+        ):
+            sync(REPO, 7)
+        self.assertEqual(sleep.call_args_list, [call(1), call(2)])
+        self.assertEqual(api.call_count, len(replies))
+        write.assert_called_once_with(REPO, 7, {"docs", "skip:ci", "bug"}, {"docs"})
+
+    def test_persistent_metadata_failure_does_not_guess_labels(self):
+        with (
+            patch("pr_labels.api", side_effect=subprocess.CalledProcessError(1, "gh")) as api,
+            patch("pr_labels.update") as write,
+            patch("time.sleep") as sleep,
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            sync(REPO, 7)
+        self.assertEqual(api.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(1), call(2)])
+        write.assert_not_called()
 
     def test_late_run_reads_latest_revision_even_if_its_event_was_older(self):
         pr = details("new", {"bug", "frontend"})
@@ -188,11 +250,24 @@ class PullRequestLabels(unittest.TestCase):
         self.assertIn("synchronize", workflow)
         self.assertIn("labels-${{ github.event.number }}", workflow)
         self.assertNotIn("workflow_run:", workflow)
-        self.assertNotIn("pull_request.head", workflow)
-        self.assertIn("persist-credentials: false", workflow)
-        self.assertIn("contents: read", workflow)
+        # Only the PR number and the label step token may be interpolated.
+        self.assertEqual(
+            re.findall(r"\$\{\{(.*?)\}\}", workflow, re.S), [" github.event.number ", " github.token "]
+        )
+        self.assertNotIn("uses:", workflow)
+        self.assertNotIn("GITHUB_HEAD_REF", workflow)
+        self.assertNotIn("GITHUB_EVENT_PATH", workflow)
         self.assertIn("pull-requests: write", workflow)
-        self.assertNotIn("download-artifact", workflow)
+        fetch, writer = workflow.split("      - name: Update labels from GitHub file metadata")
+        self.assertNotIn("TOKEN", fetch.upper())
+        self.assertIn(
+            'git fetch --depth=1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"', fetch
+        )
+        self.assertIn(
+            'git restore --source="$GITHUB_SHA" -- .github/pr_checks.py .github/pr_labels.py', fetch
+        )
+        self.assertIn("GH_TOKEN: ${{ github.token }}", writer)
+        self.assertIn("run: python3 -B .github/pr_labels.py", writer)
 
 
 if __name__ == "__main__":

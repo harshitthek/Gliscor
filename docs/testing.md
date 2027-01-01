@@ -101,9 +101,11 @@ The [label workflow](../.github/workflows/labels.yml) updates `docs`, `frontend`
 
 `skip:ci` means only Markdown or documentation images changed and the app build can be skipped. Markdown and spelling checks still run for ordinary Markdown edits. The packaged help in `docs/portable.md` requires a Windows build. Adding code removes `skip:ci` on the next update. Adding the label by hand cannot suppress any checks.
 
-The [label script](../.github/pr_labels.py) runs from the trusted default branch on [`pull_request_target`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target), even during a merge conflict. It reads the current PR and both sides of renames from GitHub. It never checks out PR code or downloads PR artifacts. Keep the write token confined to this step.
+The [label workflow](../.github/workflows/labels.yml) runs on [`pull_request_target`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target), even during a merge conflict. It fetches two scripts anonymously from the public repository at the trusted default branch commit. Only the [label script](../.github/pr_labels.py) receives the write token. It reads both sides of renames from GitHub and never runs PR code or downloads PR artifacts.
 
-Updates run one at a time per PR. A head or base change during file reads or label writes triggers a fresh comparison. An incomplete file list clears only `skip:ci` and fails the labeling job. The checks still choose jobs from the Git diff independently. Record fork and conflict trials in [#52](https://github.com/harshitthek/Gliscor/issues/52).
+Updates run one at a time per PR. Each run makes up to three attempts. If the head or base changes, the script checks the new revision. After a failed API call it waits one or two seconds and reads the current labels again. If the revision changes on all three attempts or the file list remains incomplete, the script clears only `skip:ci` and fails. Check the next run for the latest labels. If GitHub still rejects reads or writes, rerun the job when the API recovers.
+
+The checks choose jobs from the Git diff independently. Record fork and conflict trials in [#52](https://github.com/harshitthek/Gliscor/issues/52).
 
 ## Add a swipe regression
 
