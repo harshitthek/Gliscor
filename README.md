@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.microsoft.com/detail/9PPQ7Z35G717"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="161" height="44" align="middle" alt="Gliscor on the Microsoft Store"></a> &nbsp; <strong>Soon</strong>
+  <a href="https://apps.microsoft.com/detail/9PPQ7Z35G717"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="161" height="44" align="middle" alt="Gliscor on the Microsoft Store"></a>
 </p>
 
 <p align="center">
@@ -41,13 +41,13 @@
   <sub>Tauri interface · Preview with simulated touch input · <a href="docs/assets/screenshots/preview.png">Still image</a></sub>
 </p>
 
-Try simulated swipes with [Linux Preview](docs/linux.md) on x86-64 or [macOS Preview](docs/macos.md) on Apple Silicon. Linux also lets you preview swipes from a selected touchpad with read access. Live controls require Windows.
+[Compare platform support](docs/compatibility.md) before downloading. Live controls require Windows. The [Linux](docs/linux.md) and [macOS](docs/macos.md) development builds replay simulated swipes. Linux can also preview one touchpad you already have permission to read.
 
 ## Get the Windows app
 
 Gliscor runs on **Windows 11 x64** with a Windows Precision Touchpad. Brightness requires a compatible built-in display.
 
-Choose one portable ZIP from [GitHub Releases](https://github.com/harshitthek/Gliscor/releases). Both builds run without installation.
+Install Gliscor from the [Microsoft Store](https://apps.microsoft.com/detail/9PPQ7Z35G717) or choose a portable ZIP from [GitHub Releases](https://github.com/harshitthek/Gliscor/releases). Both ZIPs run without installation.
 
 | Portable download | When to use it |
 | --- | --- |

@@ -4,17 +4,23 @@ Use Windows 11 x64 with a Windows Precision Touchpad for the Slint desktop. Glid
 
 ## Choose a build
 
-The Slint app is awaiting Microsoft Store certification. For now, choose a portable ZIP below or open [GitHub Releases](https://github.com/harshitthek/Gliscor/releases). Both v0.2 builds support independent edge settings, guided calibration, extra zones and Live controls.
+Install Gliscor from the [Microsoft Store](https://apps.microsoft.com/detail/9PPQ7Z35G717) or choose a portable ZIP from [GitHub Releases](https://github.com/harshitthek/Gliscor/releases). The ZIP checks below apply to portable downloads. Both v0.2 builds support independent edge settings, guided calibration, extra zones and Live controls.
 
-| Version | Windows ZIP | Program |
-| --- | --- | --- |
-| Gliscor v0.2 · Slint (default) | [Gliscor-v0.2-Slint-Windows-x64.zip](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip) | `Gliscor.exe` |
-| Gliscor v0.2 · Tauri (fallback) | [Gliscor-v0.2-Tauri-Windows-x64.zip](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip) | `Gliscor.exe` |
-| [Glider v0.1](https://github.com/harshitthek/Gliscor/releases/tag/v0.1) · shared edge settings | `Glider-v0.1-Windows-x64.zip` | `Glider.exe` |
+[Linux](linux.md#experimental-targets) and [macOS](macos.md#build-on-a-mac) have development previews only. [Compare input support](compatibility.md#compare-platforms) before building.
 
-For a development build, sign in to GitHub, open a successful [Windows build on main](https://github.com/harshitthek/Gliscor/actions/workflows/windows.yml?query=branch%3Amain) from a push and download **Gliscor-Windows-x64** for Slint or **Gliscor-Tauri-Windows-x64** for Tauri under **Artifacts**. Pull requests do not publish the portable ZIP. Artifacts expire after 14 days.
+| Windows ZIP | Program |
+| --- | --- |
+| [Slint v0.2](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Slint-Windows-x64.zip "Gliscor-v0.2-Slint-Windows-x64.zip") (default) | `Gliscor.exe` |
+| [Tauri v0.2](https://github.com/harshitthek/Gliscor/releases/download/v0.2/Gliscor-v0.2-Tauri-Windows-x64.zip "Gliscor-v0.2-Tauri-Windows-x64.zip") (fallback) | `Gliscor.exe` |
+| [Glider v0.1](https://github.com/harshitthek/Gliscor/releases/tag/v0.1 "Glider-v0.1-Windows-x64.zip") (shared edge settings) | `Glider.exe` |
 
 The portable executables are unsigned in Windows. Windows may show an unknown publisher. For v0.2, [verify the ZIP’s Sigstore signature](windows-signing.md) before extracting the whole archive to a folder you intend to keep.
+
+## Windows development builds
+
+For [background mode](configuration.md#background-mode), choose the Slint build from `main`. This feature arrived after the v0.2 ZIPs.
+
+Sign in to GitHub and open a successful [Windows build on main](https://github.com/harshitthek/Gliscor/actions/workflows/windows.yml?query=branch%3Amain) from a push. Under **Artifacts**, download **Gliscor-Windows-x64** for Slint or **Gliscor-Tauri-Windows-x64** for Tauri. Pull requests do not publish the portable ZIP. Artifacts expire after 14 days.
 
 ## Switch between Slint and Tauri
 
