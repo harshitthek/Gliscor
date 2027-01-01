@@ -65,6 +65,18 @@ class VisualRegression(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "zones-640x490"):
             verify(actual, self.evidence)
 
+    def test_resized_frame_shows_missing_and_extra_strips_and_changes_inside_overlap(self):
+        expected = Image.new("RGB", (24, 20), "white")
+        actual = Image.new("RGB", (20, 24), "white")
+        actual.putpixel((5, 5), (0, 0, 0))
+        self.assertIsNotNone(compare(expected, actual, self.evidence))
+        with Image.open(self.evidence / "difference.png") as diff:
+            self.assertEqual(diff.size, (24, 24))
+            for point in ((5, 5), (23, 5), (5, 23)):
+                self.assertEqual(diff.getpixel(point), (255, 0, 85))
+            self.assertEqual(diff.getpixel((12, 12)), (255, 255, 255))
+            self.assertEqual(diff.getpixel((23, 23)), (0, 0, 0))
+
     def test_wrong_size_and_alpha_changes_are_visible(self):
         original = Image.new("RGBA", (20, 20), "white")
         self.assertIsNotNone(compare(original, original.crop((0, 0, 19, 20)), self.evidence))

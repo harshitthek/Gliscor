@@ -13,16 +13,21 @@ STATES = ("preview", "calibration", "zones", "settings", "contrast")
 def compare(expected: Image.Image, actual: Image.Image, output: Path) -> str | None:
     """Write evidence only on failure. Never regenerate the reference from the candidate."""
     size = max(expected.width, actual.width), max(expected.height, actual.height)
+    shared = (0, 0, min(expected.width, actual.width), min(expected.height, actual.height))
+    delta = ImageChops.difference(expected.crop(shared).convert("RGBA"), actual.crop(shared).convert("RGBA"))
+    r, g, b, a = delta.split()
+    peak = ImageChops.lighter(ImageChops.lighter(r, g), ImageChops.lighter(b, a))
+    # Ignore small rounding differences. Even a thin missing focus ring must count.
+    mask = peak.point([0] * 9 + [255] * 247)
     if expected.size != actual.size:
-        mask = Image.new("L", size, 255)
-        mask.paste(0, (0, 0, min(expected.width, actual.width), min(expected.height, actual.height)))
+        # Mark the strips present in only one frame, leaving any empty corner unmarked.
+        union = Image.new("L", size)
+        for frame in (expected, actual):
+            union.paste(255, (0, 0, frame.width, frame.height))
+        union.paste(mask, shared)
+        mask = union
         reason = f"expected {expected.size}, got {actual.size}"
     else:
-        delta = ImageChops.difference(expected.convert("RGBA"), actual.convert("RGBA"))
-        r, g, b, a = delta.split()
-        peak = ImageChops.lighter(ImageChops.lighter(r, g), ImageChops.lighter(b, a))
-        # Ignore small rounding differences. Even a thin missing focus ring must count.
-        mask = peak.point([0] * 9 + [255] * 247)
         bounds = mask.getbbox()
         if bounds is None:
             return None
