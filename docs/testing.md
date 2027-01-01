@@ -115,7 +115,9 @@ For a report-rate bug, add the same path with intermediate points. For a boundar
 
 ## Slint background checks
 
-On Windows, run `pwsh -File native/verify-background.ps1` after building the Slint release executable. It uses in-memory settings, an isolated instance name and no device workers. All five cycles verify a hidden swipe and enforce a private working set below 20 MiB for Gliscor. Cycles 1, 3 and 5 also check the process tree twice while hidden, then launch a second copy to restore the first through the Windows mutex and event. Cycles 2 and 4 restore from the tray.
+On Windows, run `pwsh -File native/verify-background.ps1` after building the Slint release executable. It uses in-memory settings, an isolated instance name and no device workers. Each of five cycles feeds decoded frames through the Windows input listener and Slint contact callback while the window is unloaded. A swipe must move Preview volume by 30 points, finish with no contacts and request no device writes.
+
+All five cycles enforce a private working set below 20 MiB for Gliscor. Cycles 1, 3 and 5 also check the process tree twice while hidden, then launch a second copy to restore the first through the Windows mutex and event. Cycles 2 and 4 restore from the tray.
 
 Running `gliscor-slint.exe --verify-background` alone checks the main process and simulates activation. Keep the [laptop results](https://github.com/harshitthek/Gliscor/issues/75) separate.
 

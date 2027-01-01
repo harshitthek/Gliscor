@@ -1,46 +1,9 @@
-//! Slint-only preferences. The shared settings schema and remembered mode stay unchanged.
-use crate::gesture::{
-    zones::{Binding, Shortcut},
-    Settings,
-};
-use serde::{Deserialize, Serialize};
+//! Slint shortcut controls and preference writes.
+pub use crate::config::background::{Kind, Mode};
+use crate::gesture::{zones::Shortcut, Settings};
 use std::{fs, io, path::Path};
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Off,
-    Tray,
-    Keys,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Mode {
-    pub kind: Kind,
-    // Retain custom assignments when the user disables global shortcuts.
-    pub pair: [Shortcut; 2],
-}
-
-fn ctrl_shift(key: u8) -> Shortcut {
-    Shortcut { ctrl: true, alt: false, shift: true, key }
-}
-
-impl Default for Mode {
-    fn default() -> Self {
-        Self { kind: Kind::Off, pair: [ctrl_shift(b'Z'), ctrl_shift(b'P')] }
-    }
-}
-
 impl Mode {
-    pub fn with_kind(self, kind: Kind) -> Self {
-        Self { kind, ..self }
-    }
-
-    pub fn keys(self) -> Option<[Shortcut; 2]> {
-        (self.kind == Kind::Keys).then_some(self.pair)
-    }
-
     pub fn from_choices(show: (i32, i32), pause: (i32, i32)) -> Result<Self, String> {
         let chord = |(modifier, index): (i32, i32)| -> Result<Shortcut, String> {
             if !(0..=3).contains(&modifier) {
@@ -62,51 +25,15 @@ impl Mode {
         })
     }
 
-    fn validate(self) -> Result<(), String> {
-        for key in self.pair {
-            if key.key == 0x7b {
-                return Err("Windows reserves F12. Choose a different key.".into());
-            }
-            if !key.valid() {
-                return Err("Choose a key for each action. Alt+F4 is reserved.".into());
-            }
-        }
-        if self.pair[0] == self.pair[1] {
-            return Err("Choose different shortcuts for the two actions.".into());
-        }
-        Ok(())
-    }
-
     pub fn check(self, settings: Settings) -> Result<(), String> {
         self.validate()?;
-        let Some(keys) = self.keys() else { return Ok(()) };
-        for binding in [settings.zones.top, settings.zones.bottom] {
-            if let Binding::Shortcut { shortcut } = binding {
-                if keys.contains(&shortcut) {
-                    return Err(format!(
-                        "{} is assigned to a gesture. Choose another background shortcut.",
-                        crate::presenter::chord(shortcut)
-                    ));
-                }
-            }
+        if let Some(shortcut) = self.conflict(settings.zones) {
+            return Err(format!(
+                "{} is assigned to a gesture. Choose another background shortcut.",
+                crate::presenter::chord(shortcut)
+            ));
         }
         Ok(())
-    }
-
-    pub fn load(path: &Path) -> io::Result<Self> {
-        let text = match fs::read_to_string(path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
-            other => other?,
-        };
-        let mode = match text.trim() {
-            "off" => Self::default(),
-            "tray" => Self::default().with_kind(Kind::Tray),
-            "zp" => Self::default().with_kind(Kind::Keys),
-            "gr" => Self { kind: Kind::Keys, pair: [ctrl_shift(b'G'), ctrl_shift(b'R')] },
-            _ => serde_json::from_str(&text)?,
-        };
-        mode.validate().map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        Ok(mode)
     }
 
     pub fn save(self, path: &Path) -> io::Result<()> {
@@ -123,6 +50,7 @@ impl Mode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gesture::zones::Binding;
 
     #[test]
     fn preferences_keep_both_legacy_pairs_and_disabled_custom_keys() {

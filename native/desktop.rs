@@ -295,12 +295,12 @@ impl Desktop {
         Ok(())
     }
 
-    fn listen(&self) {
+    fn contact_handler(&self) -> impl FnMut(usize, Option<i32>, Option<i32>) + Send + 'static {
         let mut contact = ContactWake::default();
         let queued = Arc::new(AtomicBool::new(false));
         let visible = self.visible.clone();
         let weak = self.tray.as_weak();
-        runtime::start(self.editing.borrow().state.clone(), move |count, volume, brightness| {
+        move |count, volume, brightness| {
             if !contact.observe(count, volume, brightness)
                 || !visible.load(Ordering::Acquire)
                 || queued.swap(true, Ordering::AcqRel)
@@ -318,7 +318,7 @@ impl Desktop {
             {
                 queued.store(false, Ordering::Release);
             }
-        });
+        }
     }
 }
 
@@ -348,7 +348,7 @@ pub fn run(editing: Editing, path: PathBuf, restore: OwnedHandle) -> Result<(), 
         }
         Err(error) => desktop.report(Err(format!("Background mode is off. {error}"))),
     }
-    desktop.listen();
+    runtime::start(desktop.editing.borrow().state.clone(), desktop.contact_handler());
     slint::run_event_loop_until_quit()?;
     desktop.watcher.take();
     desktop.tray.set_shown(false);

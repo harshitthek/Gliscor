@@ -165,7 +165,7 @@ fn load() -> Result<(Editing, PathBuf), String> {
         .join("dev.harshitthek.glider");
     let program = config::sign_in_program()?;
     let startup = program.is_enabled().ok();
-    Ok((load_from(&base, program, startup), base.join("slint/background.txt")))
+    Ok((load_from(&base, program, startup), base.join(config::background::PATH)))
 }
 
 fn load_from(base: &Path, program: auto_launch::AutoLaunch, startup: Option<bool>) -> Editing {

@@ -1,3 +1,5 @@
+pub mod background;
+
 use crate::gesture::{Action, EdgeSettings, Settings};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use serde::{Deserialize, Serialize};

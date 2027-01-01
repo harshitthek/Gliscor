@@ -1,13 +1,18 @@
 //! Windows release-build check. No settings, startup registration, HID, or system writes.
 //! The supervised check also measures descendants and starts a second executable.
 use super::{Desktop, Kind, Mode};
-use crate::{editor::Editing, AppWindow, Desk, Instance};
+use crate::{
+    editor::Editing,
+    gesture::{Frame, Touch},
+    input, AppWindow, Desk, Instance,
+};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{
     cell::Cell,
     io::Write,
     os::windows::io::AsRawHandle,
     rc::Rc,
+    sync::{atomic::Ordering, mpsc},
     time::{Duration, Instant},
 };
 use windows_sys::Win32::System::{
@@ -49,6 +54,8 @@ pub fn verify() -> Result<(), Box<dyn std::error::Error>> {
     assert!(d.hide().is_err());
     d.configure(Mode::default().with_kind(Kind::Tray), false)?;
     let original = d.editing.borrow().state.clone();
+    let mut changed = d.contact_handler();
+    let (wake, outputs) = mpsc::sync_channel(1);
     let mut log = std::fs::File::create("background-profile.csv")?;
     writeln!(log, "cycle,state,private_working_set_bytes")?;
     let timer = Timer::default();
@@ -113,17 +120,31 @@ pub fn verify() -> Result<(), Box<dyn std::error::Error>> {
                 assert!(old.upgrade().is_none(), "Settings window is still retained");
                 let bytes = private_bytes();
                 assert!(bytes < 20 * 1024 * 1024, "Background Preview uses {bytes} private bytes");
-                // An unloaded window must not stop the recognizer or change mode.
-                let mut state = original.lock().unwrap();
-                let volume = state.view.volume.unwrap();
+                assert!(!d.visible.load(Ordering::Acquire));
+                // Substitute only the HID reader. Keep the listener's real frame
+                // delivery and the same Slint contact callback through every cycle.
+                let (volume, epoch) = {
+                    let state = original.lock().unwrap();
+                    (state.view.volume.unwrap(), state.signals.epoch())
+                };
                 let points = if volume >= 50 { [0.25, 0.50, 0.75] } else { [0.75, 0.50, 0.25] };
-                for y in points {
-                    let contact = crate::gesture::Touch { id: 1, x: 0.02, y };
-                    let frame = crate::gesture::Frame { touches: vec![contact], blocked: false };
-                    assert!(!state.receive(Ok(frame), Instant::now()));
+                let swipe =
+                    points.map(|y| Frame { touches: vec![Touch { id: 1, x: 0.02, y }], blocked: false });
+                for frame in swipe.into_iter().chain([Frame::default()]) {
+                    let time = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as u32;
+                    input::dispatch_input(
+                        &original,
+                        &wake,
+                        epoch,
+                        time,
+                        |frames| frames.deliver(7, Some(frame)),
+                        &mut changed,
+                    );
                 }
-                state.receive(Ok(crate::gesture::Frame::default()), Instant::now());
-                assert_ne!(state.view.volume, Some(volume));
+                let state = original.lock().unwrap();
+                assert_eq!(state.view.volume, Some(if volume >= 50 { volume - 30 } else { volume + 30 }));
+                assert!(state.view.touches.is_empty() && !state.view.live);
+                assert_eq!(outputs.try_recv(), Err(mpsc::TryRecvError::Empty));
                 drop(state);
                 // This row tells the observer the window is gone and the swipe completed.
                 writeln!(log, "{cycle},background,{bytes}").unwrap();
