@@ -268,7 +268,7 @@ fn failed_remembered_resume_can_retry_without_enabling_live_early() {
 #[test]
 fn failed_pause_retries_preview_without_resuming_or_losing_edits() {
     use crate::background::{Kind, Mode};
-    let dir = std::env::temp_dir().join(format!("gliscor-pause-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("gliscor-pause-retry-{}", std::process::id()));
     let mut e = stored(&dir);
     e.background = Mode::default().with_kind(Kind::Keys);
     e.act("remember", 0).unwrap();
