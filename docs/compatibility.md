@@ -2,13 +2,14 @@
 
 ## Compare platforms
 
-In **Preview**, swipes change the meters inside Gliscor. **Replay** simulates a swipe without touching the pad. **Live** controls the system. **Hold** keeps the pointer still during a Live swipe on compatible hardware.
+In **Preview**, swipes change the meters inside Gliscor. **Replay** simulates a swipe. **Pad** uses physical touchpad input. **Live** controls the system. **Hold** keeps the pointer still during a Live swipe on compatible hardware.
 
-| OS | Preview | Live | Hold |
+| Mode | Win 11 | Linux | macOS |
 | --- | --- | --- | --- |
-| Win 11 | [Pad](installation.md#first-launch) | [Yes](testing.md#physical-windows-checklist) | [Yes](testing.md#physical-windows-checklist) |
-| Linux | [Replay](linux.md#linux-preview) or [pad](linux.md#preview-a-physical-swipe) | No | No |
-| macOS | [Replay](macos.md#try-it-on-a-mac) | No | No |
+| Replay | No | [Yes](linux.md#linux-preview) | [Yes](macos.md#try-it-on-a-mac) |
+| Pad | [Yes](installation.md#first-launch) | [Yes](linux.md#preview-a-physical-swipe) | [Trial only](macos.md#focused-trackpad-trials) |
+| Live | [Yes](testing.md#physical-windows-checklist) | No | No |
+| Hold | [Yes](testing.md#physical-windows-checklist) | No | No |
 
 **Windows 11 x64 · Released.** [Install from the Store or choose a portable ZIP](installation.md#choose-a-build). Both v0.2 desktop builds use a physical Precision Touchpad in Preview. For simulation without a pad, drag the strips in the separate [browser demo](development.md#browser-demo-and-tauri-frontend). Slint’s [background mode](configuration.md#background-mode) is in development on `main`.
 
