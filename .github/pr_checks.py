@@ -9,7 +9,7 @@ QUALITY = {"frontend", "markdown", "python", "rustfmt", "spelling", "nix"}
 SCANS = {"actions", "javascript", "python_scan", "rust_scan"}
 LINUX = {"linux", "nix_build"}
 DESKTOP = LINUX | {"windows", "macos"}
-ALL = QUALITY | SCANS | DESKTOP | {"ipc", "engine", "npm_audit", "cargo_audit"}
+ALL = QUALITY | SCANS | DESKTOP | {"workflow_lint", "ipc", "engine", "npm_audit", "cargo_audit"}
 APP_NPM = {"package.json", "package-lock.json"}
 TOOLS_NPM = {"tools/quality/package.json", "tools/quality/package-lock.json"}
 CORE = "crates/gliscor-core/"
@@ -65,7 +65,7 @@ def checks_for(path: str) -> set[str]:
             "quality.yml": QUALITY,
             "codeql.yml": SCANS,
         }
-        return {"actions"} | workflows.get(path.removeprefix(".github/workflows/"), ALL)
+        return {"workflow_lint", "actions"} | workflows.get(path.removeprefix(".github/workflows/"), ALL)
     if path.endswith(".md"):
         return {"markdown", "windows"} if path in PACKAGING else {"markdown"}
     if path.endswith(".nix"):
@@ -165,6 +165,9 @@ def select_checks(paths: list[str], *, has_nix: bool) -> set[str]:
             "THIRD-PARTY-NOTICES.txt",
         }:
             selected.add("spelling")
+    # GitHub compares PR results against all four CodeQL categories on main.
+    if selected & SCANS:
+        selected.update(SCANS)
     if not has_nix:
         selected.difference_update({"nix", "nix_build"})
     return selected
