@@ -19,6 +19,7 @@ Run commands from the repository root after [setting up the project](development
 | `python -B -m unittest discover -s .github -v` | PR job selection, labels, Windows package verification and Linux process checks using a simulated process tree |
 | `cargo test --manifest-path native/Cargo.toml --release --locked` | Slint editing, settings compatibility and Windows runtime tests. See [the visual checks](../native/README.md#build-and-check) for the two window sizes. |
 | `python -B tests-web/desktop_ui.py` | Desktop interactions with simulated Tauri replies in headless Edge. Requires a current `dist/`, Python Playwright and Microsoft Edge. |
+| `python -B tests-web/test_visuals.py` | Screenshot checks with a clipped label in Edge and damaged copies of the Slint references. Requires the same setup plus Pillow. |
 | `git diff --check` | Whitespace errors in unstaged changes |
 
 The [quality workflow](../.github/workflows/quality.yml) uses a [separate lockfile](../tools/quality/package-lock.json) for lint tools. A normal build only needs the root dependencies. To run the lint and formatting commands on a development machine, prepare the tools once with `npm --prefix tools/quality ci --ignore-scripts`. Use `npm run format` to apply Prettier.
@@ -112,6 +113,17 @@ The browser and Rust suites both read [swipes.json](../tests-web/swipes.json). A
 ```
 
 For a report-rate bug, add the same path with intermediate points. For a boundary bug, include the value immediately below the threshold and the exact boundary. For a delayed write, exercise [the runtime tests](../src-tauri/src/runtime/tests.rs) with a simulated recipient. Check both the displayed level and the final write.
+
+## Review a screenshot change
+
+The [Slint verifier](../native/README.md#build-and-check) uses fixed device replies and freezes motion for Preview, calibration, the zone editor, Windows settings and high contrast with keyboard focus on Settings. It captures each at 640 × 490 and 920 × 630. Picker animation has its own timing checks. The Edge test clips the Calibrate label while its accessible name stays intact. It compares screenshots from the same browser session so font differences between Windows and other systems stay out of the Slint check.
+
+1. Open the failed Windows job. Find the screen, dimensions and changed rectangle in **Compare frozen Windows Slint screens**. Download `Slint-differences-<commit>` from that run. The commit is the tested merge on a pull request.
+2. Open the matching folder, for example `contrast-640x490`. Compare `expected.png` and `actual.png` at 100%. Pink pixels in `difference.png` mark changes over eight levels in any color or alpha channel. Check label ends, both meters and the entire focus outline. A missing or unreadable frame fails by name. Check the original `Slint-screens` artifact for capture problems.
+3. For an intentional change, compare two runs on the Windows 2025 runner with the software renderer at scale 1. Review both sizes. If they disagree, investigate the variation first. Keep the [existing references](../tests-web/baselines/windows-slint) until the change is understood.
+4. Copy only the reviewed frames from `Slint-screens` under their original names. For example, replace `tests-web/baselines/windows-slint/settings-640.png` with `settings-640.png` from the reviewed capture. Run `python -B tests-web/visuals.py native/captures native/captures/differences` against a fresh capture. Include the reason, source run and before/after images in the PR. CI never updates references.
+
+The original references came from [Windows on main](https://github.com/harshitthek/Gliscor/actions/runs/53126688863) and matched the [independent PR run](https://github.com/harshitthek/Gliscor/actions/runs/53120398275). Review the workflow in [#73](https://github.com/harshitthek/Gliscor/issues/73). Physical displays and screen readers are covered by [#38](https://github.com/harshitthek/Gliscor/issues/38).
 
 ## Slint background checks
 
