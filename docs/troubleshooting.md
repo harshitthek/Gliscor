@@ -1,10 +1,15 @@
 # Troubleshooting
 
-Start in **Preview** and lift all fingers. If the contact dot follows your finger, check the gesture and action settings. If the dot never appears, start with the input device.
+[Check your platform and build](compatibility.md#compare-platforms) first. Only the Windows desktop has Live controls.
+
+- **Linux development preview.** Try **Replay swipe**. For [physical input](linux.md#preview-a-physical-swipe), choose a readable Type B touchpad again after switching windows or waking the computer. Keep the existing permissions.
+- **macOS development preview.** Use [Replay swipe](macos.md#try-it-on-a-mac) in Gliscor.app. Physical touches require the [separate diagnostic](macos.md#focused-trackpad-trials). Leave Input Monitoring and Accessibility permissions unchanged.
+
+The checks below are for Windows. Start in **Preview** and lift all fingers. If the contact dot follows your finger, check the gesture and action settings. If the dot never appears, start with the input device.
 
 ## No touch appears
 
-1. Open `Gliscor.exe` for the development build or `Glider.exe` for v0.1. The desktop app reads the physical touchpad. The browser demo responds to mouse drags on the drawing.
+1. Open Gliscor from Start for the Store app, `Gliscor.exe` for a v0.2 ZIP or development build, or `Glider.exe` for v0.1. The desktop app reads the physical touchpad. The browser demo responds to mouse drags on the drawing.
 2. Confirm the touchpad is enabled in Windows. An attached mouse can affect whether Windows keeps the pad enabled.
 3. Move one finger across the middle of the pad. Look for the contact dot, then lift. A center start should leave both meters alone.
 4. If the problem began after sleep or a device change, lift completely and start a new swipe. If needed, quit from the tray and reopen the app.

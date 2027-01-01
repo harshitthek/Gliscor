@@ -1,14 +1,14 @@
 # Gliscor guide
 
-These pages describe the Windows development build on `main`. For the original Glider ZIP, see the [v0.1 release notes](https://github.com/harshitthek/Gliscor/releases/tag/v0.1).
+[Compare platforms](compatibility.md#compare-platforms) or [choose a Windows download](installation.md#choose-a-build). This guide follows `main`. Development features can appear here before the next release.
 
 ## Use the app
 
 | Start here | What you’ll learn |
 | --- | --- |
 | [Installation](installation.md) | Which ZIP to download, how to check it and how to move from Glider |
-| [Linux Preview](linux.md) | How to build a DEB, RPM or Nix package and compare simulated swipes |
-| [macOS Preview](macos.md) | Build Gliscor.app and try a simulated swipe without input permissions |
+| [Linux Preview](linux.md) | Build a DEB, RPM or Nix package, replay swipes or select one touchpad |
+| [macOS Preview](macos.md) | Replay swipes in Gliscor.app or run a separate trackpad diagnostic |
 | [Compatibility](compatibility.md) | What depends on the touchpad, audio output and laptop panel |
 | [Gestures](gestures.md) | Where to put your finger, how to cancel and how corners work |
 | [Configuration](configuration.md) | How to tune the edges, pause while typing and manage startup |

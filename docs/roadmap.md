@@ -18,7 +18,7 @@ The version in the development manifests identifies a build. It does not tell yo
 - **Test coverage.** Replay more device reports and interruptions, add accessibility and visual checks, and measure how long the Windows checks take.
 - **Cursor control.** Verify [per-edge hold settings](configuration.md#pointer-hold) on physical touchpads. Check that another mouse stays usable and the cursor releases after an interruption.
 - **Windows installation.** Add a per-user installer while keeping the portable ZIP. Preserve preferences and update the startup path on upgrades.
-- **macOS and Linux.** Test [Linux Preview](linux.md) with physical touchpads and [macOS Preview](macos.md) with simulated swipes. Validate input permissions and device support before offering Live controls.
+- **macOS and Linux.** Check [selected touchpads on Linux](linux.md#preview-a-physical-swipe) and [focused and passive trackpad trials on macOS](macos.md#focused-trackpad-trials). Validate input permissions and device support before offering Live controls.
 
 ## Later work
 
