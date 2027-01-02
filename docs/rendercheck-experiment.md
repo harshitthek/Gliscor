@@ -10,7 +10,8 @@ Parthiban Rajasekaran (RenderCheck maintainer), prepared with AI assistance.
 The local Linux run on 2 January 2027 used three actual 640 x 490 frozen
 Windows Slint screenshots from commit `e337483419c004f8973f0ae3c6d2ae1156c94bf9`,
 Node 24.24.0, Pillow 13.0.0 and published `@rendercheck/sdk@0.10.1`.
-The script checks the exact baseline Git blob hashes and calls Gliscor's existing
+The script checks the exact baseline Git blob hashes, retains those verified bytes
+for both image decoding and the CLI input, and calls Gliscor's existing
 `visuals.compare()` directly. All mutations are deliberately image-level and
 generated outside the repository. They are not observed application defects.
 
@@ -48,6 +49,7 @@ testing contract, not proof of greater coverage on real Gliscor defects.
 
 ## Reproduce locally
 
+Use a trusted Node installation and the pinned SDK CLI; the script does not invoke a shell.
 No installation is needed in Gliscor itself. Use a disposable temporary
 directory outside the checkout. Run from the repository root (POSIX shell):
 
