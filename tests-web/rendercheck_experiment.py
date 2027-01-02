@@ -2,47 +2,74 @@
 
 import argparse
 import hashlib
+import io
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
-
 from visuals import BASELINES, compare
 
 # Verified public baseline blobs at Gliscor commit e337483419c004f8973f0ae3c6d2ae1156c94bf9.
 CASES = (
     (
-        "clip-calibrate", "preview-640.png", "5c613873c6cbecc74492025d110a19a0faf0a1c5",
-        "Calibrate", (337, 333, 67, 27), (370, 338, 403, 355), "mask", None,
+        "clip-calibrate",
+        "preview-640.png",
+        "5c613873c6cbecc74492025d110a19a0faf0a1c5",
+        "Calibrate",
+        (337, 333, 67, 27),
+        (370, 338, 403, 355),
+        "mask",
+        None,
     ),
     (
-        "truncate-status", "calibration-640.png", "e5bf7082c16ebca83a3e8798a7d79d7ca6ce49de",
-        "Touchpad connected", (208, 20, 133, 26), (302, 25, 340, 43), "mask", None,
+        "truncate-status",
+        "calibration-640.png",
+        "e5bf7082c16ebca83a3e8798a7d79d7ca6ce49de",
+        "Touchpad connected",
+        (208, 20, 133, 26),
+        (302, 25, 340, 43),
+        "mask",
+        None,
     ),
     (
-        "low-contrast-sensitivity", "contrast-640.png", "1e74215d41e76498dea745c5d3f8c2a6ab327d5b",
-        "Sensitivity", (284, 367, 75, 28), (284, 367, 359, 395), "blend", 4.5,
+        "low-contrast-sensitivity",
+        "contrast-640.png",
+        "1e74215d41e76498dea745c5d3f8c2a6ab327d5b",
+        "Sensitivity",
+        (284, 367, 75, 28),
+        (284, 367, 359, 395),
+        "blend",
+        4.5,
     ),
 )
 
 
-def git_blob(path: Path) -> str:
-    data = path.read_bytes()
+def git_blob(data: bytes) -> str:
     return hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
 
 
 def verify(
-    sdk: Path, image: Path, label: str, region: tuple[int, ...], contrast: float | None
+    node: str, sdk: Path, image: Path, label: str, region: tuple[int, ...], contrast: float | None
 ) -> dict[str, Any]:
     command = [
-        "node", str(sdk), "verify", str(image), "--expect", label, "--exact",
-        "--region", ",".join(map(str, region)), "--json",
+        node,
+        str(sdk),
+        "verify",
+        str(image),
+        "--expect",
+        label,
+        "--exact",
+        "--region",
+        ",".join(map(str, region)),
+        "--json",
     ]
     if contrast is not None:
         command += ["--min-contrast", str(contrast)]
-    process = subprocess.run(command, capture_output=True, text=True, timeout=90, check=False)
+    # The caller selects a trusted local SDK and Node executable. No shell or image-derived arguments.
+    process = subprocess.run(command, capture_output=True, text=True, timeout=90, check=False, shell=False)
     try:
         result = json.loads(process.stdout)
     except json.JSONDecodeError as error:
@@ -61,25 +88,37 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True, help="New output directory outside the repository")
     args = parser.parse_args()
     sdk = args.sdk_cli.resolve(strict=True)
+    node = shutil.which("node")
+    if node is None or not sdk.is_file():
+        parser.error("A trusted Node executable and SDK CLI file are required")
     baselines = args.baselines.resolve(strict=True)
     output = args.out.resolve()
     repo_root = Path(__file__).resolve().parents[1]
     if output.is_relative_to(repo_root) or output.is_relative_to(baselines):
         parser.error("--out must be outside the repository and baseline directory")
+    snapshots: dict[str, bytes] = {}
     for _, filename, sha, *_ in CASES:
-        if git_blob(baselines / filename) != sha:
+        data = (baselines / filename).read_bytes()
+        if git_blob(data) != sha:
             parser.error(f"Baseline blob mismatch: {filename}; use the pinned revision")
+        snapshots[filename] = data
     # Never overwrite a previous report or a baseline.
     output.mkdir(parents=True, exist_ok=False)
     rows = []
     for name, filename, _, label, region, mutation, kind, contrast in CASES:
-        source = baselines / filename
-        with Image.open(source) as frame:
+        data = snapshots[filename]
+        source = output / f"{name}-original.png"
+        with source.open("xb") as snapshot:
+            snapshot.write(data)
+        with Image.open(io.BytesIO(data)) as frame:
             original = frame.convert("RGBA")
         altered = original.copy()
         if kind == "mask":
             x, y, _, _ = mutation
-            altered.paste(original.getpixel((x, y - 3)), mutation)
+            pixel = original.getpixel((x, y - 3))
+            if not isinstance(pixel, tuple):
+                raise ValueError("Expected an RGBA pixel")
+            altered.paste(pixel, mutation)
         else:
             crop = original.crop(mutation)
             altered.paste(Image.blend(crop, Image.new("RGBA", crop.size, "white"), 0.72), mutation)
@@ -103,7 +142,7 @@ def main() -> None:
                 "contrast_minimum": contrast,
                 "pixel_check": "pass" if reason is None else "fail",
                 "pixel_reason": reason,
-                "rendercheck": verify(sdk, path, label, region, contrast),
+                "rendercheck": verify(node, sdk, path, label, region, contrast),
             }
             rows.append(row)
             print(name, role, row["pixel_check"], row["rendercheck"]["exit"], flush=True)
