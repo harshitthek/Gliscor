@@ -54,22 +54,31 @@ def git_blob(data: bytes) -> str:
 def verify(
     node: str, sdk: Path, image: Path, label: str, region: tuple[int, ...], contrast: float | None
 ) -> dict[str, Any]:
-    command = [
-        node,
-        str(sdk),
-        "verify",
-        str(image),
-        "--expect",
-        label,
-        "--exact",
-        "--region",
-        ",".join(map(str, region)),
-        "--json",
-    ]
-    if contrast is not None:
-        command += ["--min-contrast", str(contrast)]
-    # The caller selects a trusted local SDK and Node executable. No shell or image-derived arguments.
-    process = subprocess.run(command, capture_output=True, text=True, timeout=90, check=False, shell=False)
+    contrast_args = ["--min-contrast", str(contrast)] if contrast is not None else []
+    # A fixed Node executable and subcommand, with separate arguments and no shell.
+    # The operator deliberately selects a trusted local SDK; images supply no command arguments.
+    process = subprocess.run(
+        [
+            "node",
+            "--",
+            str(sdk),
+            "verify",
+            str(image),
+            "--expect",
+            label,
+            "--exact",
+            "--region",
+            ",".join(map(str, region)),
+            "--json",
+            *contrast_args,
+        ],
+        executable=node,
+        shell=False,
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
     try:
         result = json.loads(process.stdout)
     except json.JSONDecodeError as error:
@@ -103,7 +112,7 @@ def main() -> None:
             parser.error(f"Baseline blob mismatch: {filename}; use the pinned revision")
         snapshots[filename] = data
     # Never overwrite a previous report or a baseline.
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
     rows = []
     for name, filename, _, label, region, mutation, kind, contrast in CASES:
         data = snapshots[filename]
